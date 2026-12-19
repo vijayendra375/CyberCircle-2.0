@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cybercircle-backend"
+version = "0.1.0"
+description = "CyberCircle 2.0 backend — FastAPI, SQLAlchemy, SQLite, Alembic"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168,<1",
+    "uvicorn>=0.58,<1",
+    "pydantic>=2.14,<3",
+    "pydantic-settings>=2.16,<3",
+    "sqlalchemy>=2.1,<2.2",
+    "alembic>=1.20,<2",
+    "bcrypt>=5.1,<6",
+    "httpx>=0.29,<1",
+    "email-validator>=2.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=9.2,<10",
+    "pytest-asyncio>=1.5,<2",
+    "ruff>=0.17,<1",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency-injection idiom uses calls in parameter defaults.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "app.api.deps.require_role"]
+
+[tool.ruff.lint.per-file-ignores]
+# The seed data intentionally contains a Cyrillic homograph URL to demonstrate
+# mixed-script detection, plus the '×' character in a comment.
+"app/db/seed.py" = ["RUF001", "RUF003"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
