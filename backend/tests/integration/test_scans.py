@@ -27,6 +27,7 @@ def test_scan_detail_returns_full_message_scan_for_owner(student):
     assert kinds == {"message", "url"}
 
     for detail in details:
+        # "recommendations" was added additively in Phase 2 (feature 26).
         assert set(detail) == {
             "id",
             "kind",
@@ -37,7 +38,10 @@ def test_scan_detail_returns_full_message_scan_for_owner(student):
             "findings",
             "evidences",
             "assessment",
+            "recommendations",
         }
+        assert isinstance(detail["recommendations"], list)
+        assert all(rec["text"] for rec in detail["recommendations"])
         assert detail["status"] == "completed"
         assert detail["created_at"].endswith("Z")
         assert detail["assessment"] is not None

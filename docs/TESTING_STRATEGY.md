@@ -1,8 +1,12 @@
 # TESTING STRATEGY — CyberCircle 2.0
 
-Status: **plan of record (Prompt 1).** No tests exist yet; the first test suite
-lands with Phase 1 and grows every phase. This document defines what is tested,
-how, with what data, and what "passing" means.
+Status: **plan of record (Prompt 1), executed through Phase 2 (M0–M3).**
+Current suites: backend pytest (unit + integration), frontend Vitest,
+Playwright (desktop + mobile), Ruff/ESLint/tsc, and the synthetic evaluation
+harness (`python -m app.evaluation`). This document defines what is tested,
+how, with what data, and what "passing" means. **English-only (D-024):** the
+Hindi dataset/language rows below are historical; the active product and
+fixtures are English.
 
 ---
 
@@ -23,11 +27,16 @@ Regression rule: every bug fix adds a regression test reproducing the bug first
 ## 2. Test data strategy (synthetic only)
 
 - **Location:** `backend/tests/data/` (labelled dataset) and
-  `backend/app/data/synthetic/` (demo seeds). All fictional.
-- **Labelled detection dataset:** buckets `legitimate | suspicious | ambiguous` ×
-  `en | hi`; each sample: `{id, text_or_url, expected_categories[], bucket,
-  ambiguity_note}`. Phase 2 target: ≥ 60 samples per bucket-language where
-  feasible, expanded as rules are added.
+  `backend/app/db/seed.py` (demo seeds). All fictional.
+- **Labelled detection dataset (Phase 2 actual):**
+  `messages_en.json` (14 legitimate / 14 suspicious / 7 ambiguous, incl.
+  security-warning and obfuscation cases) and `urls.json` (6 / 10 / 4).
+  Each sample: `{id, bucket, text|url, expected_categories[], note}`.
+  The original ≥60-per-bucket-language target is **not yet met** and is
+  recorded as a limitation in `BUILD_STATUS.md`; metrics from this set are
+  regression indicators, never accuracy claims (`tests/data/README.md`).
+  The Hindi message fixture set was removed with the English-only directive
+  (D-024); historical Hindi seed rows remain in the database, inert.
 - **Privacy invariant:** dataset contains no real phone numbers, emails, domains
   in use, or account identifiers. Brands appear only as official spellings for
   lookalike education. A test scans the dataset for PII patterns and fails on
@@ -46,14 +55,16 @@ test:
 | Empty input (message/URL/search) | integration | 1–2 |
 | Malformed input (bad JSON, wrong types, wrong enums) | integration | 1 |
 | Very long message (10 000 chars boundary + over) | integration/unit | 2 |
-| English samples | unit/dataset | 2 |
-| Hindi samples (Devanagari, mixed script) | unit/dataset | 2 |
-| Ambiguous messages (confidence behavior, unknowns shown) | unit/e2e | 2–3 |
-| False positives / false negatives measured (precision, recall, FPR per language) | dataset report | 2 |
+| English samples | unit/dataset | 2 ✅ |
+| ~~Hindi samples (Devanagari, mixed script)~~ | — | superseded by D-024 (English-only); historical rows retained inert |
+| Ambiguous messages (confidence behavior, unknowns shown) | unit/e2e | 2 ✅ |
+| False positives / false negatives measured (precision, recall, FPR) | `python -m app.evaluation` report | 2 ✅ |
+| Legitimate security warnings (safety-context guard, contradictory evidence) | unit/integration | 2 ✅ |
+| Obfuscation: zero-width, digit substitution, character splitting; original-span evidence | unit | 2 ✅ |
 | Malformed/unusual URLs (no scheme, ports, userinfo, IP literals, huge paths) | unit | 2 |
 | Unicode/IDN/homograph URLs, RTL overrides, zero-width chars | unit/security | 2 |
 | Missing reputation data (unconfigured, timeout, 429) | integration (mocked httpx) | 2 |
-| NVIDIA outage/timeout/malformed output/injection payload | integration (mocked) + e2e fallback | 3 |
+| Groq outage/timeout/malformed output/injection payload | integration (mocked) + e2e fallback | 3 |
 | Database failure (locked/corrupt → graceful 5xx, no stack trace leak) | integration | 1, 8 |
 | Unauthorized access (wrong role, other user's resource, no session) | integration/security | 1 |
 | CSRF missing/wrong token | integration | 1 |
@@ -77,6 +88,7 @@ test:
 .\.venv\Scripts\python.exe -m pytest tests/unit -q      # layer subset
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m ruff format --check .
+.\.venv\Scripts\python.exe -m app.evaluation            # synthetic detection eval (M3)
 cmd /c pip audit                                         # dependency vulns (Phase gates)
 
 # Frontend (from frontend/)
@@ -88,11 +100,15 @@ cmd /c npm audit             # dependency vulns (Phase gates)
 
 ## 5. Metrics and honesty rules
 
-- **Phase 2 detection metrics:** per language, report precision, recall and
-  false-positive rate on the labelled dataset; ambiguous bucket is evaluated on
-  confidence calibration, not binary correctness. Results are written into
-  `BUILD_STATUS.md` with the dataset version used. Numbers are reported even
-  when unflattering.
+- **Phase 2 detection metrics (actual):** `python -m app.evaluation` reports
+  totals, expected-vs-observed labels, the binary confusion matrix,
+  precision/recall/FPR, per-category recall and ambiguous-bucket behaviour,
+  with hard regression guards (recall ≥ 0.99, scored FPR ≤ 0.10 — the command
+  exits non-zero on guard failure). The ambiguous bucket is evaluated on
+  confidence/level behaviour, not binary correctness. Latest run is recorded
+  in `BUILD_STATUS.md`. Numbers come from a small hand-crafted SYNTHETIC set
+  and are reported as regression indicators — never as real-world accuracy —
+  even when unflattering.
 - **Coverage:** aspirational targets — detection/rules engine ≥ 90% line
   coverage, API layer ≥ 80%, overall reported honestly per phase (never used as
   a completeness claim by itself).
@@ -106,7 +122,7 @@ cmd /c npm audit             # dependency vulns (Phase gates)
 
 - **Dev/test:** local Windows; SQLite temp files per test session (no shared DB
   state); mocked external HTTP (httpx MockTransport / respx-style fixtures) —
-  the test suite never calls NVIDIA, reputation services or real feeds.
+  the test suite never calls Groq, reputation services or real feeds.
 - **Demo seed:** `backend/app/db/seed.py` creates clearly-labeled synthetic demo
   accounts (student, moderator), demo scans, lessons and community reports;
   seeding is idempotent and reversible (`--reset` flag).

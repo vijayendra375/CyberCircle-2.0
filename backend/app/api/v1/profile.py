@@ -37,9 +37,9 @@ def update_profile(
         ctx.user.display_name = display_name
         changed.append("display_name")
 
-    if payload.preferred_language is not None:
-        ctx.user.preferred_language = payload.preferred_language
-        changed.append("preferred_language")
+    # English-only product (D-024): preferred_language is retained in the
+    # database for historical records but is no longer editable here; any
+    # client-sent value is ignored (extra fields are not part of the schema).
 
     if changed:
         record_audit(

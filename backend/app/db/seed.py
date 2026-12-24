@@ -1358,18 +1358,21 @@ def seed_database(db: Session, *, reset: bool = False) -> dict[str, int]:
         display_name="Aarav Demo",
         role=Role.student,
         password_hash=hash_password(STUDENT_PASSWORD),
+        is_verified=True,
     )
     moderator = User(
         email=MODERATOR_EMAIL,
         display_name="Meera Moderator",
         role=Role.moderator,
         password_hash=hash_password(MODERATOR_PASSWORD),
+        is_verified=True,
     )
     parent = User(
         email=PARENT_EMAIL,
         display_name="Priya Parent",
         role=Role.parent,
         password_hash=hash_password(PARENT_PASSWORD),
+        is_verified=True,
     )
     db.add_all([student, moderator, parent])
     db.flush()
@@ -1460,6 +1463,13 @@ def main() -> None:
     args = parser.parse_args()
 
     settings = get_settings()
+    if settings.is_production:
+        # Hard refusal (H3): demo credentials must never exist in a real
+        # deployment. Exit before any database access.
+        raise SystemExit(
+            "Refusing to seed demo data with ENVIRONMENT=production. "
+            "The seed contains synthetic demo accounts."
+        )
     database = Database(settings.database_url)
     try:
         with database.session() as session:

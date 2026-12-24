@@ -57,12 +57,12 @@ def test_search_matches_lessons_scans_and_respects_isolation(student, parent):
     assert body["total"] == len(body["lessons"]) + len(body["scans"]) + len(body["alerts"])
 
     # Lessons: English password-safety lesson and others mentioning passwords match.
+    # D-024: the product is English-only — lesson results are English-only.
     lesson_slugs = {lesson["slug"] for lesson in body["lessons"]}
     assert "password-safety-en" in lesson_slugs
     assert all(lesson["language"] == "en" for lesson in body["lessons"])
     for lesson in body["lessons"]:
         assert set(lesson) == LESSON_KEYS
-        assert lesson["language"] in {"en", "hi"}
         assert len(body["lessons"]) <= 20
 
     # Scans: only the student's own credential-phishing message matches, as a summary.
@@ -104,18 +104,22 @@ def test_search_type_filters_split_results(student):
     assert alerts_only["total"] == 0
 
 
-def test_search_works_for_hindi_queries(student):
+def test_search_is_english_only_for_lessons(student):
+    """D-024: historical Hindi lesson rows remain in the database but are no
+    longer surfaced by search; scans and alerts are unaffected."""
     devanagari = _search(student, "पासवर्ड").json()
-    assert "password-safety-hi" in {lesson["slug"] for lesson in devanagari["lessons"]}
-    assert all(lesson["language"] == "hi" for lesson in devanagari["lessons"])
+    assert devanagari["lessons"] == []  # no English lesson contains Devanagari
     assert devanagari["scans"] == []
     assert devanagari["alerts"] == []
 
-    # Latin-script terms such as "OTP" match lessons in both languages, the student's
-    # own matching scan and the published OTP alert.
+    # Latin-script terms such as "OTP" match the English lesson, the student's
+    # own matching scan and the published OTP alert — but never the Hindi
+    # lesson, even though its content also contains "OTP".
     otp = _search(student, "OTP").json()
     otp_slugs = {lesson["slug"] for lesson in otp["lessons"]}
-    assert {"password-safety-en", "password-safety-hi"} <= otp_slugs
+    assert "password-safety-en" in otp_slugs
+    assert "password-safety-hi" not in otp_slugs
+    assert all(lesson["language"] == "en" for lesson in otp["lessons"])
     assert len(otp["scans"]) == 1
     assert otp["scans"][0]["id"]
     assert [alert["title"] for alert in otp["alerts"]] == [

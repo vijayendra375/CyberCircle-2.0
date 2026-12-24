@@ -11,7 +11,13 @@ from app.models.scan import Evidence, Finding, MessageScan, RiskAssessment, Scan
 from app.models.user import AuditLog, PrivacySettings, User, UserSession
 from sqlalchemy import func, select
 
-from conftest import API, PARENT_EMAIL, STUDENT_EMAIL, STUDENT_PASSWORD
+from conftest import (
+    API,
+    PARENT_EMAIL,
+    PARENT_PASSWORD,
+    STUDENT_EMAIL,
+    STUDENT_PASSWORD,
+)
 
 PASSWORD_HASH_MARKER = "$2b$"
 
@@ -252,6 +258,25 @@ def test_deletion_requires_explicit_confirmation_and_csrf(student, app):
         assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == "privacy.delete")) == 0
 
 
+def test_deletion_requires_the_current_password(student):
+    """H3: account deletion re-authenticates; wrong/missing password is a
+    422 and nothing is deleted."""
+    missing = student.post(f"{API}/privacy/delete", json={"confirm": True})
+    assert missing.status_code == 422
+    details = missing.json()["error"]["details"]
+    assert any(d["field"] == "password" for d in details)
+
+    wrong = student.post(
+        f"{API}/privacy/delete",
+        json={"confirm": True, "password": "Definitely-Wrong!2026"},
+    )
+    assert wrong.status_code == 422
+
+    # The account and its data are untouched; no delete audit was recorded.
+    assert student.get(f"{API}/auth/me").status_code == 200
+    assert student.get(f"{API}/privacy").json()["stored_scans"] == 6
+
+
 def test_delete_removes_account_and_all_user_data(student, app):
     # Fixtures for the deletion counts: a report owned by the student and a second
     # active session.
@@ -281,7 +306,10 @@ def test_delete_removes_account_and_all_user_data(student, app):
     token = student.http.cookies.get("cybercircle_session")
     assert token
 
-    response = student.post(f"{API}/privacy/delete", json={"confirm": True})
+    response = student.post(
+        f"{API}/privacy/delete",
+        json={"confirm": True, "password": STUDENT_PASSWORD},
+    )
     assert response.status_code == 200
     body = response.json()
     assert body == {
@@ -351,7 +379,10 @@ def test_delete_removes_account_and_all_user_data(student, app):
 
 
 def test_delete_by_one_user_does_not_touch_another(parent, student, app):
-    response = parent.post(f"{API}/privacy/delete", json={"confirm": True})
+    response = parent.post(
+        f"{API}/privacy/delete",
+        json={"confirm": True, "password": PARENT_PASSWORD},
+    )
     assert response.status_code == 200
     assert response.json() == {
         "deleted_scans": 0,
@@ -370,7 +401,13 @@ def test_delete_by_one_user_does_not_touch_another(parent, student, app):
 
 
 def test_email_can_register_again_after_deletion(student, app, client):
-    assert student.post(f"{API}/privacy/delete", json={"confirm": True}).status_code == 200
+    assert (
+        student.post(
+            f"{API}/privacy/delete",
+            json={"confirm": True, "password": STUDENT_PASSWORD},
+        ).status_code
+        == 200
+    )
 
     from conftest import ApiClient
 
@@ -384,7 +421,19 @@ def test_email_can_register_again_after_deletion(student, app, client):
         },
     )
     assert response.status_code == 201
-    assert response.json()["user"]["role"] == "student"
+    assert response.json()["is_verified"] is False
+
+    # Simulate completed email verification, then log in.
+    with app.state.db.session() as db:
+        user = db.scalar(select(User).where(User.email == STUDENT_EMAIL))
+        assert user is not None
+        user.is_verified = True
+        db.commit()
+    login = fresh.post(
+        f"{API}/auth/login",
+        json={"email": STUDENT_EMAIL, "password": "BrandNewPass!2026"},
+    )
+    assert login.status_code == 200, login.text
     dashboard = fresh.get(f"{API}/dashboard/summary").json()
     assert dashboard["scans_30d"] == 0
     assert dashboard["recent_scans"] == []

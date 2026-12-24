@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Alert } from "@/components/ui/Alert";
@@ -21,6 +21,7 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -32,6 +33,8 @@ export default function RegisterPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setFormError(null);
     setFieldErrors({});
     setSubmitting(true);
@@ -50,6 +53,7 @@ export default function RegisterPage() {
         setFormError(errorMessage(error));
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };

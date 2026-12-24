@@ -57,6 +57,18 @@ def test_request_id_is_generated_and_echoed(anon):
     assert unauthorized.json()["error"]["request_id"] == "client-req-123"
 
 
+def test_unsafe_client_request_id_is_replaced_not_echoed(anon):
+    """Client-supplied ids are untrusted: anything outside
+    ^[A-Za-z0-9_-]{8,64}$ must be replaced by a generated id (no log
+    injection, no reflected control characters)."""
+    for hostile in ("bad id with spaces", "toolong-" + "x" * 70, "short", "id;injection=1"):
+        response = anon.get(f"{API}/health", headers={"X-Request-ID": hostile})
+        echoed = response.headers["X-Request-ID"]
+        assert echoed != hostile
+        assert len(echoed) == 32  # generated uuid4().hex
+        assert " " not in echoed and ";" not in echoed
+
+
 def test_unknown_route_uses_error_envelope(anon):
     response = anon.get(f"{API}/does-not-exist")
     assert response.status_code == 404

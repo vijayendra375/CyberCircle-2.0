@@ -1,0 +1,37 @@
+{
+  "dataset": "urls",
+  "kind": "url",
+  "language": null,
+  "synthetic": true,
+  "generated": "2026-12-19",
+  "bucket_definitions": {
+    "legitimate": "Well-formed URLs with no structural signals. Expected: zero findings.",
+    "suspicious": "URLs carrying structural, lookalike, homograph or shortener signals. Expected: the listed categories are detected.",
+    "ambiguous": "Unusual but plausibly benign URLs. Expected: never high/critical; confidence capped by unavailable reputation."
+  },
+  "labeling_notes": "URLs are analyzed strictly as strings — nothing here is fetched or resolved by the engine or the tests. All domains are .example/.invalid/.test reserved-style or fictional brand-lookalikes; no real credential-bearing or personal URLs appear. Expected categories are category-level (e.g. 'url_structure' covers scheme/IP/TLD/userinfo/subdomain/IP-encoding/punycode rules).",
+  "samples": [
+    {"id": "url-legit-01", "bucket": "legitimate", "url": "https://www.wikipedia.org/wiki/Digital_safety", "expected_categories": [], "note": "Plain encyclopedic link."},
+    {"id": "url-legit-02", "bucket": "legitimate", "url": "https://github.com/cybercircle/demo-scans", "expected_categories": [], "note": "Brand's own domain must not be flagged (sld == brand)."},
+    {"id": "url-legit-03", "bucket": "legitimate", "url": "https://example.edu/campus/news", "expected_categories": [], "note": "Educational domain."},
+    {"id": "url-legit-04", "bucket": "legitimate", "url": "https://mail.google.com/", "expected_categories": [], "note": "Legitimate brand subdomain must not be flagged."},
+    {"id": "url-legit-05", "bucket": "legitimate", "url": "https://google.co.uk/", "expected_categories": [], "note": "Multi-part TLD brand domain must not be flagged."},
+    {"id": "url-legit-06", "bucket": "legitimate", "url": "https://intranet.corp.example/status", "expected_categories": [], "note": "Internal-style fictional domain; .example TLD is not in the suspicious list."},
+
+    {"id": "url-susp-01", "bucket": "suspicious", "url": "https://paypa1.com/secure-login", "expected_categories": ["lookalike_domain"], "note": "Typosquat: 'paypa1' is one edit from 'paypal'."},
+    {"id": "url-susp-02", "bucket": "suspicious", "url": "https://google.com.verify-account.xyz/login", "expected_categories": ["lookalike_domain", "url_structure"], "note": "Brand-prefix impersonation + suspicious TLD; registrable domain is verify-account.xyz."},
+    {"id": "url-susp-03", "bucket": "suspicious", "url": "https://\u0430pple.com/secure", "expected_categories": ["homograph", "lookalike_domain", "url_structure"], "note": "Cyrillic 'а' homograph of 'apple'; punycode/IDN and edit-distance signals."},
+    {"id": "url-susp-04", "bucket": "suspicious", "url": "javascript:alert(document.cookie)", "expected_categories": ["url_structure"], "note": "Script scheme smuggling; analyzed as a string only, never executed."},
+    {"id": "url-susp-05", "bucket": "suspicious", "url": "https://user:pass@google.com@evil.example/login", "expected_categories": ["url_structure"], "note": "Userinfo trick; the real host after the last '@' is evil.example."},
+    {"id": "url-susp-06", "bucket": "suspicious", "url": "http://bit.ly/3xYzAb", "expected_categories": ["shortener"], "note": "Known shortener; destination unknown because links are never expanded."},
+    {"id": "url-susp-07", "bucket": "suspicious", "url": "http://93.184.216.34/admin", "expected_categories": ["url_structure"], "note": "IP literal host (fictional documentation-range address)."},
+    {"id": "url-susp-08", "bucket": "suspicious", "url": "https://free-prize.win/account", "expected_categories": ["url_structure"], "note": "Commonly abused TLD."},
+    {"id": "url-susp-09", "bucket": "suspicious", "url": "http://0xC0A80101/admin", "expected_categories": ["url_structure"], "note": "Hexadecimal-encoded IP (192.168.1.1 documentation range)."},
+    {"id": "url-susp-10", "bucket": "suspicious", "url": "https://a.b.c.d.e.example.com/", "expected_categories": ["url_structure"], "note": "Excessive subdomain depth hides the registrable domain."},
+
+    {"id": "url-ambig-01", "bucket": "ambiguous", "url": "http://intranet.local/status", "expected_categories": [], "note": "Internal hostname; .local is not in the suspicious TLD list."},
+    {"id": "url-ambig-02", "bucket": "ambiguous", "url": "https://www.google.com", "expected_categories": [], "note": "Bare brand domain; confidence is capped because reputation lookup is unavailable."},
+    {"id": "url-ambig-03", "bucket": "ambiguous", "url": "https://shop.example.com/track?id=42&ref=newsletter", "expected_categories": [], "note": "Marketing-style query parameters; nothing structural to flag."},
+    {"id": "url-ambig-04", "bucket": "ambiguous", "url": "https://blog.example.com/post-2026-review", "expected_categories": [], "note": "Ordinary blog path."}
+  ]
+}

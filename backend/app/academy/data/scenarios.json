@@ -1,0 +1,157 @@
+{
+  "dataset": "academy_scenarios",
+  "kind": "educational",
+  "language": "en",
+  "synthetic": true,
+  "disclaimer": "Fictional educational scenarios. All domains, names and numbers are invented. The check endpoint runs the deterministic detection engine over the scenario text only; nothing the learner types is stored.",
+  "scenarios": [
+    {
+      "slug": "otp-emergency-message",
+      "title": "The 'account deletion' emergency",
+      "kind": "suspicious",
+      "channel": "message",
+      "situation": "You get a message from an unknown number about your school email account.",
+      "text": "URGENT: Your school email account will be permanently deleted in 15 minutes. Reply with the OTP we just sent you to keep your account and all your files.",
+      "marking_prompt": "Select the phrases that are warning signs.",
+      "decision": {
+        "question": "What do you do?",
+        "options": [
+          "Reply with the OTP quickly to save the account",
+          "Do not reply; verify by opening the official school email app yourself",
+          "Forward the message to the whole class",
+          "Call the number and ask if it is real"
+        ],
+        "correct_index": 1,
+        "rationale": "Real services never ask for OTPs by message, and deletion threats are pressure tactics. Verifying through an official channel you opened yourself is always safe."
+      },
+      "safe_next_steps": [
+        "Do not reply and do not share any code.",
+        "Open the official app or type the known address yourself to check.",
+        "Tell a trusted adult, then block and report the sender."
+      ]
+    },
+    {
+      "slug": "parcel-customs-fee",
+      "title": "The parcel held at 'customs'",
+      "kind": "suspicious",
+      "channel": "message",
+      "situation": "A message claims a parcel you are expecting is stuck and needs a small fee.",
+      "text": "Your parcel is held at customs. Pay the release fee of Rs 40 at http://paypa1.example/secure-login within 2 hours or the parcel will be returned.",
+      "marking_prompt": "Select the phrases that are warning signs.",
+      "decision": {
+        "question": "What do you do?",
+        "options": [
+          "Pay the Rs 40 quickly — it is a small amount",
+          "Check the delivery status through the official courier app or the number on your order, and never pay through a message link",
+          "Pay and ask for a refund",
+          "Send the fee to a different account mentioned in a reply"
+        ],
+        "correct_index": 1,
+        "rationale": "Customs fees are not collected through message links with deadlines. The address paypa1.example is a lookalike of a familiar brand. Verify through channels you control."
+      },
+      "safe_next_steps": [
+        "Do not open the link or pay anything.",
+        "Track the parcel only via the official app or site.",
+        "Report the message; if you paid, tell a trusted adult immediately."
+      ]
+    },
+    {
+      "slug": "scholarship-processing-fee",
+      "title": "The scholarship you never applied for",
+      "kind": "suspicious",
+      "channel": "message",
+      "situation": "A message congratulates you on a scholarship you never applied for.",
+      "text": "Congratulations! You have been selected for the National Student Scholarship 2026. To release your prize of Rs 50,000, pay a processing fee of Rs 99 to UPI id student.award@example.pay now.",
+      "marking_prompt": "Select the phrases that are warning signs.",
+      "decision": {
+        "question": "What do you do?",
+        "options": [
+          "Pay Rs 99 to claim Rs 50,000",
+          "Ignore and report it — you cannot win a scholarship you never applied for, and real ones never charge fees to personal UPI ids",
+          "Ask a friend to pay so it looks legitimate",
+          "Send your bank details to 'confirm identity'"
+        ],
+        "correct_index": 1,
+        "rationale": "Advance-fee prize scams use tiny fees to collect payments and personal data. Legitimate awards do not require fees paid to individuals."
+      },
+      "safe_next_steps": [
+        "Do not pay and do not send personal or bank details.",
+        "If the award seems plausible, check the official organisation's known website.",
+        "Report the message and tell a trusted adult."
+      ]
+    },
+    {
+      "slug": "homograph-bank-notice",
+      "title": "The bank notice with a disguised address",
+      "kind": "suspicious",
+      "channel": "message",
+      "situation": "A message claims your bank account needs verification and links to a lookalike address.",
+      "text": "Example Bank: unusual sign-in detected. Verify your identity at https://xn--paypa1-6of.example/secure or your account will be limited. Act now.",
+      "marking_prompt": "Select the phrases that are warning signs.",
+      "decision": {
+        "question": "What do you do?",
+        "options": [
+          "Open the link and verify quickly",
+          "Open the official bank app yourself (typed or bookmarked) and check for notices there — never through the message link",
+          "Reply asking if the bank sent it",
+          "Click the link but only enter your first name"
+        ],
+        "correct_index": 1,
+        "rationale": "Addresses with xn-- punycode or lookalike characters cannot be trusted by eye. The only safe verification channel is one you open yourself."
+      },
+      "safe_next_steps": [
+        "Do not open the link.",
+        "Check the official app or type the bank's known address yourself.",
+        "Report the message; if you entered anything, change your password from the official app."
+      ]
+    },
+    {
+      "slug": "school-early-closure",
+      "title": "The school early-closure notice",
+      "kind": "genuine",
+      "channel": "message",
+      "situation": "Your school sends a notice about an early closure. Nothing is being asked of you urgently.",
+      "text": "Dear students, the school will close early tomorrow at 1pm for staff training. Please arrange your own travel home. No action is needed otherwise.",
+      "marking_prompt": "Select any phrases that seem like warning signs (there may be none).",
+      "decision": {
+        "question": "What do you do?",
+        "options": [
+          "Treat it as a normal notice and plan your travel home",
+          "Report it as a scam immediately",
+          "Reply with your personal details to confirm",
+          "Ignore all future school messages"
+        ],
+        "correct_index": 0,
+        "rationale": "Genuine notices give information without pressure, links or personal data requests. Recognising safe messages is as important as spotting scams — panic wastes trust."
+      },
+      "safe_next_steps": [
+        "No special action is needed.",
+        "If ever unsure about a school message, confirm through the school office directly."
+      ]
+    },
+    {
+      "slug": "delivery-window-update",
+      "title": "The delivery window update",
+      "kind": "genuine",
+      "channel": "message",
+      "situation": "A delivery service you actually used sends a routine time-window update.",
+      "text": "Your order will arrive between 2pm and 6pm today. Please be available to sign for it. No payment is required.",
+      "marking_prompt": "Select any phrases that seem like warning signs (there may be none).",
+      "decision": {
+        "question": "What do you do?",
+        "options": [
+          "Be available in the window; if unsure, check the official tracking app",
+          "Pay a 'delivery agent' cash on arrival without checking",
+          "Reply with your OTP to confirm the delivery",
+          "Assume every delivery message is a scam"
+        ],
+        "correct_index": 0,
+        "rationale": "Routine updates with no pressure, links or data requests are normal. Genuine deliveries never require OTPs or surprise payments through messages."
+      },
+      "safe_next_steps": [
+        "No action needed beyond normal planning.",
+        "Track via the official app if you want to double-check."
+      ]
+    }
+  ]
+}

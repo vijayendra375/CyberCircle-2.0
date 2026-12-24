@@ -1,8 +1,12 @@
-"""Profile schemas (feature 3)."""
+"""Profile schemas (feature 3).
+
+English-only product (D-024): ``preferred_language`` is no longer editable —
+the historical column and any stored values are retained, but the update
+schema exposes display name only.
+"""
 
 from pydantic import BaseModel, Field
 
-from app.models.enums import Language
 from app.schemas.auth import UserOut
 from app.schemas.common import UtcDateTime
 
@@ -30,4 +34,3 @@ class ProfileOut(BaseModel):
 
 class ProfileUpdate(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=60)
-    preferred_language: Language | None = None

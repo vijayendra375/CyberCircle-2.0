@@ -56,8 +56,9 @@ mobile viewport), integration (moderation route 403 for student).
 **Status:** partial (Phase 1, 2026-12-19). Done: sidebar/topbar shell, all module
 links, mobile drawer, skip link, active-route highlighting, EN/हिं toggle, sign
 out; the Moderation link is hidden for non-moderators and `/moderation` renders a
-denial state. Not yet verifiable: "server rejects direct moderation access" has no
-moderation API until Phase 5. Future module routes are labelled placeholder pages.
+denial state. Superseded (Phase 5, 2026-12-20): the moderation API now exists;
+server-side role enforcement is implemented and tested
+(`test_community_moderation.py`). Future module routes are labelled placeholder pages.
 Evidence: frontend `tests/login.test.tsx`, `tests/dashboard.test.tsx`, Playwright
 smoke (mobile + desktop projects).
 
@@ -137,7 +138,11 @@ frontend (debounce/results covered in Playwright smoke; API client in
 - A5. Scan persisted to DB; appears in Activity Timeline; request_id idempotency.
 **Tests:** unit (engine on labelled dataset), integration (endpoint validation +
 persistence), security (oversized input, control chars), e2e (submit → result).
-**Status:** planned (Phase 2).
+**Status:** complete (Phase 2, 2026-12-20). `POST /scans/message` with
+server-side validation (1–10,000 chars; English-only — D-024), deterministic engine,
+persisted findings/evidence/assessment, scanner page with loading/validation/error
+states. Evidence: `tests/unit/test_detection_message.py`,
+`tests/integration/test_scan_create.py`, Playwright message workflow.
 
 ### 7. Impersonation Detection
 **Acceptance:**
@@ -147,7 +152,9 @@ persistence), security (oversized input, control chars), e2e (submit → result)
 - A2. False-positive notes shown (legitimate senders may use similar language).
 - A3. English + Hindi cue sets covered by dataset tests.
 **Tests:** unit per rule (positive/negative/ambiguous samples), dataset metrics.
-**Status:** planned (Phase 2).
+**Status:** complete (Phase 2). Authority-claim vs brand-spoofing rules with evidence
+snippets and false-positive notes; findings say “claims” — identity is never
+verified from wording (A1/A2). Evidence: rule-activation + dataset tests (EN).
 
 ### 8. Urgency Detection
 **Acceptance:**
@@ -155,7 +162,9 @@ persistence), security (oversized input, control chars), e2e (submit → result)
   threats) in en/hi; evidence = matched phrase + offset.
 - A2. Weighted separately from other categories; breakdown shows contribution.
 **Tests:** unit per rule; dataset metrics; ambiguous-case handling.
-**Status:** planned (Phase 2).
+**Status:** complete (Phase 2). Per-rule urgency cues (immediate action / account
+threat / time pressure) so an ordinary deadline stays low-weight (A2); ambiguous
+samples never escalate to high/critical. Evidence: dataset + ambiguous-bucket tests.
 
 ### 9. Credential Request Detection
 **Acceptance:**
@@ -164,7 +173,10 @@ persistence), security (oversized input, control chars), e2e (submit → result)
 - A2. High-severity classification documented; recommendation always includes
   "never share OTPs/passwords" guidance.
 **Tests:** unit per rule (incl. obfuscation attempts like "0TP"), dataset metrics.
-**Status:** planned (Phase 2).
+**Status:** complete (Phase 2). Password/OTP/PIN/financial/verification rules; the
+safety-context guard downgrades legitimate security warnings to contradictory
+evidence (info severity, weight 0, disclosed never hidden) — strong false-positive
+protection (A2). Evidence: dataset tests incl. en-legit-13/14 + integration test.
 
 ### 10. Payment Pressure Detection
 **Acceptance:**
@@ -173,7 +185,10 @@ persistence), security (oversized input, control chars), e2e (submit → result)
 - A2. Recommendations include verifying through official channels; no payment
   links are ever fetched.
 **Tests:** unit per rule; dataset metrics.
-**Status:** planned (Phase 2).
+**Status:** complete (Phase 2). Demand/fee/refund/gift-card-crypto rules require
+pressure context (ordinary payment mentions stay clean, A2); guidance always says
+to verify via official channels; no payment link is ever fetched. Evidence:
+rule-activation + dataset tests.
 
 ### 11. Contextual Message Analysis
 **Acceptance:**
@@ -185,18 +200,40 @@ persistence), security (oversized input, control chars), e2e (submit → result)
 - A3. Context rules documented with weights in the rule registry.
 **Tests:** unit (context rules), dataset (ambiguous bucket), e2e (ambiguous
 sample shows unknowns).
-**Status:** planned (Phase 2).
+**Status:** complete (Phase 2). Context rules combine indicators actually present
+(unexpected offers, congratulate-and-claim, secret deals, trust pressure); no
+invented context (A2); ambiguous samples yield lowered confidence via documented
+factors. Evidence: dataset ambiguous bucket + confidence-factor tests.
 
-### 12. English and Hindi Message Analysis
+### 12. English Message Analysis Robustness (redefined by D-024)
+
+> Originally "English and Hindi Message Analysis". The product is now
+> English-only (D-024): Hindi cues/dataset were removed and this feature became
+> robustness of the English analysis, including obfuscation handling.
+
 **Acceptance:**
-- A1. Language detection (explicit selector + auto-detect fallback) for en/hi;
-  mixed-language handling documented.
-- A2. Hindi cue sets for every message rule; Devanagari processed correctly
-  (no mojibake in evidence snippets).
-- A3. Dataset metrics reported **per language** (precision/recall/FPR).
-**Tests:** unit (Hindi rule tests), dataset (hi bucket metrics), integration
-(language field validation).
-**Status:** planned (Phase 2).
+- A1. Zero-width/bidi control characters are stripped for matching and
+  reported as evidence with code points (`MSG.OBFUSCATION.ZERO_WIDTH`).
+- A2. Common digit/symbol substitutions are recovered for matching
+  (adjacency-aware: "0TP" → "otp", "p@ssw0rd" → "password") and reported
+  (`MSG.OBFUSCATION.CHAR_SUBSTITUTION`) only when a substitution actually
+  altered a cue match — ordinary numbers/dates/times never fire it.
+- A3. Unusual whitespace runs collapse for matching; character-splitting runs
+  ("v e r i f y", "v.e.r.i.f.y") are flagged (`MSG.OBFUSCATION.SPACING`);
+  cues are not decoded from fully split text (documented limitation).
+- A4. Evidence snippets and offsets always refer to the ORIGINAL text
+  (index-map round trip), so users see exactly what they submitted.
+- A5. Mixed-language/mojibake input is handled without crashing; Devanagari
+  content is analyzed with the English rule set and recorded as-is.
+**Tests:** unit (normalization + obfuscation detection + original-span
+assertions), dataset (en-susp-13/14, en-ambig-07 fixtures), integration
+(language field validation: only "en" accepted).
+**Status:** complete (Phase 2, 2026-12-20). Historical Hindi rows in the
+database are retained but inert (D-024). Evidence: normalization unit tests,
+obfuscation fixtures, original-span assertions, English-only 422 integration
+test.
+
+---
 
 ### 13. Message Comparison
 **Acceptance:**
@@ -204,8 +241,12 @@ sample shows unknowns).
   differing indicators, per-side scores.
 - A2. Comparison never mutates stored scans; both inputs validated like feature 6.
 - A3. UI shows diff-style comparison on mobile (stacked) and desktop (side-by-side).
-**Tests:** unit (comparison logic), integration, Vitest + e2e (layout).
-**Status:** planned (Phase 2).
+**Tests:** unit (comparison logic), integration, Playwright (layout).
+**Status:** complete (Phase 2). `POST /scans/compare/messages` returns per-side
+findings/evidence/assessments plus shared/only-in-A/only-in-B indicators (A1); never
+mutates stored scans (A2); comparison page is side-by-side (stacked on mobile) with
+loading/validation/error states (A3). Evidence: integration tests + Playwright
+comparison workflow.
 
 ---
 
@@ -224,7 +265,11 @@ lookups are metadata-only and optional; unavailability is an explicit state.
   ordering); original string preserved for display only, clearly labeled.
 **Tests:** unit (parser/normalizer), integration, security (scheme smuggling,
 oversized URLs), e2e.
-**Status:** planned (Phase 2).
+**Status:** complete (Phase 2). Scheme/length validation (javascript:/data:/file:
+flagged as findings — analyzed as strings, never executed, A1); deterministic
+normalization documented in `docs/SCORING.md` §2.4 (A3); original string preserved
+(`url_raw`) and rendered as data. Evidence: parser/normalizer + validation unit
+tests, integration, Playwright URL workflow.
 
 ### 15. Domain Structure Analysis
 **Acceptance:**
@@ -233,7 +278,10 @@ oversized URLs), e2e.
   userinfo tricks (`user@host`), long paths, hex/decimal IP encodings.
 - A2. Each structural signal is a rule with weight + evidence + limitations.
 **Tests:** unit (parser table tests incl. weird URLs), dataset metrics.
-**Status:** planned (Phase 2).
+**Status:** complete (Phase 2). IP literals, userinfo tricks, suspicious TLDs,
+excessive subdomains, long paths, decimal/hex IP encodings and IDN/punycode —
+each a rule with weight + evidence + limitations (A1/A2). Evidence: structural rule
+tests + dataset.
 
 ### 16. Lookalike Domain Detection
 **Acceptance:**
@@ -244,7 +292,11 @@ oversized URLs), e2e.
   fictional-safe (major brands for education) and documented.
 - A3. False-positive guidance (legitimate similar domains exist).
 **Tests:** unit (variant generation + matching), dataset.
-**Status:** planned (Phase 2).
+**Status:** complete (Phase 2). Local curated brand list (28 educational brands,
+fictional-safe, A2); SLD edit-distance-1 + brand-prefix/suffix impersonation (A1);
+legitimate brand domains/subdomains excluded; evidence shows the comparison; false-
+positive guidance documented (A3). See D-023 for the SLD-comparison fix. Evidence:
+lookalike detection/FP tests + dataset.
 
 ### 17. Unicode and Homograph Detection
 **Acceptance:**
@@ -256,7 +308,11 @@ oversized URLs), e2e.
 - A3. Handles RTL overrides and zero-width characters as suspicious signals.
 **Tests:** unit (confusable table, IDNA cases), dataset (unicode bucket), security
 tests (RTL/zero-width payloads).
-**Status:** planned (Phase 2).
+**Status:** complete (Phase 2). Mixed-script confusables (Cyrillic/Greek/
+full-width), bidi overrides and zero-width characters detected with code-point
+evidence (A1); IDN/punycode decoded with both forms shown; URLs rendered as text,
+never clickable (A2); RTL/zero-width payloads handled (A3). Evidence: homograph
+unit tests + dataset + security payloads.
 
 ### 18. URL Shortener Detection
 **Acceptance:**
@@ -266,7 +322,9 @@ tests (RTL/zero-width payloads).
 - A2. List is data-driven and extensible; unknown shorteners fall back to
   generic "shortened-link risk" heuristic only when structure matches.
 **Tests:** unit (list matching), dataset.
-**Status:** planned (Phase 2).
+**Status:** complete (Phase 2). Local data-driven shortener list (A2); the finding
+states the destination is UNKNOWN because the app never expands links (A1);
+generic structure heuristics only. Evidence: shortener tests + dataset.
 
 ### 19. Reputation Intelligence
 **Acceptance:**
@@ -276,17 +334,27 @@ tests (RTL/zero-width payloads).
   state; confidence capped and flagged; scoring unaffected by absence (documented).
 - A3. Stale cache (> TTL) labeled stale; no fabricated reputation values ever.
 - A4. The lookup never retrieves the URL's page content.
-**Tests:** unit (client with mocked httpx: success/timeout/429/403), integration
-(unavailable state), e2e (both UI states).
-**Status:** planned (Phase 2).
+**Tests:** unit (provider contract + no-I/O source check), integration (scan
+confidence factors).
+**Status:** partial by design (Phase 2). `services/reputation.py` provider
+interface (`ReputationOk | ReputationUnavailable`), honest unconfigured default,
+metadata-only contract (never fetches page content, A4), confidence cap with
+exposed `reputation_unavailable` factor (A2), explicit UI “reputation data
+unavailable” state; scoring unaffected by absence. NOT live: no approved provider
+is configured yet (terms/quota/pricing verification pending operator input) — a
+stub is never presented as a live lookup (D-008). Evidence:
+`tests/unit/test_reputation.py`.
 
 ### 20. URL Comparison
 **Acceptance:**
 - A1. `POST /compare/urls {a, b}` → side-by-side structural breakdown, shared vs
   differing indicators, per-side scores.
 - A2. Same validation/safety rules as feature 14.
-**Tests:** unit, integration, e2e layout.
-**Status:** planned (Phase 2).
+**Tests:** unit, integration, Playwright.
+**Status:** complete (Phase 2). `POST /scans/compare/urls` with the same
+validation/safety rules as feature 14 (A2); side-by-side structural breakdown plus
+shared/differing indicators and per-side scores (A1). Evidence: integration tests +
+Playwright URL comparison.
 
 ---
 
@@ -345,14 +413,14 @@ Vitest.
 **Acceptance:**
 - A1. Deterministic explanation always available (template-composed from
   findings + breakdown).
-- A2. Optional AI explanation (`POST /scans/{id}/explain`): NVIDIA-only, strict
+- A2. Optional AI explanation (`POST /scans/{id}/explain`): Groq-only, strict
   schema validation, labeled "AI-generated", rejected on invalid output with
   deterministic fallback; timeout/retry/unconfigured/failed states all surfaced
   (`ai_status`).
 - A3. AI prompt includes only redacted finding data; prompt-injection test
   payloads in message text cannot alter explanation behavior or leak data.
 - A4. Explanations cached per scan (quota-friendly).
-**Tests:** unit (template generator), integration with mocked NVIDIA (success,
+**Tests:** unit (template generator), integration with mocked Groq (success,
 429, 500, timeout, malformed JSON, injection payload), e2e (fallback visible).
 **Status:** planned (Phase 3).
 
@@ -448,7 +516,13 @@ visible in UI.
 - A3. New reports enter `pending` status — invisible publicly until approved.
 **Tests:** unit (redaction, dedupe), integration (rate limit, authz), security
 (PII in submission), e2e (submit → pending).
-**Status:** planned (Phase 5).
+**Status:** complete (Phase 5 backend, 2026-12-20). Opt-in-gated submission
+(403 when community sharing is off), closed 6-value category list, validation
+(422 envelope), redaction-before-storage (the original is never persisted),
+content-hash dedupe (409; PII-different duplicates collide), deterministic
+clustering, audit without content. Evidence:
+`tests/integration/test_community_reports.py`. Browser e2e: OpenCode B
+(frontend scope); not built in backend scope.
 
 ### 34. Similarity Clustering
 **Acceptance:**
@@ -461,7 +535,13 @@ visible in UI.
   flooding the interface.
 **Tests:** unit (similarity function, clustering decisions), integration
 (seed duplicates → one cluster), property-ish tests (order independence).
-**Status:** planned (Phase 5).
+**Status:** complete (Phase 5 backend, 2026-12-20). Deterministic
+stopword-filtered token Jaccard clustering; threshold 0.45 calibrated and
+documented (`services/clustering.py`; D-029); tie-break to the lowest cluster
+id makes results order-independent (tested). Limitation (documented): genuinely
+reworded reports of the same scam form separate clusters - clustering targets
+duplicate/near-duplicate spam, not semantic dedupe. Evidence:
+`tests/unit/test_clustering.py`, `tests/integration/test_community_reports.py`.
 
 ### 35. Privacy-Preserving Reports
 **Acceptance:**
@@ -473,7 +553,13 @@ visible in UI.
   deletion is reflected (or anonymized) publicly.
 **Tests:** unit (redaction completeness on PII corpus), integration (delete
 flow), security tests (leak attempts).
-**Status:** planned (Phase 5).
+**Status:** complete (Phase 5 backend, 2026-12-20). Redaction tokens tested on
+a fictional PII corpus; public shapes carry no submitter linkage, aliases or
+moderation notes (leak-attempt tests); owner-only deletion (404 for
+non-owners) with alert cascade + cluster recomputation; account deletion now
+recomputes cluster aggregates (cross-phase fix in `services/privacy.py`).
+Evidence: `tests/unit/test_redaction.py`,
+`tests/integration/test_community_reports.py`, `test_community_alerts.py`.
 
 ### 36. Moderation Dashboard
 **Acceptance:**
@@ -485,7 +571,18 @@ flow), security tests (leak attempts).
   `community_alerts` row with published timestamp.
 **Tests:** integration (authz matrix, decision flow, audit rows), e2e (moderator
 login → approve → alert appears).
-**Status:** planned (Phase 5).
+**Status:** complete (Phase 5 backend, 2026-12-20). Moderator/admin role gate
+(403 + `authz.denied` audit on denial), pending queue with filters and
+pagination bounds, redacted-content-only items, approve/reject with validated
+notes, idempotent repeats, 409 on conflicting decisions, exactly-one alert per
+report (unique constraint backstop), audit rows exclude notes/content.
+**Hardening (D-030):** approve is now fail-closed behind deterministic
+content-safety screening — screening unavailable → 503 and approval blocked;
+content flagged → 422 and approval blocked; report stays pending, no alert
+created, audit block logged without content or note. Benign synthetic scam
+descriptions pass screening. Evidence: `tests/unit/test_content_safety.py`,
+`tests/integration/test_community_moderation.py` (fail-closed cases).
+Browser e2e: OpenCode B.
 
 ### 37. Verified Community Alerts
 **Acceptance:**
@@ -496,7 +593,15 @@ login → approve → alert appears).
   labeled, not silently shown as current).
 - A3. Dashboard surfaces active alerts to users.
 **Tests:** integration (visibility rules), e2e (alert lifecycle), Vitest.
-**Status:** planned (Phase 5).
+**Status:** complete (Phase 5 backend, 2026-12-20). Approved-only public list
+(pending/rejected structurally excluded), server-computed `stale` label
+(expired alerts labelled, never silently current), category filter, escaped
+search, bounded pagination, dashboard + search join tested (37-A3, feature 5).
+**Hardening (D-030):** alerts can only be created after fail-closed
+content-safety screening passes on `approve`; unavailable/error screening
+blocks alert creation (503), flagged content blocks it (422). Audit blocks
+logged without content or note. Evidence: `tests/unit/test_content_safety.py`,
+`tests/integration/test_community_moderation.py`. Browser e2e: OpenCode B.
 
 ---
 
@@ -560,11 +665,29 @@ not independently audited.
 **Tests:** unit (parser per feed format, freshness calc), integration with
 mocked feeds (success, 403, timeout, malformed, empty), e2e (dashboard states),
 security (no outbound call to user-supplied URLs from this module).
-**Status:** planned (Phase 5).
+**Status:** partial (Phase 5 backend, 2026-12-20). IMPLEMENTED + tested with
+mocked providers: honest source states (live/cached/sample/unavailable),
+clearly-labelled seeded samples (never presented as live), config-only feed
+URLs (never user-submitted), redirects disabled, 10 s timeout, 1 MB streaming
+cap, item-count cap, defensive parsing, http(s)-only advisory URLs,
+role-gated audited throttled refresh, no-network-when-unconfigured proof.
+NOT DONE: no external source is connected - terms/quota verification is
+pending operator input (AGENTS.md Module H rules; no free permitted source was
+verifiable in this environment, so per the mission the interface + honest
+unavailable state is the deliverable); live ingestion NOT VERIFIED; the trends
+endpoint (39-A5) is not built (no trends surface in the frontend contract);
+browser e2e: OpenCode B. Evidence: `tests/integration/test_threats.py`,
+`tests/unit/test_threat_feeds_units.py`.
 
 ---
 
 ## Cross-cutting: synthetic dataset specification
+
+> **Update (D-024, 2026-12-20):** the product is English-only. The message dataset is
+> `tests/data/messages_en.json` (the Hindi message fixture set was removed with the
+> Hindi detection cues); `urls.json` is language-neutral. Historical Hindi lesson rows
+> in the seeded database are retained but not surfaced. Fixture metrics are regression
+> indicators, not real-world accuracy claims (see `tests/data/README.md`).
 
 Used by Modules B/C tests and Phase 2 metrics (lives in `backend/tests/data/`):
 

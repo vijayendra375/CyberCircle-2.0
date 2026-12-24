@@ -60,6 +60,58 @@ def test_alembic_upgrade_head_matches_model_metadata(tmp_path, monkeypatch):
         get_settings.cache_clear()
 
 
+def test_upgrade_from_previous_revision_preserves_existing_rows(
+    tmp_path, monkeypatch
+):
+    """Regression: upgrading a populated DB at d172a79bf6a0 to head must add
+    ai_explanation_text WITHOUT touching existing risk_assessments rows."""
+    db_path = tmp_path / "populated.db"
+    url = f"sqlite:///{db_path.as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", url)
+    get_settings.cache_clear()
+    config = _alembic_config()
+    try:
+        # Build the schema as of the PREVIOUS revision, then seed a row.
+        command.upgrade(config, "d172a79bf6a0")
+        engine = sa.create_engine(url)
+        with engine.begin() as connection:
+            connection.execute(
+                sa.text(
+                    """
+                    INSERT INTO risk_assessments
+                        (scan_id, risk_score, risk_level, confidence,
+                         explanation_text, explanation_source, ai_status,
+                         scoring_version, created_at)
+                    VALUES
+                        (1, 42, 'medium', 0.5, 'legacy explanation',
+                         'deterministic', 'not_requested', '1.0',
+                         '2026-01-01 00:00:00.000000+00:00')
+                    """
+                )
+            )
+        engine.dispose()
+
+        # Upgrade to head: the column appears, the legacy row survives.
+        command.upgrade(config, "head")
+        engine = sa.create_engine(url)
+        columns = {
+            column["name"]
+            for column in sa.inspect(engine).get_columns("risk_assessments")
+        }
+        assert "ai_explanation_text" in columns
+        with engine.connect() as connection:
+            row = connection.execute(
+                sa.text(
+                    "SELECT risk_score, risk_level, explanation_text, "
+                    "ai_explanation_text FROM risk_assessments"
+                )
+            ).one()
+        assert tuple(row) == (42, "medium", "legacy explanation", None)
+        engine.dispose()
+    finally:
+        get_settings.cache_clear()
+
+
 def test_initial_migration_is_reversible_and_reappliable(tmp_path, monkeypatch):
     db_path = tmp_path / "roundtrip.db"
     url = f"sqlite:///{db_path.as_posix()}"

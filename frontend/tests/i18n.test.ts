@@ -1,56 +1,67 @@
 import { describe, expect, it } from "vitest";
 
-import { dictionaries, en, hi, translate } from "@/lib/i18n";
-import type { Language } from "@/lib/types";
+import { en, translate, type TranslationKey } from "@/lib/i18n";
 
-describe("i18n dictionaries", () => {
-  it("has the same keys in English and Hindi", () => {
-    expect(Object.keys(hi).sort()).toEqual(Object.keys(en).sort());
-  });
-
+describe("English-only dictionary (D-024)", () => {
   it("has no empty strings", () => {
-    for (const dictionary of [en, hi]) {
-      for (const [key, value] of Object.entries(dictionary)) {
-        expect(value.trim(), key).not.toBe("");
-      }
+    for (const [key, value] of Object.entries(en)) {
+      expect(String(value).trim(), key).not.toBe("");
     }
   });
 
-  it("keeps the brand name untranslated in both languages", () => {
+  it("keeps the brand name", () => {
     expect(en["brand.name"]).toBe("CyberCircle");
-    expect(hi["brand.name"]).toBe("CyberCircle");
   });
 
-  it("registers both dictionaries", () => {
-    expect(dictionaries.en).toBe(en);
-    expect(dictionaries.hi).toBe(hi);
+  it("contains no Hindi (Devanagari) content", () => {
+    // The product is English-only: no Devanagari characters may remain in the
+    // active dictionary (historical DB records are not part of this file).
+    const devanagari = /[\u0900-\u097F]/;
+    for (const [key, value] of Object.entries(en)) {
+      expect(devanagari.test(String(value)), key).toBe(false);
+      expect(devanagari.test(key), key).toBe(false);
+    }
+  });
+
+  it("covers every key the scanner pages need (category + evidence labels)", () => {
+    const required: TranslationKey[] = [
+      "category.impersonation",
+      "category.urgency",
+      "category.credential_request",
+      "category.payment_pressure",
+      "category.context",
+      "category.url_structure",
+      "category.lookalike_domain",
+      "category.homograph",
+      "category.shortener",
+      "category.reputation",
+      "category.other",
+      "evidence.direct_observation",
+      "evidence.heuristic_indicator",
+      "evidence.contradictory_evidence",
+      "risk.low",
+      "risk.critical",
+    ];
+    for (const key of required) {
+      expect(en[key], key).toBeTruthy();
+    }
   });
 });
 
-describe("translate", () => {
+describe("translate (English-only)", () => {
   it("returns English strings", () => {
-    expect(translate("en", "nav.dashboard")).toBe("Dashboard");
-    expect(translate("en", "risk.critical")).toBe("Critical");
-  });
-
-  it("returns Hindi strings", () => {
-    expect(translate("hi", "nav.dashboard")).toBe(hi["nav.dashboard"]);
-    expect(translate("hi", "nav.dashboard")).not.toBe(en["nav.dashboard"]);
+    expect(translate("nav.dashboard")).toBe("Dashboard");
+    expect(translate("risk.critical")).toBe("Critical");
   });
 
   it("interpolates variables", () => {
-    expect(translate("en", "dash.greeting", { name: "Asha" })).toBe("Hello, Asha");
-    expect(translate("en", "dash.chart.count", { count: 3 })).toBe("3 scans");
-    expect(translate("en", "scanDetail.findingsTitle", { count: 4 })).toBe("Findings (4)");
-    expect(translate("hi", "dash.greeting", { name: "आशा" })).toBe("नमस्ते, आशा");
+    expect(translate("dash.greeting", { name: "Asha" })).toBe("Hello, Asha");
+    expect(translate("dash.chart.count", { count: 3 })).toBe("3 scans");
+    expect(translate("scanDetail.findingsTitle", { count: 4 })).toBe("Findings (4)");
   });
 
   it("leaves placeholders without a matching variable intact", () => {
-    expect(translate("en", "dash.greeting")).toContain("{name}");
-    expect(translate("en", "dash.greeting", { other: "x" })).toContain("{name}");
-  });
-
-  it("falls back to English for an unknown language code", () => {
-    expect(translate("xx" as Language, "nav.dashboard")).toBe("Dashboard");
+    expect(translate("dash.greeting")).toContain("{name}");
+    expect(translate("dash.greeting", { other: "x" })).toContain("{name}");
   });
 });

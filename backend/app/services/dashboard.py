@@ -7,8 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.time import utcnow
 from app.models.community import CommunityAlert
-from app.models.enums import LessonStatus, RiskLevel
-from app.models.learning import Lesson, LessonProgress
+from app.models.enums import RiskLevel
 from app.models.scan import RiskAssessment, Scan
 from app.models.user import User
 from app.schemas.dashboard import (
@@ -19,6 +18,7 @@ from app.schemas.dashboard import (
     ScanListItem,
     WeeklyPoint,
 )
+from app.services import academy as academy_service
 from app.services.excerpts import scan_excerpt
 
 
@@ -96,28 +96,10 @@ def build_dashboard(db: Session, user: User) -> DashboardSummary:
     distribution.high = counts.get(RiskLevel.high, 0)
     distribution.critical = counts.get(RiskLevel.critical, 0)
 
-    # Learning progress in the user's preferred language.
-    total_lessons = (
-        db.scalar(
-            select(func.count(Lesson.id)).where(
-                Lesson.language == user.preferred_language
-            )
-        )
-        or 0
-    )
-    completed_lessons = (
-        db.scalar(
-            select(func.count(LessonProgress.id))
-            .join(Lesson, LessonProgress.lesson_id == Lesson.id)
-            .where(
-                LessonProgress.user_id == user.id,
-                Lesson.language == user.preferred_language,
-                LessonProgress.status == LessonStatus.completed,
-            )
-        )
-        or 0
-    )
-    percent = round(completed_lessons / total_lessons * 100) if total_lessons else 0
+    # Learning numbers come from the academy progress service (A6: ONE
+    # source of truth, shared with GET /academy/progress). English-only
+    # counting lives inside that service (D-024).
+    learning_summary = academy_service.progress_summary(db, user)
 
     alerts = db.scalars(
         select(CommunityAlert)
@@ -140,7 +122,9 @@ def build_dashboard(db: Session, user: User) -> DashboardSummary:
         weekly_activity=weekly,
         risk_distribution=distribution,
         learning=LearningSummary(
-            completed=completed_lessons, total=total_lessons, percent=percent
+            completed=learning_summary["lessons_completed"],
+            total=learning_summary["lessons_total"],
+            percent=learning_summary["percent"],
         ),
         active_alerts=[
             AlertItem(

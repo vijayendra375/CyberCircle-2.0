@@ -41,6 +41,12 @@ def make_settings(database_url: str, **overrides) -> Settings:
         "rate_limit_enabled": False,
         "cors_origins": "http://localhost:3000",
         "session_cookie_secure": False,
+        # Test isolation: Groq provider is UNCONFIGURED by default so tests
+        # never accidentally make real provider requests. Tests that need a
+        # configured provider must explicitly override these values.
+        "groq_api_key": "",
+        "groq_model": "",
+        "groq_base_url": "https://provider.invalid/v1",
     }
     values.update(overrides)
     return Settings(**values)
@@ -48,6 +54,21 @@ def make_settings(database_url: str, **overrides) -> Settings:
 
 def sqlite_url(path: Path) -> str:
     return f"sqlite:///{path.as_posix()}"
+
+
+@pytest.fixture(autouse=True)
+def _reset_ai_reliability_guards():
+    """H2: the circuit breaker and quota caps are process-lifetime
+    singletons; every test starts and ends with clean guard state so
+    results cannot leak between tests."""
+    from app.ai.reliability import reset_guards_for_tests
+    from app.core.security import reset_login_tracker_for_tests
+
+    reset_guards_for_tests()
+    reset_login_tracker_for_tests()
+    yield
+    reset_guards_for_tests()
+    reset_login_tracker_for_tests()
 
 
 @pytest.fixture(scope="session")
@@ -92,9 +113,7 @@ class ApiClient:
         self.user: dict | None = None
 
     def login(self, email: str, password: str) -> dict:
-        response = self.http.post(
-            f"{API}/auth/login", json={"email": email, "password": password}
-        )
+        response = self.http.post(f"{API}/auth/login", json={"email": email, "password": password})
         assert response.status_code == 200, response.text
         data = response.json()
         self._remember(data)
@@ -116,17 +135,13 @@ class ApiClient:
         return self.http.get(url, **kwargs)
 
     def post(self, url: str, *, json=None, headers=None, csrf: bool = True):
-        return self.http.post(
-            url, json=json, headers=self._headers(headers, csrf)
-        )
+        return self.http.post(url, json=json, headers=self._headers(headers, csrf))
 
     def put(self, url: str, *, json=None, headers=None, csrf: bool = True):
         return self.http.put(url, json=json, headers=self._headers(headers, csrf))
 
     def patch(self, url: str, *, json=None, headers=None, csrf: bool = True):
-        return self.http.patch(
-            url, json=json, headers=self._headers(headers, csrf)
-        )
+        return self.http.patch(url, json=json, headers=self._headers(headers, csrf))
 
     def delete(self, url: str, *, headers=None, csrf: bool = True):
         return self.http.delete(url, headers=self._headers(headers, csrf))

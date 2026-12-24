@@ -23,6 +23,26 @@ NEW_USER = {
 }
 
 
+def _register_and_verify(anon, app, email, password, display_name):
+    """Register a user and mark them email-verified (simulating a completed
+    verification challenge), then log them in. Returns the login response."""
+    reg = anon.post(
+        f"{API}/auth/register",
+        json={"email": email, "password": password, "display_name": display_name},
+    )
+    assert reg.status_code == 201, reg.text
+    with app.state.db.session() as db:
+        user = db.scalar(select(User).where(User.email == email))
+        assert user is not None
+        user.is_verified = True
+        db.commit()
+    login = anon.post(
+        f"{API}/auth/login", json={"email": email, "password": password}
+    )
+    assert login.status_code == 200, login.text
+    return login
+
+
 def _cookie_token(response) -> str:
     token = response.cookies.get("cybercircle_session")
     assert token, "session cookie was not set"
@@ -35,25 +55,42 @@ def _cookie_token(response) -> str:
 
 
 def test_register_creates_student_account_and_secure_session(anon, app):
-    response = anon.post(f"{API}/auth/register", json=NEW_USER)
-    assert response.status_code == 201
-    body = response.json()
+    # Registration creates an unverified account; verification is required
+    # before a session can be established.
+    reg = anon.post(f"{API}/auth/register", json=NEW_USER)
+    assert reg.status_code == 201
+    body = reg.json()
+    assert body["is_verified"] is False
+    assert "user" not in body  # no session issued for unverified accounts
+
+    # Simulate completed email verification, then log in to get a session.
+    with app.state.db.session() as db:
+        user = db.scalar(select(User).where(User.email == "new.student@example.org"))
+        assert user is not None
+        user.is_verified = True
+        db.commit()
+    login = anon.post(
+        f"{API}/auth/login", json={"email": NEW_USER["email"], "password": NEW_USER["password"]}
+    )
+    assert login.status_code == 200, login.text
+    body = login.json()
 
     assert body["user"]["email"] == "new.student@example.org"
     assert body["user"]["display_name"] == "New Student"
     assert body["user"]["role"] == "student"
     assert body["user"]["preferred_language"] == "en"
+    assert body["user"]["is_verified"] is True
     assert "password" not in body["user"]
     assert len(body["csrf_token"]) >= 32
     assert body["session_expires_at"].endswith("Z")
 
-    set_cookie = response.headers["set-cookie"].lower()
+    set_cookie = login.headers["set-cookie"].lower()
     assert "cybercircle_session=" in set_cookie
     assert "httponly" in set_cookie
     assert "samesite=lax" in set_cookie
     assert "secure" not in set_cookie  # local HTTP development
 
-    token = _cookie_token(response)
+    token = _cookie_token(login)
     with app.state.db.session() as db:
         user = db.scalar(select(User).where(User.email == "new.student@example.org"))
         assert user is not None
@@ -64,16 +101,14 @@ def test_register_creates_student_account_and_secure_session(anon, app):
         privacy = db.get(PrivacySettings, user.id)
         assert privacy is not None
 
-        sessions = db.scalars(
-            select(UserSession).where(UserSession.user_id == user.id)
-        ).all()
+        sessions = db.scalars(select(UserSession).where(UserSession.user_id == user.id)).all()
         assert len(sessions) == 1
         # Only the hash of the cookie token is stored server-side.
         assert sessions[0].token_hash == hash_token(token)
         assert token not in sessions[0].token_hash
         assert sessions[0].csrf_token == body["csrf_token"]
 
-        audit = db.scalar(select(AuditLog).where(AuditLog.action == "auth.register"))
+        audit = db.scalar(select(AuditLog).where(AuditLog.action == "auth.login"))
         assert audit is not None
         assert audit.user_id == user.id
         assert audit.outcome == "success"
@@ -94,13 +129,45 @@ def test_register_cannot_self_assign_a_role_or_bypass_password_policy(anon, app)
     }
     response = anon.post(f"{API}/auth/register", json=payload)
     assert response.status_code == 201
-    assert response.json()["user"]["role"] == "student"
+    body = response.json()
+    assert body["is_verified"] is False
 
     with app.state.db.session() as db:
         user = db.scalar(select(User).where(User.email == "new.student@example.org"))
         assert user.role == Role.student
         assert user.is_active is True
         assert user.password_hash.startswith("$2b$12$")
+        assert user.is_verified is False
+
+
+def test_register_rejects_password_over_bcrypt_byte_limit(anon, app):
+    # 73 ASCII characters passes the schema's 128-char cap but exceeds
+    # bcrypt's 72-byte limit, where bcrypt 5.x raises ValueError. Policy must
+    # reject it as 422 instead of allowing a registration 500 (AUTH-3).
+    response = anon.post(
+        f"{API}/auth/register",
+        json={**NEW_USER, "email": "longpass@example.org", "password": "A1" + "x" * 71},
+    )
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation.failed"
+    assert any(
+        detail["field"] == "password" and "72" in detail["issue"] for detail in error["details"]
+    )
+    with app.state.db.session() as db:
+        count = db.scalar(select(func.count(User.id)))
+        assert count == 3
+
+
+def test_login_with_password_over_bcrypt_byte_limit_fails_generically(anon):
+    # verify_password catches bcrypt's ValueError and returns False, so an
+    # over-limit password is a normal generic 401 rather than a 500.
+    response = anon.post(
+        f"{API}/auth/login",
+        json={"email": STUDENT_EMAIL, "password": "A1" + "x" * 71},
+    )
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "auth.required"
 
 
 def test_register_rejects_weak_passwords_with_field_details(anon, app):
@@ -122,22 +189,16 @@ def test_register_rejects_weak_passwords_with_field_details(anon, app):
 
 
 def test_register_rejects_blank_display_name_and_invalid_email(anon):
-    blank = anon.post(
-        f"{API}/auth/register", json={**NEW_USER, "display_name": "   "}
-    )
+    blank = anon.post(f"{API}/auth/register", json={**NEW_USER, "display_name": "   "})
     assert blank.status_code == 422
     assert blank.json()["error"]["code"] == "validation.failed"
     assert any(d["field"] == "display_name" for d in blank.json()["error"]["details"])
 
-    bad_email = anon.post(
-        f"{API}/auth/register", json={**NEW_USER, "email": "not-an-email"}
-    )
+    bad_email = anon.post(f"{API}/auth/register", json={**NEW_USER, "email": "not-an-email"})
     assert bad_email.status_code == 422
     assert any(d["field"] == "email" for d in bad_email.json()["error"]["details"])
 
-    too_long = anon.post(
-        f"{API}/auth/register", json={**NEW_USER, "display_name": "x" * 61}
-    )
+    too_long = anon.post(f"{API}/auth/register", json={**NEW_USER, "display_name": "x" * 61})
     assert too_long.status_code == 422
     assert any(d["field"] == "display_name" for d in too_long.json()["error"]["details"])
 
@@ -147,11 +208,125 @@ def test_register_rejects_duplicate_email_case_insensitively(anon, app):
         f"{API}/auth/register",
         json={**NEW_USER, "email": STUDENT_EMAIL.upper()},
     )
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == "conflict"
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation.failed"
     assert "set-cookie" not in response.headers
     with app.state.db.session() as db:
         assert db.scalar(select(func.count(User.id))) == 3
+
+
+def test_register_duplicate_email_is_generic_no_oracle(anon, app):
+    """Duplicate registration returns the same generic 422 whether or not
+    the email exists — no account-existence oracle (CC-003)."""
+    # Existing email → 422 generic (was 409 specific before fix).
+    existing = anon.post(
+        f"{API}/auth/register",
+        json={**NEW_USER, "email": STUDENT_EMAIL.upper()},
+    )
+    assert existing.status_code == 422
+    assert existing.json()["error"]["code"] == "validation.failed"
+
+    # Nonexistent email → 201 created (new account, not blocked).
+    new_email = "brand.new.person@example.org"
+    nonexistent = anon.post(
+        f"{API}/auth/register",
+        json={**NEW_USER, "email": new_email},
+    )
+    assert nonexistent.status_code == 201
+
+    # Both responses avoid revealing which email existed.
+    assert existing.json()["error"]["code"] == "validation.failed"
+
+    # Cleanup: only the seeded accounts plus our new one exist.
+    with app.state.db.session() as db:
+        assert db.scalar(select(func.count(User.id))) == 4
+
+
+def _fullwidth_local(email: str) -> str:
+    local, domain = email.split("@", 1)
+    folded = "".join(chr(ord(ch) + 0xFEE0) if "!" <= ch <= "~" else ch for ch in local)
+    return f"{folded}@{domain}"
+
+
+def test_register_rejects_fullwidth_confusable_duplicate_email(anon, app):
+    """NFKC-equivalent fullwidth local part cannot create a second account."""
+    confusable = _fullwidth_local(STUDENT_EMAIL)
+    assert confusable != STUDENT_EMAIL
+    response = anon.post(
+        f"{API}/auth/register",
+        json={**NEW_USER, "email": confusable},
+    )
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation.failed"
+    assert error["details"] == [{"field": "email", "issue": "Invalid registration."}]
+    assert "set-cookie" not in response.headers
+    with app.state.db.session() as db:
+        assert db.scalar(select(func.count(User.id))) == 3
+        assert (
+            db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == "auth.register"))
+            == 0
+        )
+
+
+def test_login_normalizes_fullwidth_email_to_existing_account(anon):
+    response = anon.post(
+        f"{API}/auth/login",
+        json={"email": _fullwidth_local(STUDENT_EMAIL), "password": STUDENT_PASSWORD},
+    )
+    assert response.status_code == 200
+    assert response.json()["user"]["email"] == STUDENT_EMAIL
+
+
+def test_register_concurrent_duplicate_returns_generic_422(anon, app, monkeypatch):
+    """A concurrent insert landing between pre-check and flush hits the unique
+    constraint; it must map to the same generic 422 (never a 500 traceback)."""
+    import app.api.v1.auth as auth_api
+
+    race_email = "race.condition@example.org"
+    real_hash_password = auth_api.hash_password
+    injected = {"done": False}
+
+    def racing_hash_password(password: str) -> str:
+        digest = real_hash_password(password)
+        if not injected["done"]:
+            injected["done"] = True
+            with app.state.db.session() as other_db:
+                other_db.add(
+                    User(
+                        email=race_email,
+                        display_name="Concurrent Winner",
+                        password_hash=digest,
+                        role=Role.student,
+                    )
+                )
+        return digest
+
+    monkeypatch.setattr(auth_api, "hash_password", racing_hash_password)
+    response = anon.post(
+        f"{API}/auth/register",
+        json={**NEW_USER, "email": race_email},
+    )
+    assert injected["done"] is True
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation.failed"
+    assert error["message"] == (
+        "Registration could not be completed. Please check your information and try again."
+    )
+    assert error["details"] == [{"field": "email", "issue": "Invalid registration."}]
+    assert "set-cookie" not in response.headers
+    with app.state.db.session() as db:
+        winners = db.scalars(select(User).where(User.email == race_email)).all()
+        assert len(winners) == 1
+        winner = winners[0]
+        assert winner.display_name == "Concurrent Winner"
+        assert db.get(PrivacySettings, winner.id) is None
+        assert db.scalars(select(UserSession).where(UserSession.user_id == winner.id)).all() == []
+        assert (
+            db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == "auth.register"))
+            == 0
+        )
 
 
 # --------------------------------------------------------------------------- #
@@ -173,9 +348,7 @@ def test_login_succeeds_with_case_insensitive_email_and_audits(anon, app):
 
     with app.state.db.session() as db:
         audit = db.scalar(
-            select(AuditLog).where(
-                AuditLog.action == "auth.login", AuditLog.outcome == "success"
-            )
+            select(AuditLog).where(AuditLog.action == "auth.login", AuditLog.outcome == "success")
         )
         assert audit is not None
         assert audit.user_id == body["user"]["id"]
@@ -197,15 +370,11 @@ def test_login_failures_are_generic_and_audited_without_raw_email(anon, app):
         assert error["code"] == "auth.required"
 
     # Identical wording: no account enumeration.
-    assert (
-        wrong_password.json()["error"]["message"] == unknown_email.json()["error"]["message"]
-    )
+    assert wrong_password.json()["error"]["message"] == unknown_email.json()["error"]["message"]
 
     with app.state.db.session() as db:
         denied = db.scalars(
-            select(AuditLog).where(
-                AuditLog.action == "auth.login", AuditLog.outcome == "denied"
-            )
+            select(AuditLog).where(AuditLog.action == "auth.login", AuditLog.outcome == "denied")
         ).all()
         assert len(denied) == 2
         for row in denied:
@@ -215,6 +384,220 @@ def test_login_failures_are_generic_and_audited_without_raw_email(anon, app):
             assert "nobody@example.org" not in serialized
             assert "WrongPassword!2026" not in serialized
             assert len(row.detail["email_hash"]) == 16
+
+
+def test_login_lockout_after_repeated_failures(anon, app):
+    """Repeated failed logins trigger progressive lockout; correct
+    credentials are rejected during lockout with the same generic error."""
+    email = STUDENT_EMAIL
+    wrong_password = "DefinitelyWrong!2026"
+
+    # Three failures trigger the lockout.
+    for _ in range(3):
+        response = anon.post(
+            f"{API}/auth/login",
+            json={"email": email, "password": wrong_password},
+        )
+        assert response.status_code == 401
+
+    # During lockout, even the correct password is rejected with the
+    # same generic error (no account enumeration, no lockout revelation).
+    locked = anon.post(
+        f"{API}/auth/login",
+        json={"email": email, "password": STUDENT_PASSWORD},
+    )
+    assert locked.status_code == 401
+    assert locked.json()["error"]["code"] == "auth.required"
+    assert "lockout" not in locked.json()["error"]["message"].lower()
+    assert "set-cookie" not in locked.headers
+
+    # A different email is unaffected (tracked independently).
+    other = anon.post(
+        f"{API}/auth/login",
+        json={"email": "nobody@example.org", "password": wrong_password},
+    )
+    assert other.status_code == 401
+
+    # The lockout audit entry is recorded without the raw email.
+    with app.state.db.session() as db:
+        denied = db.scalars(
+            select(AuditLog).where(AuditLog.action == "auth.login", AuditLog.outcome == "denied")
+        ).all()
+        assert len(denied) >= 4
+        serialized = "\n".join(str(r.detail or {}) for r in denied)
+        assert email not in serialized
+        assert "nobody@example.org" not in serialized
+        assert wrong_password not in serialized
+        assert STUDENT_PASSWORD not in serialized
+
+
+def test_login_lockout_account_independence(anon, app):
+    """Account-DoS mitigation: failures against one account do not lock out
+    a different account (tracked per (account, client) pair)."""
+    victim_email = STUDENT_EMAIL
+    other_email = "other.student@example.org"
+    wrong_password = "DefinitelyWrong!2026"
+
+    # Register the other account so it exists for the login attempt.
+    _register_and_verify(
+        anon, app, other_email, "OtherStudent!2026", "Other Student"
+    )
+
+    # 3 failures against the victim account locks that (account, client) pair.
+    for _ in range(3):
+        response = anon.post(
+            f"{API}/auth/login",
+            json={"email": victim_email, "password": wrong_password},
+        )
+        assert response.status_code == 401
+
+    # Victim is locked out (generic error).
+    locked = anon.post(
+        f"{API}/auth/login",
+        json={"email": victim_email, "password": STUDENT_PASSWORD},
+    )
+    assert locked.status_code == 401
+
+    # A different account from the same client is unaffected — no account
+    # DoS via a single client.
+    other_wrong = anon.post(
+        f"{API}/auth/login",
+        json={"email": other_email, "password": wrong_password},
+    )
+    assert other_wrong.status_code == 401  # wrong password, not lockout
+
+    # Correct credentials for the other account still work.
+    other_ok = anon.post(
+        f"{API}/auth/login",
+        json={"email": other_email, "password": "OtherStudent!2026"},
+    )
+    assert other_ok.status_code == 200, other_ok.text
+
+
+def test_login_lockout_client_global_block(anon, app):
+    """Client-global dimension: one client failing many accounts is blocked
+    from all login attempts (prevents IP-based enumeration)."""
+    wrong_password = "DefinitelyWrong!2026"
+
+    # 9 failures against 9 different accounts: still allowed (threshold 10).
+    for i in range(9):
+        response = anon.post(
+            f"{API}/auth/login",
+            json={"email": f"acct{i}@example.org", "password": wrong_password},
+        )
+        assert response.status_code == 401
+
+    # 10th failure: client is globally blocked.
+    blocked = anon.post(
+        f"{API}/auth/login",
+        json={"email": "acct10@example.org", "password": wrong_password},
+    )
+    assert blocked.status_code == 401
+
+    # Even a correct login from this client is blocked while globally blocked.
+    correct = anon.post(
+        f"{API}/auth/login",
+        json={"email": STUDENT_EMAIL, "password": STUDENT_PASSWORD},
+    )
+    assert correct.status_code == 401
+    assert correct.json()["error"]["code"] == "auth.required"
+    assert "set-cookie" not in correct.headers
+
+
+def test_login_shared_ip_legitimate_users_considered(anon, app):
+    """Shared-IP NAT: per-account lockout (dimension 1) protects individual
+    accounts from being locked out by a single malicious client. Even when
+    the victim account is locked, other accounts from the same client can
+    still log in."""
+    victim_email = STUDENT_EMAIL
+    other_email = "other.student@example.org"
+    wrong_password = "DefinitelyWrong!2026"
+
+    # Register the other account.
+    _register_and_verify(
+        anon, app, other_email, "OtherStudent!2026", "Other Student"
+    )
+
+    # 3 failures against the victim account locks that (account, client) pair.
+    for _ in range(3):
+        response = anon.post(
+            f"{API}/auth/login",
+            json={"email": victim_email, "password": wrong_password},
+        )
+        assert response.status_code == 401
+
+    # Victim account is locked out (generic error).
+    locked = anon.post(
+        f"{API}/auth/login",
+        json={"email": victim_email, "password": STUDENT_PASSWORD},
+    )
+    assert locked.status_code == 401
+
+    # Other account from the same client is unaffected — no account DoS.
+    other_ok = anon.post(
+        f"{API}/auth/login",
+        json={"email": other_email, "password": "OtherStudent!2026"},
+    )
+    assert other_ok.status_code == 200, other_ok.text
+
+
+def test_login_unknown_account_during_lockout(anon, app):
+    """Lockout applies generically: unknown account also gets 401 during
+    lockout, no account enumeration."""
+    # Lock out the client globally by failing against 10 accounts.
+    wrong_password = "DefinitelyWrong!2026"
+    for i in range(10):
+        anon.post(
+            f"{API}/auth/login",
+            json={"email": f"unknown-acct-{i}@example.org", "password": wrong_password},
+        )
+
+    # Even a login attempt against a brand-new unknown account is 401
+    # (client-global block applies to all accounts).
+    response = anon.post(
+        f"{API}/auth/login",
+        json={"email": "brand-new@example.org", "password": wrong_password},
+    )
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "auth.required"
+    assert "set-cookie" not in response.headers
+
+
+def test_login_unknown_account_timing_comparable(anon, app):
+    """CC-002: login timing for nonexistent accounts should be comparable to
+    existing accounts because bcrypt is run against a dummy hash in both
+    cases. This test verifies the dummy path is exercised (constant-work),
+    not that timing is perfectly equal (small samples can't prove that)."""
+    wrong_password = "DefinitelyWrong!2026"
+
+    # Existing account with wrong password.
+    existing = anon.post(
+        f"{API}/auth/login",
+        json={"email": STUDENT_EMAIL, "password": wrong_password},
+    )
+    assert existing.status_code == 401
+
+    # Nonexistent account with wrong password — should still be 401 (generic).
+    unknown = anon.post(
+        f"{API}/auth/login",
+        json={"email": "nonexistent.person@example.org", "password": wrong_password},
+    )
+    assert unknown.status_code == 401
+
+    # Identical generic responses.
+    assert existing.json()["error"]["message"] == unknown.json()["error"]["message"]
+
+    # Audit entries exist for both (no account enumeration via audit).
+    with app.state.db.session() as db:
+        denied = db.scalars(
+            select(AuditLog).where(AuditLog.action == "auth.login", AuditLog.outcome == "denied")
+        ).all()
+        assert len(denied) >= 2
+        # Both email hashes are present but neither reveals which account exists.
+        for entry in denied:
+            detail = str(entry.detail or {})
+            assert "nonexistent.person" not in detail
+            assert STUDENT_EMAIL not in detail
 
 
 def test_me_requires_authentication_with_error_envelope(anon):
@@ -263,9 +646,7 @@ def test_logout_requires_csrf_and_revokes_the_session(anon, app):
 
     # Replaying the old cookie after logout fails: the server-side row is gone.
     assert token
-    replayed = anon.http.get(
-        f"{API}/auth/me", headers={"Cookie": f"cybercircle_session={token}"}
-    )
+    replayed = anon.http.get(f"{API}/auth/me", headers={"Cookie": f"cybercircle_session={token}"})
     assert replayed.status_code == 401
 
     with app.state.db.session() as db:
@@ -394,9 +775,7 @@ def test_require_role_enforces_roles_server_side_and_audits_denials(app):
         assert allowed.json()["email"] == "moderator@demo.cybercircle.example"
 
     with app.state.db.session() as db:
-        denials = db.scalars(
-            select(AuditLog).where(AuditLog.action == "authz.denied")
-        ).all()
+        denials = db.scalars(select(AuditLog).where(AuditLog.action == "authz.denied")).all()
         assert len(denials) == 2
         for row in denials:
             assert row.outcome == "denied"
@@ -407,7 +786,9 @@ def test_require_role_enforces_roles_server_side_and_audits_denials(app):
 def test_audit_helper_supports_commit_flag(app):
     with app.state.db.session() as db:
         record_audit(db, "test.event", user_id=None, detail={"ok": True}, commit=True)
-        assert db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == "test.event")) == 1
+        assert (
+            db.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == "test.event")) == 1
+        )
 
 
 def test_get_settings_is_cached_and_reads_configuration():

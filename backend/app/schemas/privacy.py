@@ -21,6 +21,9 @@ class PrivacyUpdate(BaseModel):
 
 class DeleteDataRequest(BaseModel):
     confirm: bool = False
+    # Destructive actions require re-authentication with the current
+    # password (H3). The value is verified server-side and never logged.
+    password: str = ""
 
 
 class DeleteDataResult(BaseModel):

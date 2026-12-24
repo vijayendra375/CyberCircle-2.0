@@ -8,6 +8,7 @@ outermost, which is why they are added in reverse below.
 
 import hashlib
 import logging
+import re
 import secrets
 import time
 import uuid
@@ -23,7 +24,16 @@ from app.models.user import UserSession
 logger = logging.getLogger("cybercircle.request")
 
 _UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-_CSRF_EXEMPT_SUFFIXES = ("/auth/login", "/auth/register")
+_CSRF_EXEMPT_SUFFIXES = (
+    "/auth/login",
+    "/auth/register",
+    "/auth/verify-email",
+    "/auth/resend-verification",
+)
+
+# Client-supplied request ids are untrusted: only echo one that is a safe
+# correlation token; anything else gets a generated id (log-injection guard).
+_REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 
 def _error_response(
@@ -44,7 +54,8 @@ def _error_response(
 
 class RequestContextMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
-        request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+        supplied_id = request.headers.get("x-request-id") or ""
+        request_id = supplied_id if _REQUEST_ID_PATTERN.match(supplied_id) else uuid.uuid4().hex
         request.state.request_id = request_id
         started = time.perf_counter()
         response = await call_next(request)
@@ -82,15 +93,38 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 
 def _route_class(path: str) -> str | None:
-    if path.endswith("/auth/login") or path.endswith("/auth/register"):
+    if path.endswith(
+        ("/auth/login", "/auth/register", "/auth/verify-email", "/auth/resend-verification")
+    ):
         return "auth"
     if "/scans" in path or "/compare" in path:
         return "scan"
-    if "/community" in path:
+    if "/community" in path or "/threats" in path:
         return "community"
-    if "/academy/quiz" in path:
+    if "/safety-assistant" in path:
+        return "privacy"
+    if "/academy" in path:
         return "quiz"
+    if "/privacy" in path:
+        return "privacy"
     return None
+
+
+def client_identifier(headers, remote_host: str | None, trust_proxy: bool) -> str:
+    """Resolve the rate-limit client identity (H3).
+
+    X-Forwarded-For is honoured ONLY when the operator has declared a
+    trusted proxy (``TRUSTED_PROXY=true``); otherwise the direct peer
+    address is used, so an attacker cannot bypass per-client limits by
+    spoofing the header.
+    """
+    if trust_proxy:
+        forwarded = headers.get("x-forwarded-for", "")
+        if forwarded:
+            first = forwarded.split(",")[0].strip()
+            if first:
+                return first
+    return remote_host or "unknown"
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
@@ -108,13 +142,16 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             "scan": settings.rate_limit_scan_per_minute,
             "community": settings.rate_limit_community_per_minute,
             "quiz": settings.rate_limit_quiz_per_minute,
+            "privacy": settings.rate_limit_privacy_per_minute,
         }
         limit = limits[route_class]
-        client = request.client.host if request.client else "unknown"
-        client_key = hashlib.sha256(client.encode("utf-8")).hexdigest()[:16]
-        allowed, retry_after = request.app.state.limiter.hit(
-            f"{route_class}:{client_key}", limit
+        client = client_identifier(
+            request.headers,
+            request.client.host if request.client else None,
+            settings.trust_proxy,
         )
+        client_key = hashlib.sha256(client.encode("utf-8")).hexdigest()[:16]
+        allowed, retry_after = request.app.state.limiter.hit(f"{route_class}:{client_key}", limit)
         if not allowed:
             response = _error_response(
                 429,

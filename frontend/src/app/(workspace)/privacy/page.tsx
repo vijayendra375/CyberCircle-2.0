@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Alert } from "@/components/ui/Alert";
@@ -81,12 +81,23 @@ function PrivacyControls({
         <label className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border border-slate-200 p-4">
           <span>
             <span className="block text-sm font-medium text-slate-900">{t("privacy.aiLabel")}</span>
-            <span className="mt-1 block text-xs text-slate-500">{t("privacy.aiHint")}</span>
+            <span id="privacy-ai-hint" className="mt-1 block text-xs text-slate-500">
+              {t("privacy.aiHint")}
+            </span>
+            {fieldErrors.ai_explanations_enabled ? (
+              <span id="privacy-ai-error" role="alert" className="mt-1 block text-xs font-medium text-red-700">
+                {fieldErrors.ai_explanations_enabled}
+              </span>
+            ) : null}
           </span>
           <input
             type="checkbox"
             name="ai_explanations_enabled"
             checked={aiEnabled}
+            aria-invalid={Boolean(fieldErrors.ai_explanations_enabled)}
+            aria-describedby={
+              fieldErrors.ai_explanations_enabled ? "privacy-ai-error" : "privacy-ai-hint"
+            }
             onChange={(event) => {
               setAiEnabled(event.target.checked);
               setSaved(false);
@@ -100,14 +111,23 @@ function PrivacyControls({
             <span className="block text-sm font-medium text-slate-900">
               {t("privacy.communityLabel")}
             </span>
-            <span className="mt-1 block text-xs text-slate-500">
+            <span id="privacy-community-hint" className="mt-1 block text-xs text-slate-500">
               {t("privacy.communityHint")}
             </span>
+            {fieldErrors.community_sharing ? (
+              <span id="privacy-community-error" role="alert" className="mt-1 block text-xs font-medium text-red-700">
+                {fieldErrors.community_sharing}
+              </span>
+            ) : null}
           </span>
           <input
             type="checkbox"
             name="community_sharing"
             checked={communitySharing}
+            aria-invalid={Boolean(fieldErrors.community_sharing)}
+            aria-describedby={
+              fieldErrors.community_sharing ? "privacy-community-error" : "privacy-community-hint"
+            }
             onChange={(event) => {
               setCommunitySharing(event.target.checked);
               setSaved(false);
@@ -161,6 +181,17 @@ export default function PrivacyPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const mountedRef = useRef(true);
+  const exportControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      exportControllerRef.current?.abort();
+    };
+  }, []);
+
   useEffect(() => {
     if (!user) return;
     const controller = new AbortController();
@@ -180,11 +211,15 @@ export default function PrivacyPage() {
   }, [user, reloadKey]);
 
   const handleExport = async () => {
+    const controller = new AbortController();
+    exportControllerRef.current?.abort();
+    exportControllerRef.current = controller;
     setExporting(true);
     setExportMessage(null);
     setExportError(null);
     try {
-      const blob = await api.privacy.exportData();
+      const blob = await api.privacy.exportData(controller.signal);
+      if (controller.signal.aborted || !mountedRef.current) return;
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -195,26 +230,39 @@ export default function PrivacyPage() {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setExportMessage(t("privacy.exported"));
     } catch (error) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+        return;
+      }
+      if (!mountedRef.current) return;
       setExportError(`${t("privacy.exportError")} ${errorMessage(error)}`);
     } finally {
-      setExporting(false);
+      if (exportControllerRef.current === controller) {
+        exportControllerRef.current = null;
+        if (mountedRef.current) setExporting(false);
+      }
     }
   };
 
   const handleDelete = async () => {
+    if (deleting) return;
     setDeleting(true);
     setDeleteError(null);
     try {
       const result = await api.privacy.remove();
+      if (!mountedRef.current) return;
       if (!result.account_deleted) {
-        throw new Error(t("privacy.deleteError"));
+        // The server did not confirm deletion — never pretend success.
+        setDeleteError(t("privacy.deleteError"));
+        return;
       }
       setDeleteOpen(false);
       clearSession();
       router.replace("/login?deleted=1");
     } catch (error) {
+      if (!mountedRef.current) return;
       setDeleteError(`${t("privacy.deleteError")} ${errorMessage(error)}`);
-      setDeleting(false);
+    } finally {
+      if (mountedRef.current) setDeleting(false);
     }
   };
 

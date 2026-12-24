@@ -50,7 +50,16 @@ export function WeeklyActivityChart({ data }: { data: WeeklyPoint[] }) {
   }));
 
   return (
-    <div className="h-[220px] w-full" data-testid="weekly-activity-chart">
+    // The accessible name lives on the wrapper (role="img" permits
+    // aria-label). It must NOT be set on <Bar>: recharts forwards it onto
+    // every rendered <path> rectangle, where aria-label is prohibited
+    // without a valid role (axe aria-prohibited-attr).
+    <div
+      className="h-[220px] w-full"
+      role="img"
+      aria-label={`${t("dash.chart.weeklyTitle")} — ${t("dash.chart.weeklySubtitle")}`}
+      data-testid="weekly-activity-chart"
+    >
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
@@ -75,7 +84,6 @@ export function WeeklyActivityChart({ data }: { data: WeeklyPoint[] }) {
             radius={[6, 6, 0, 0]}
             maxBarSize={36}
             isAnimationActive={false}
-            aria-label={t("dash.chart.weeklyTitle")}
           />
         </BarChart>
       </ResponsiveContainer>

@@ -26,6 +26,9 @@
   html {
     -webkit-text-size-adjust: 100%;
     scroll-behavior: smooth;
+    /* The workspace shell has a 4rem sticky header; keep scrolled/focused
+       targets clear of it. */
+    scroll-padding-top: 5rem;
   }
 
   body {

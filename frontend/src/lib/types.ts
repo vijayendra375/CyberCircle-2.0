@@ -138,7 +138,8 @@ export interface Profile {
 
 export interface ProfileUpdate {
   display_name?: string;
-  preferred_language?: Language;
+  // English-only product (D-024): preferred_language is retained in the API
+  // response for historical records but is no longer editable.
 }
 
 export interface PrivacyOverview {
@@ -262,9 +263,26 @@ export interface Assessment {
   confidence_factors: Record<string, unknown> | null;
   score_breakdown: Record<string, number> | null;
   explanation_text: string;
+  /** AI explanation cache (feature 25) — stored separately, never replaces
+   *  the deterministic explanation_text. */
+  ai_explanation_text: string | null;
   explanation_source: ExplanationSource;
   ai_status: AiStatus;
   scoring_version: string;
+}
+
+/** Response of POST /scans/{id}/explain (feature 25). */
+export interface ExplainResult {
+  scan_id: number;
+  explanation: string;
+  ai_explanation: string | null;
+  ai_status: AiStatus;
+  message: string;
+}
+
+export interface Recommendation {
+  category: FindingCategory | null;
+  text: string;
 }
 
 export interface ScanDetail {
@@ -277,4 +295,128 @@ export interface ScanDetail {
   findings: Finding[];
   evidences: Evidence[];
   assessment: Assessment | null;
+  /** Deterministic, computed from findings (feature 26). */
+  recommendations: Recommendation[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Evidence graph (feature 21)                                         */
+/* ------------------------------------------------------------------ */
+
+export type GraphNodeType =
+  | "scan"
+  | "assessment"
+  | "finding"
+  | "evidence"
+  | "recommendation"
+  | "limitation";
+
+export interface GraphNode {
+  id: string;
+  type: GraphNodeType;
+  position: { x: number; y: number };
+  data: Record<string, unknown> & { label: string };
+}
+
+export interface GraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  label?: string | null;
+}
+
+export interface ScanGraph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  truncated: boolean;
+}
+
+/* ------------------------------------------------------------------ */
+/* Scan creation and comparison                                       */
+/* ------------------------------------------------------------------ */
+
+export interface MessageScanCreate {
+  text: string;
+  // English-only product (D-024): the API records language "en" by default;
+  // there is no language input any more.
+}
+
+export interface UrlScanCreate {
+  url: string;
+}
+
+export interface ScanCreateResponse {
+  scan_id: number;
+  kind: ScanKind;
+  risk_score: number;
+  risk_level: RiskLevel;
+  confidence: number;
+  message: string;
+}
+
+export interface CompareMessagesRequest {
+  a: string;
+  b: string;
+}
+
+export interface CompareUrlsRequest {
+  a: string;
+  b: string;
+}
+
+/** One side of a comparison — mirrors the backend CompareSide schema. */
+export interface CompareSide {
+  kind: ScanKind;
+  // Message side
+  content?: string | null;
+  language?: Language | null;
+  char_count?: number | null;
+  // URL side
+  url_raw?: string | null;
+  url_normalized?: string | null;
+  domain?: string | null;
+  is_punycode?: boolean;
+  // Assessment (risk and confidence stay separate)
+  risk_score: number;
+  risk_level: RiskLevel;
+  confidence: number;
+  explanation: string;
+  findings: {
+    rule_id: string;
+    category: FindingCategory;
+    title: string;
+    severity: Severity;
+    weight: number;
+  }[];
+  evidences: {
+    finding_rule_id: string | null;
+    evidence_class: EvidenceClass;
+    source: string | null;
+    snippet: string | null;
+    notes: string | null;
+  }[];
+}
+
+/** A shared or differing indicator between the two comparison sides. */
+export interface CompareIndicator {
+  rule_id: string;
+  title: string;
+  category: FindingCategory;
+  severity: Severity;
+}
+
+export interface ComparisonDetail {
+  shared_indicators: CompareIndicator[];
+  only_in_a: CompareIndicator[];
+  only_in_b: CompareIndicator[];
+  score_a: number;
+  score_b: number;
+  level_a: RiskLevel;
+  level_b: RiskLevel;
+}
+
+export interface CompareResponse {
+  a: CompareSide;
+  b: CompareSide;
+  comparison: ComparisonDetail;
 }

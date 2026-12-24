@@ -26,6 +26,16 @@ class User(Base):
     )
     password_hash: Mapped[str] = mapped_column(String(128), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Email ownership verification (Phase 2). Unverified accounts cannot
+    # access protected functionality until they complete the verification
+    # challenge. Seeded demo accounts are pre-verified.
+    is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # SHA-256 hash of the single-use verification token; None when no
+    # verification is pending.
+    verification_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    verification_token_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )

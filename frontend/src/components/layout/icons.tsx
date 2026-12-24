@@ -20,7 +20,14 @@ export type IconName =
   | "shield"
   | "clock"
   | "download"
-  | "trash";
+  | "trash"
+  | "refresh"
+  | "check"
+  | "alert-triangle"
+  | "chevron-down"
+  | "check-circle"
+  | "circle"
+  | "assistant";
 
 const PATHS: Record<IconName, string> = {
   dashboard: "M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6v-9h-6v9Zm0-16v5h6V4h-6Z",
@@ -43,6 +50,14 @@ const PATHS: Record<IconName, string> = {
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v5l3 2",
   download: "M12 3v12M7 10l5 5 5-5M5 21h14",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6",
+  refresh: "M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15",
+  check: "M20 6L9 17l-5-5",
+  "alert-triangle": "M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0ZM12 9v4M12 17h.01",
+  "chevron-down": "M6 9l6 6 6-6",
+  "check-circle": "M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4L12 14.01l-3-3",
+  circle: "M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2Z",
+  // Chat bubble with text lines — the Safety Assistant (feature 40).
+  assistant: "M12 3a9 9 0 0 0-7.7 13.6L3 21l4.6-1.2A9 9 0 1 0 12 3ZM8.5 10.5h7M8.5 13.5h4.5",
 };
 
 interface IconProps extends SVGProps<SVGSVGElement> {

@@ -4,20 +4,14 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
-  useState,
   type ReactNode,
 } from "react";
 
-import type { Language } from "./types";
-
-export const LANGUAGES: Language[] = ["en", "hi"];
-const STORAGE_KEY = "cybercircle.language";
-
 /**
- * English strings are the source of truth for key names. The Hindi dictionary is
- * typed as Record<TranslationKey, string>, so a missing translation fails typecheck.
+ * English strings are the source of truth for key names. The product is
+ * English-only (D-024): TranslationKey is derived from this object, so every
+ * t() call site is typechecked against it.
  */
 export const en = {
   "brand.name": "CyberCircle",
@@ -36,12 +30,12 @@ export const en = {
   "nav.scanUrl": "Scan URL",
   "nav.compare": "Compare",
   "nav.academy": "Cyber Academy",
+  "nav.assistant": "Safety Assistant",
   "nav.community": "Community",
   "nav.threats": "Threats",
   "nav.moderation": "Moderation",
   "nav.profile": "Profile",
   "nav.privacy": "Privacy Centre",
-  "nav.soon": "Soon",
   "nav.openMenu": "Open navigation menu",
   "nav.closeMenu": "Close navigation menu",
   "nav.primary": "Primary navigation",
@@ -50,7 +44,6 @@ export const en = {
   "topbar.signedInAs": "Signed in as",
   "topbar.signOut": "Sign out",
   "topbar.signingOut": "Signing out…",
-  "topbar.language": "Language",
   "role.student": "Student",
   "role.parent": "Parent",
   "role.teacher": "Teacher",
@@ -113,9 +106,9 @@ export const en = {
   "dash.recent.title": "Recent scans",
   "dash.recent.emptyTitle": "No scans yet",
   "dash.recent.emptyBody":
-    "When scans arrive, your latest results will appear here with their risk level. Scanners open in Phase 2.",
-  "dash.recent.tryScan": "Scan a message (coming soon)",
-  "dash.recent.startLearning": "Start a lesson (coming soon)",
+    "Your latest scan results will appear here with their risk level. Run a scan to get started.",
+  "dash.recent.tryScan": "Scan a message",
+  "dash.recent.startLearning": "Start a lesson",
   "dash.alerts.title": "Verified community alerts",
   "dash.alerts.empty": "No active community alerts right now.",
   "dash.alerts.verified": "Verified alert",
@@ -140,6 +133,17 @@ export const en = {
   "severity.high": "High",
   "kind.message": "Message",
   "kind.url": "Link",
+  "category.impersonation": "Impersonation",
+  "category.urgency": "Urgency",
+  "category.credential_request": "Credential request",
+  "category.payment_pressure": "Payment pressure",
+  "category.context": "Context",
+  "category.url_structure": "URL structure",
+  "category.lookalike_domain": "Lookalike domain",
+  "category.homograph": "Homograph / Unicode",
+  "category.shortener": "URL shortener",
+  "category.reputation": "Reputation",
+  "category.other": "Obfuscation / other",
   "status.completed": "Completed",
   "status.failed": "Failed",
   "time.unknown": "Unknown time",
@@ -149,7 +153,7 @@ export const en = {
   "activity.loading": "Loading your activity…",
   "activity.emptyTitle": "No activity yet",
   "activity.emptyBody":
-    "Your scans will appear here in chronological order. Scanners arrive in Phase 2.",
+    "Your scans will appear here in chronological order, newest first.",
   "activity.loadMore": "Load more",
   "activity.loadingMore": "Loading more…",
   "activity.end": "You have reached the end of your activity.",
@@ -180,10 +184,6 @@ export const en = {
   "search.alertLink": "Open community radar",
   "search.lessonLink": "Open lesson",
   "search.difficulty": "Level {level}",
-  "search.language.en": "English",
-  "search.language.hi": "हिन्दी",
-  "search.planNote":
-    "Lesson pages and alerts open as their modules arrive (Phase 4 and Phase 5).",
 
   "profile.title": "Personal safety profile",
   "profile.subtitle": "Your display preferences, learning progress and privacy at a glance.",
@@ -193,8 +193,6 @@ export const en = {
   "profile.memberSince": "Member since",
   "profile.editTitle": "Display settings",
   "profile.displayName": "Display name",
-  "profile.language": "Preferred language",
-  "profile.languageHint": "Saved to your profile and applied to this workspace immediately.",
   "profile.saved": "Profile saved.",
   "profile.error": "We could not save your profile.",
   "profile.loading": "Loading your profile…",
@@ -202,11 +200,11 @@ export const en = {
   "profile.learningTitle": "Learning progress",
   "profile.learningCompleted": "Lessons completed",
   "profile.learningInProgress": "In progress",
-  "profile.learningTotal": "Lessons in your language",
+  "profile.learningTotal": "Lessons available",
   "profile.learningPercent": "Course progress",
   "profile.quizAccuracy": "Quiz accuracy",
   "profile.quizNoAttempts": "No quiz attempts yet",
-  "profile.learningNote": "Progress counts lessons in your preferred language.",
+  "profile.learningNote": "Progress counts the CyberCircle English lesson library.",
   "profile.privacyTitle": "Privacy controls",
   "profile.privacyLink": "Open Privacy Centre",
   "profile.privacyAi": "AI explanations",
@@ -230,10 +228,10 @@ export const en = {
   "privacy.controlsTitle": "Your controls",
   "privacy.aiLabel": "AI explanations",
   "privacy.aiHint":
-    "Allow optional AI wording for explanations when configured (Phase 3). Deterministic explanations always work without AI, and scores never depend on AI.",
+    "Allow optional AI wording for explanations when configured. Deterministic explanations always work without AI, and scores never depend on AI.",
   "privacy.communityLabel": "Community sharing",
   "privacy.communityHint":
-    "Opt in to share anonymized reports with the community radar (Phase 5). Off by default.",
+    "Opt in to share anonymized reports with the community radar. Off by default.",
   "privacy.retentionLabel": "Scan retention (months)",
   "privacy.retentionHint":
     "Scans older than this are removed when retention cleanup runs. In this demonstration cleanup is run manually (see README).",
@@ -310,6 +308,160 @@ export const en = {
   "scanDetail.findingCategory": "Category",
   "scanDetail.severity": "Severity",
 
+  "scanDetail.breakdownTitle": "Why this score",
+  "scanDetail.breakdownRule": "Rule",
+  "scanDetail.breakdownWeight": "Weight",
+  "scanDetail.breakdownTotal": "Total",
+  "scanDetail.confidenceFactorsTitle": "Confidence factors",
+  "scanDetail.confidenceFactorsNote":
+    "Confidence measures how complete and strong the checks were — never the probability that a message is malicious.",
+  "confidenceFactor.parse_success": "The input was fully parseable and analyzed.",
+  "confidenceFactor.data_completeness": "All submitted data was available for analysis.",
+  "confidenceFactor.ambiguity": "Interpretive findings lower confidence slightly.",
+  "confidenceFactor.contradictory_indicators":
+    "Some matches were contradicted by a safety context (disclosed, not scored).",
+  "confidenceFactor.input_obfuscation": "The input contained deliberate obfuscation.",
+  "confidenceFactor.reputation_unavailable":
+    "No reputation provider is configured, so confidence is capped.",
+  "confidenceFactor.language_support":
+    "Historical factor: language coverage of the detection rules at scan time.",
+  "confidenceFactor.external_data":
+    "Historical factor: completeness of external data (e.g. reputation) at scan time.",
+  "scanDetail.recommendationsTitle": "Safety recommendations",
+  "scanDetail.graphTitle": "Evidence graph",
+  "scanDetail.graphNote":
+    "A visual summary of the findings below — the list view is the accessible equivalent. Click a node for details.",
+  "scanDetail.graphEmpty":
+    "No warning signs were detected. The graph honestly shows the scan and its assessment only.",
+  "scanDetail.graphLoading": "Loading the evidence graph…",
+  "scanDetail.graphError": "We could not load the evidence graph.",
+  "scanDetail.nodeType.scan": "Submitted content",
+  "scanDetail.nodeType.assessment": "Risk assessment",
+  "scanDetail.nodeType.finding": "Finding",
+  "scanDetail.nodeType.evidence": "Evidence",
+  "scanDetail.nodeType.recommendation": "Recommendation",
+  "scanDetail.nodeType.limitation": "Limitation",
+  "scanDetail.nodeLimitation": "Coverage limitation",
+  "scanDetail.graphListSummary":
+    "List view of every graph node (keyboard and screen-reader friendly)",
+  "scanDetail.nodeDetails": "Selected node",
+  "scanDetail.nodeClickHint": "Click any node to see its details here.",
+  "scanDetail.nodeKind": "Kind",
+  "scanDetail.nodeExcerpt": "Content preview",
+  "scanDetail.nodeCreatedAt": "Created",
+  "scanDetail.nodeRule": "Rule",
+  "scanDetail.nodeWeight": "Weight",
+  "scanDetail.nodeClass": "Evidence class",
+  "scanDetail.nodeSource": "Source",
+  "scanDetail.nodeNotes": "Notes",
+  "scanDetail.nodeScore": "Score",
+  "scanDetail.nodeLevel": "Level",
+  "scanDetail.nodeConfidence": "Confidence",
+  "scanDetail.nodeVersion": "Scoring version",
+  "scanDetail.nodeText": "Recommendation",
+  "scanDetail.aiTitle": "AI explanation",
+  "scanDetail.aiButton": "Get AI explanation",
+  "scanDetail.aiLoading": "Generating the AI explanation…",
+  "scanDetail.aiGeneratedBadge": "AI-generated explanation",
+  "scanDetail.aiGeneratedNote":
+    "AI wording only — the risk score, findings and evidence above are deterministic and unchanged by AI.",
+  "scanDetail.aiUnavailable": "AI explanation unavailable",
+  "scanDetail.aiRetry": "Try again",
+
+  /* ------------------------------------------------------------------ */
+  /* Scan creation (Phase 2)                                             */
+  /* ------------------------------------------------------------------ */
+
+  "scan.message.title": "Scan a Message",
+  "scan.message.subtitle": "Paste a suspicious message to check for warning signs.",
+  "scan.message.textLabel": "Message text",
+  "scan.message.placeholder": "Paste the message here…",
+  "scan.message.charsRemaining": "characters remaining",
+  "scan.message.analyze": "Analyze message",
+  "scan.message.analyzing": "Analyzing…",
+  "scan.message.clear": "Clear",
+  "scan.message.emptyError": "Please enter a message to analyze.",
+  "scan.message.tooLongError": "Message exceeds the maximum length of 10,000 characters.",
+  "scan.message.analyzedAt": "Analyzed",
+  "scan.message.outOf100": "out of 100",
+  "scan.message.analyzedText": "Analyzed text",
+  "scan.message.characters": "characters",
+  "scan.message.assessment": "Assessment",
+  "scan.message.riskScore": "Risk score",
+  "scan.message.confidence": "Confidence",
+  "scan.message.riskLevel": "Risk level",
+  "scan.message.explanation": "Explanation",
+  "scan.message.scoreBreakdown": "Score breakdown",
+  "scan.message.confidenceFactors": "Confidence factors",
+  "scan.message.findings": "Findings",
+  "scan.message.ruleId": "Rule",
+  "scan.message.weight": "Weight",
+  "scan.message.noFindings": "No warning signs detected",
+  "scan.message.noFindingsDesc": "This message does not contain any detected suspicious patterns based on our rules.",
+  "scan.message.newScan": "New scan",
+
+  "scan.url.title": "Scan a Link",
+  "scan.url.subtitle": "Enter a URL to analyze its structure for suspicious patterns.",
+  "scan.url.urlLabel": "URL",
+  "scan.url.charsRemaining": "characters remaining",
+  "scan.url.analyze": "Analyze URL",
+  "scan.url.analyzing": "Analyzing…",
+  "scan.url.clear": "Clear",
+  "scan.url.emptyError": "Please enter a URL to analyze.",
+  "scan.url.tooLongError": "URL exceeds the maximum length of 2,048 characters.",
+  "scan.url.note": "CyberCircle analyzes URL strings only. It never visits, fetches, or resolves the link.",
+  "scan.url.analyzedAt": "Analyzed",
+  "scan.url.outOf100": "out of 100",
+  "scan.url.analyzedUrl": "Analyzed URL",
+  "scan.url.original": "As submitted",
+  "scan.url.normalized": "Normalized",
+  "scan.url.domain": "Domain",
+  "scan.url.punycode": "Punycode",
+  "scan.url.idnDetected": "Internationalized domain (IDN)",
+  "scan.url.assessment": "Assessment",
+  "scan.url.riskScore": "Risk score",
+  "scan.url.confidence": "Confidence",
+  "scan.url.riskLevel": "Risk level",
+  "scan.url.explanation": "Explanation",
+  "scan.url.reputationNote": "Reputation data unavailable",
+  "scan.url.reputationNoteDesc": "Reputation lookups are not configured in this demonstration. Verify the domain independently before visiting.",
+  "scan.url.scoreBreakdown": "Score breakdown",
+  "scan.url.confidenceFactors": "Confidence factors",
+  "scan.url.findings": "Findings",
+  "scan.url.ruleId": "Rule",
+  "scan.url.weight": "Weight",
+  "scan.url.noFindings": "No structural warning signs detected",
+  "scan.url.noFindingsDesc": "This URL does not contain any detected suspicious structural patterns. Reputation data is not available.",
+  "scan.url.newScan": "New scan",
+
+  "scan.compare.title": "Compare Scans",
+  "scan.compare.subtitle": "Compare two messages or URLs side by side to spot differences in risk indicators.",
+  "scan.compare.messageTab": "Messages",
+  "scan.compare.urlTab": "Links",
+  "scan.compare.textALabel": "Message A",
+  "scan.compare.textBLabel": "Message B",
+  "scan.compare.urlALabel": "URL A",
+  "scan.compare.urlBLabel": "URL B",
+  "scan.compare.placeholderA": "Paste first message…",
+  "scan.compare.placeholderB": "Paste second message…",
+  "scan.compare.charsRemaining": "characters remaining",
+  "scan.compare.compare": "Compare",
+  "scan.compare.analyzing": "Comparing…",
+  "scan.compare.clear": "Clear",
+  "scan.compare.bothRequired": "Please enter both inputs to compare.",
+  "scan.compare.tooLong": "One or both inputs exceed the maximum length.",
+  "scan.compare.urlNote": "CyberCircle analyzes URL strings only. It never visits, fetches, or resolves the links.",
+  "scan.compare.sideA": "Side A",
+  "scan.compare.sideB": "Side B",
+  "scan.compare.outOf100": "out of 100",
+  "scan.compare.breakdown": "Indicator comparison",
+  "scan.compare.sharedIndicators": "Shared indicators",
+  "scan.compare.onlyInA": "Only in A",
+  "scan.compare.onlyInB": "Only in B",
+  "scan.compare.noDifferences": "No differences found",
+  "scan.compare.noDifferencesDesc": "Both inputs triggered the same indicators with the same weights.",
+  "scan.compare.newComparison": "New comparison",
+
   "evidence.verified_intelligence": "Verified intelligence",
   "evidence.direct_observation": "Direct observation",
   "evidence.heuristic_indicator": "Heuristic indicator",
@@ -337,342 +489,294 @@ export const en = {
   "notFound.title": "Page not found",
   "notFound.body": "The page you were looking for does not exist.",
   "notFound.home": "Go to dashboard",
+
+  // --- Cyber Academy (Phase 4) ---
+  "academy.title": "Cyber Academy",
+  "academy.subtitle":
+    "Short, calm lessons about online safety. All examples are fictional and for learning only.",
+  "academy.progressTitle": "Your progress",
+  "academy.progressLine": "{completed} of {total} lessons completed ({percent}%)",
+  "academy.reviewArea": "Topics to revise",
+  "academy.reviewNone": "No weak topics yet — answer quiz questions to build your profile.",
+  "academy.loading": "Loading the Academy…",
+  "academy.error": "We could not load the Academy content. Please try again.",
+  "academy.retry": "Try again",
+  "academy.difficulty": "Level",
+  "academy.minutes": "{minutes} min",
+  "academy.objectives": "What you will learn",
+  "academy.markInProgress": "Mark as in progress",
+  "academy.markComplete": "Mark as completed",
+  "academy.statusCompleted": "Completed",
+  "academy.statusInProgress": "In progress",
+  "academy.statusNotStarted": "Not started",
+  "academy.backToAcademy": "Back to Academy",
+  "academy.openLesson": "Open lesson",
+  "academy.quizTitle": "Practice quiz",
+  "academy.quizLoading": "Loading questions…",
+  "academy.quizEmpty": "No questions are available right now.",
+  "academy.quizError": "We could not load the quiz. Please try again.",
+  "academy.quizPosition": "Question {position} of {total}",
+  "academy.quizSubmit": "Check answer",
+  "academy.quizNext": "Next question",
+  "academy.quizFinish": "See summary",
+  "academy.quizCorrect": "Correct!",
+  "academy.quizIncorrect": "Not quite.",
+  "academy.quizWhy": "Why this is the answer",
+  "academy.quizCorrectAnswer": "The correct answer was option {option}.",
+  "academy.quizSummaryTitle": "Session summary",
+  "academy.quizScore": "{correct} of {total} correct",
+  "academy.quizRestart": "Start a new quiz",
+  "academy.quizAdaptiveNote":
+    "Questions are chosen deterministically: topics from your recent scans first, weak topics prioritised, unseen questions first.",
+  "academy.quizTopicLine": "Topics: {topics}",
+  "academy.scenariosTitle": "Scenario challenges",
+  "academy.scenariosSubtitle":
+    "Read each fictional scenario, mark the warning signs, then check against the deterministic detection engine.",
+  "academy.scenarioSuspicious": "Suspicious example",
+  "academy.scenarioGenuine": "Genuine example",
+  "academy.scenarioOpen": "Open scenario",
+  "academy.scenarioSituation": "The situation",
+  "academy.scenarioMessage": "The message",
+  "academy.scenarioMarking": "Mark the warning signs",
+  "academy.scenarioMarkHint": "Select one or more phrases, then check your answers.",
+  "academy.scenarioDecision": "Make a decision",
+  "academy.scenarioCheck": "Check my answers",
+  "academy.scenarioChecking": "Checking…",
+  "academy.scenarioError": "We could not check this scenario. Please try again.",
+  "academy.scenarioResults": "Results",
+  "academy.scenarioEngineLevel": "Engine risk level: {level} (score {score})",
+  "academy.scenarioCaught": "Warning signs you caught",
+  "academy.scenarioMissed": "Signs the engine found that you missed",
+  "academy.scenarioWrongFlags": "Flagged without engine evidence",
+  "academy.scenarioNone": "None",
+  "academy.scenarioDecisionCorrect": "Safe choice — well done.",
+  "academy.scenarioDecisionWrong": "Not the safest choice.",
+  "academy.scenarioNextSteps": "Safe next steps",
+  "academy.scenarioTeaching": "What this teaches",
+  "academy.scenarioTryAnother": "Try another scenario",
+  "academy.learnFromScan": "Learn from this scan",
+  "academy.learnFromScanNote":
+    "Lessons matched to the warning signs found in this scan.",
+  "academy.learnGeneral":
+    "No specific warning signs were found — here is a general safety lesson.",
+  "academy.learnQuizTopics": "Suggested quiz topics: {topics}",
+  "academy.learnLoading": "Loading lesson suggestions…",
+  "academy.learnError": "We could not load lesson suggestions for this scan.",
+  "academy.dashboardTitle": "Keep learning",
+  "academy.dashboardNote":
+    "{completed} of {total} lessons completed. Continue with the Cyber Academy.",
+  "academy.dashboardCta": "Open Cyber Academy",
+
+  // --- Feature 40: CyberCircle Safety Assistant ---
+  "assistant.title": "Safety Assistant",
+  "assistant.subtitle":
+    "Ask an everyday digital-safety question and get clear, practical guidance.",
+  "assistant.privacyTitle": "How your question is handled",
+  "assistant.privacyBody":
+    "Your question is sent to the CyberCircle backend — this page never talks to an AI provider directly. Please do not include passwords, one-time codes (OTPs), links, or personal information. Conversations are not stored: leaving or reloading this page clears them. The assistant gives general educational guidance only — it cannot see your accounts or messages, and it never contacts anyone or investigates anyone on your behalf.",
+  "assistant.topicLabel": "Topic (optional)",
+  "assistant.topicAuto": "Auto-detect",
+  "assistant.topic.suspicious_messages": "Suspicious messages & impersonation",
+  "assistant.topic.suspicious_links": "Suspicious links",
+  "assistant.topic.account_security": "Account security",
+  "assistant.topic.privacy": "Privacy & personal information",
+  "assistant.topic.cyberbullying": "Cyberbullying & harassment",
+  "assistant.topic.safe_reporting": "Safe reporting & trusted adults",
+  "assistant.topic.general": "General question",
+  "assistant.questionLabel": "Your question",
+  "assistant.questionPlaceholder":
+    "For example: someone I don't know says they are from my school and asks for my login code. What should I do?",
+  "assistant.charsRemaining": "characters remaining",
+  "assistant.send": "Send question",
+  "assistant.sending": "Asking…",
+  "assistant.clear": "Clear and start over",
+  "assistant.tryAgain": "Try again",
+  "assistant.emptyError": "Please write a question (1–1,000 characters).",
+  "assistant.tooLongError":
+    "Please keep your question under 1,000 characters.",
+  "assistant.statusOk": "AI-assisted guidance",
+  "assistant.statusUnavailable": "AI assistance unavailable",
+  "assistant.statusError": "The assistant could not answer",
+  "assistant.fallbackNote":
+    "General safety guidance (written by CyberCircle — not AI-generated):",
+  "assistant.uncertainty":
+    "This guidance is general and educational. It may not cover your exact situation — if something feels unsafe, pause and talk to a trusted adult: a parent, teacher, or school counsellor.",
+  "assistant.unknownStatus":
+    "The assistant returned an unexpected response. Nothing was saved. Please try again.",
+
+  // --- Module F: Community Threat Radar (features 33-37) ---
+  "community.title": "Community Threat Radar",
+  "community.subtitle":
+    "Reports submitted by learners, reviewed by moderators, published only after verification.",
+  "community.notConnected":
+    "The Community backend API is not connected right now. This interface is fully built and will activate automatically when the API is available. Nothing below is simulated.",
+  "community.alertsTitle": "Verified community alerts",
+  "community.alertsSubtitle":
+    "Only reports approved by a moderator appear here. Each alert is labelled with its verification date.",
+  "community.alertsEmpty":
+    "No verified alerts right now. That is a good thing — it does not mean no threats exist.",
+  // CC-005: alerts-specific empty-state body (previously misused
+  // community.deleteOwnNote, which belongs to the "Your reports" section).
+  "community.alertsEmptyBody":
+    "Verified alerts appear here after a moderator approves a community report. While you wait, the message and link scanners can check anything suspicious.",
+  "community.alertVerifiedBy": "Verified by moderator",
+  "community.alertStale": "Expired — kept for history, not current guidance",
+  "community.alertCluster": "{count} similar reports",
+  "community.alertSeverity": "Severity",
+  "community.alertsLoading": "Loading verified alerts…",
+  "community.alertsError": "We could not load the verified alerts.",
+  "community.submitTitle": "Report a suspicious message",
+  "community.submitIntro":
+    "Help other learners. Do not include real names, phone numbers, email addresses, account numbers or passwords — our redaction pipeline strips them before storage, but it is safer not to send them at all.",
+  "community.categoryLabel": "What kind of message was it?",
+  "community.descriptionLabel": "What happened?",
+  "community.descriptionHint":
+    "Describe the message in your own words. Paste the suspicious text if you like — personal details are redacted automatically.",
+  "community.aliasLabel": "Alias (optional)",
+  "community.aliasHint":
+    "Shown publicly instead of your name. No real identity is collected; your account is never linked to the public alert.",
+  "community.submitButton": "Submit report",
+  "community.submitting": "Submitting…",
+  "community.submitSuccess":
+    "Report submitted. It is now pending moderator review — it is not public yet and will not appear as verified until approved.",
+  "community.submitDuplicate":
+    "A very similar report was already submitted. No duplicate was created.",
+  "community.submitError": "We could not submit your report. Please try again.",
+  "community.validationCategory": "Choose a category.",
+  "community.validationDescription":
+    "Describe what happened (at least 20 characters).",
+  "community.validationDescriptionShort": "Please write at least 20 characters.",
+  "community.validationDescriptionLong": "Please keep the description under 2000 characters.",
+  "community.myReportsTitle": "Your reports",
+  "community.myReportsEmpty": "You have not submitted any community reports yet.",
+  "community.myReportsLoading": "Loading your reports…",
+  "community.statusPending": "Pending review",
+  "community.statusApproved": "Verified (approved)",
+  "community.statusRejected": "Not published (rejected)",
+  "community.privacyNoticeTitle": "What we collect",
+  "community.privacyNotice":
+    "We store the category, your description (with emails, phone numbers, account numbers and names redacted), an optional alias and the submission time. We never store the original text, your IP address, or any account linkage in public data. You can delete your own submissions from the Privacy Centre.",
+  "community.filterCategory": "Category",
+  "community.filterAll": "All categories",
+  "community.searchLabel": "Search alerts",
+  "community.searchPlaceholder": "Search verified alerts…",
+  "community.pageInfo": "Page {page} of {pages}",
+  "community.previousPage": "Previous page",
+  "community.nextPage": "Next page",
+  "community.deleteOwnNote":
+    "You can delete your own submissions here at any time — deleting an approved report also removes its public alert.",
+  "community.deleteButton": "Delete",
+  "community.confirmDeleteTitle": "Delete this report?",
+  "community.confirmDeleteBody":
+    "This permanently removes your submission. If it was approved, its public alert is removed too. This cannot be undone.",
+  "community.deleteConfirm": "Yes, delete",
+  "community.deleteCancel": "Keep report",
+  "community.deleteSuccess": "Report deleted.",
+  "community.deleteError": "We could not delete your report. Please try again.",
+  "community.deleteNotFound": "That report no longer exists.",
+  "community.validationAlias":
+    "Use 3–60 characters: letters, numbers, spaces, underscores or hyphens only.",
+
+  // --- Module F: Moderation (feature 36, moderator/admin only) ---
+  "moderation.title": "Moderation workspace",
+  "moderation.subtitle":
+    "Review pending community reports. Approving publishes a verified alert; rejecting keeps the report private. Decisions are audited.",
+  "moderation.queueTitle": "Pending queue",
+  "moderation.queueEmpty": "The pending queue is empty. Nothing to review right now.",
+  "moderation.queueLoading": "Loading the moderation queue…",
+  "moderation.queueError": "We could not load the moderation queue.",
+  "moderation.itemSubmitted": "Submitted",
+  "moderation.itemCluster": "Cluster",
+  "moderation.itemAlias": "Submitter alias",
+  "moderation.itemContent": "Redacted report content",
+  "moderation.redactionNote":
+    "Only redacted content is shown. Original submissions are never stored.",
+  "moderation.approve": "Approve and publish",
+  "moderation.reject": "Reject",
+  "moderation.noteLabel": "Moderation note (optional)",
+  "moderation.noteHint":
+    "Stored with the decision for audit. Do not include personal information.",
+  "moderation.confirmApproveTitle": "Publish this verified alert?",
+  "moderation.confirmApproveBody":
+    "Approving creates a public, verified community alert. Make sure the redacted content is appropriate to publish.",
+  "moderation.confirmRejectTitle": "Reject this report?",
+  "moderation.confirmRejectBody":
+    "Rejecting keeps the report private. The submitter will see it as not published.",
+  "moderation.confirmCancel": "Cancel",
+  "moderation.confirmAction": "Confirm",
+  "moderation.decisionSuccess": "Decision recorded.",
+  "moderation.decisionApproved": "Approved — a verified alert was published.",
+  "moderation.decisionRejected": "Rejected — the report stays private.",
+  "moderation.decisionError":
+    "The decision could not be recorded. Nothing was changed — please try again.",
+  "moderation.decisionConflict":
+    "This report was already decided. Nothing was changed by this action — the queue below is up to date.",
+  "moderation.roleNote":
+    "Access is enforced by the API for every moderation action; this page is limited to moderators and administrators.",
+  "moderation.processing": "Recording…",
+
+  // --- Module H: Live Threat Intelligence (feature 39) ---
+  "threats.title": "Threat intelligence monitor",
+  "threats.subtitle":
+    "Published security advisories and community context — presented as published reports, never as observed attacks on you or your sites.",
+  "threats.notConnected":
+    "The threat intelligence backend API is not connected right now. No feed is configured in this demonstration, so there is no live data to show. Nothing below is simulated.",
+  "threats.sourceStateTitle": "Source status",
+  "threats.stateLive": "Live",
+  "threats.stateCached": "Cached",
+  "threats.stateSample": "Synthetic demonstration",
+  "threats.stateUnavailable": "Unavailable",
+  "threats.stateLiveNote": "Fetched from the configured public feed within its cache TTL.",
+  "threats.stateCachedNote": "Served from cache; the feed will refresh automatically later.",
+  "threats.stateSampleNote":
+    "Clearly-labelled sample items for demonstration. Never presented as live threat activity.",
+  "threats.stateUnavailableNote":
+    "No feed is configured or the provider is unreachable. This is an honest empty state — no data is invented.",
+  "threats.lastRefreshed": "Last refreshed",
+  "threats.ttl": "Cache TTL",
+  "threats.itemsTitle": "Published reports",
+  "threats.itemsEmpty":
+    "No threat intelligence items to show. When a feed is configured, published advisories will appear here with their source and timestamps.",
+  "threats.itemsLoading": "Loading threat items…",
+  "threats.itemsError": "We could not load the threat items.",
+  "threats.itemPublished": "Published",
+  "threats.itemFetched": "Retrieved",
+  "threats.itemFreshness": "Freshness",
+  "threats.freshnessFresh": "Fresh",
+  "threats.freshnessStale": "Stale",
+  "threats.freshnessUnknown": "Unknown",
+  "threats.itemConfidence": "Confidence",
+  "threats.itemLimitations": "Limitations",
+  "threats.itemEducational": "What this means for you",
+  "threats.itemAdvisory": "Read the authoritative advisory",
+  "threats.filterCategory": "Category",
+  "threats.filterFreshness": "Freshness",
+  "threats.filterAll": "All",
+  "threats.searchLabel": "Search items",
+  "threats.searchPlaceholder": "Search published reports…",
+  "threats.refreshButton": "Refresh now",
+  "threats.refreshNote": "Manual refresh is limited to administrators and is throttled.",
+  "threats.refreshSuccess": "Refresh completed.",
+  "threats.refreshError": "The refresh could not be completed.",
+  "threats.refreshNoProvider":
+    "No feed provider is configured — nothing was fetched. This is the honest state for this demonstration; no live data is invented.",
+  "threats.refreshThrottled":
+    "Refresh throttled — the server asked us to wait before trying again.",
+  "threats.refreshFailed": "The refresh failed. No data was changed.",
+  "threats.trendTitle": "Reports by category",
+  "threats.trendNote":
+    "Counts come only from items actually retrieved from the configured source — never invented trends.",
+  "threats.wordingNote":
+    "Items are published reports about threats in the wild. Appearing here does not mean any specific website or person is under attack.",
 } as const;
 
 export type TranslationKey = keyof typeof en;
 
-export const hi: Record<TranslationKey, string> = {
-  "brand.name": "CyberCircle",
-  "brand.tagline": "चेतावनी के संकेत पहचानें। जोखिम समझें। ऑनलाइन सुरक्षित रहें।",
-  "brand.demoNote": "प्रदर्शन प्लेटफ़ॉर्म · केवल कृत्रिम डेटा · प्रमाणित सेवा नहीं",
-
-  "nav.section.overview": "अवलोकन",
-  "nav.section.scanners": "स्कैनर",
-  "nav.section.learn": "सीखें",
-  "nav.section.community": "समुदाय",
-  "nav.section.account": "खाता",
-  "nav.dashboard": "डैशबोर्ड",
-  "nav.activity": "गतिविधि",
-  "nav.search": "खोज",
-  "nav.scanMessage": "संदेश स्कैन करें",
-  "nav.scanUrl": "लिंक स्कैन करें",
-  "nav.compare": "तुलना करें",
-  "nav.academy": "साइबर अकादमी",
-  "nav.community": "समुदाय",
-  "nav.threats": "खतरे",
-  "nav.moderation": "मॉडरेशन",
-  "nav.profile": "प्रोफ़ाइल",
-  "nav.privacy": "प्राइवेसी केंद्र",
-  "nav.soon": "जल्द",
-  "nav.openMenu": "नेविगेशन मेनू खोलें",
-  "nav.closeMenu": "नेविगेशन मेनू बंद करें",
-  "nav.primary": "मुख्य नेविगेशन",
-  "nav.skipToContent": "मुख्य सामग्री पर जाएँ",
-
-  "topbar.signedInAs": "साइन इन:",
-  "topbar.signOut": "साइन आउट",
-  "topbar.signingOut": "साइन आउट हो रहा है…",
-  "topbar.language": "भाषा",
-  "role.student": "विद्यार्थी",
-  "role.parent": "अभिभावक",
-  "role.teacher": "शिक्षक",
-  "role.moderator": "मॉडरेटर",
-  "role.admin": "एडमिन",
-
-  "common.loading": "लोड हो रहा है…",
-  "common.retry": "फिर कोशिश करें",
-  "common.cancel": "रद्द करें",
-  "common.save": "बदलाव सहेजें",
-  "common.saving": "सहेजा जा रहा है…",
-  "common.errorTitle": "कुछ गलत हो गया",
-  "common.errorBody": "हम इसे अभी लोड नहीं कर सके। कृपया फिर कोशिश करें।",
-  "common.backToDashboard": "डैशबोर्ड पर वापस जाएँ",
-  "common.close": "बंद करें",
-  "common.demoData": "कृत्रिम डेमो डेटा",
-
-  "auth.login.title": "वापसी पर स्वागत है",
-  "auth.login.subtitle": "अपने CyberCircle कार्यक्षेत्र में साइन इन करें।",
-  "auth.register.title": "अपना खाता बनाएँ",
-  "auth.register.subtitle": "CyberCircle डेमो में शामिल हों। नए खाते हमेशा विद्यार्थी होते हैं।",
-  "auth.email": "ईमेल",
-  "auth.password": "पासवर्ड",
-  "auth.passwordHint": "कम से कम 10 अक्षर, एक अक्षर और एक अंक के साथ। आम पासवर्ड न चुनें।",
-  "auth.displayName": "प्रदर्शित नाम",
-  "auth.login.submit": "साइन इन करें",
-  "auth.login.submitting": "साइन इन हो रहा है…",
-  "auth.register.submit": "खाता बनाएँ",
-  "auth.register.submitting": "खाता बन रहा है…",
-  "auth.noAccount": "CyberCircle पर नए हैं?",
-  "auth.haveAccount": "पहले से खाता है?",
-  "auth.goRegister": "खाता बनाएँ",
-  "auth.goLogin": "साइन इन करें",
-  "auth.demoTitle": "डेमो खाते (कृत्रिम डेटा)",
-  "auth.demoStudent": "विद्यार्थी",
-  "auth.demoParent": "अभिभावक",
-  "auth.demoModerator": "मॉडरेटर",
-  "auth.demoNote": "ये खाते केवल स्थानीय डेमो डेटाबेस में मौजूद हैं।",
-  "auth.demoUse": "चुनें",
-  "auth.deletedBanner": "आपका खाता और व्यक्तिगत डेटा हटा दिया गया है।",
-  "auth.sessionChecking": "आपका सत्र जाँचा जा रहा है…",
-
-  "dash.greeting": "नमस्ते, {name}",
-  "dash.title": "आपका सुरक्षा डैशबोर्ड",
-  "dash.subtitle": "आपके स्कैन, अलर्ट और सीखने की प्रगति पर एक नज़र।",
-  "dash.stat.scans7d": "स्कैन (7 दिन)",
-  "dash.stat.scans30d": "स्कैन (30 दिन)",
-  "dash.stat.avgRisk": "औसत जोखिम स्कोर (30 दिन)",
-  "dash.stat.learning": "अकादमी प्रगति",
-  "dash.stat.alerts": "सक्रिय अलर्ट",
-  "dash.stat.noScore": "अभी कोई स्कैन नहीं",
-  "dash.chart.weeklyTitle": "इस सप्ताह के स्कैन",
-  "dash.chart.weeklySubtitle": "पिछले 7 दिनों में प्रति दिन स्कैन (UTC)",
-  "dash.chart.riskTitle": "जोखिम मिश्रण",
-  "dash.chart.riskSubtitle": "पिछले 30 दिनों के मूल्यांकन स्तर",
-  "dash.chart.riskEmpty": "आपके पहले स्कैन के बाद जोखिम स्तर दिखेंगे।",
-  "dash.chart.sparse": "अभी कुछ ही स्कैन हैं — संख्याएँ हर स्कैन गिनती हैं।",
-  "dash.chart.count": "{count} स्कैन",
-  "dash.chart.date": "तारीख",
-  "dash.recent.title": "हाल के स्कैन",
-  "dash.recent.emptyTitle": "अभी कोई स्कैन नहीं",
-  "dash.recent.emptyBody":
-    "स्कैन आने पर आपके नवीनतम परिणाम और उनका जोखिम स्तर यहाँ दिखेंगे। स्कैनर चरण 2 में खुलेंगे।",
-  "dash.recent.tryScan": "संदेश स्कैन करें (जल्द)",
-  "dash.recent.startLearning": "पाठ शुरू करें (जल्द)",
-  "dash.alerts.title": "सत्यापित समुदाय अलर्ट",
-  "dash.alerts.empty": "अभी कोई सक्रिय समुदाय अलर्ट नहीं है।",
-  "dash.alerts.verified": "सत्यापित अलर्ट",
-  "dash.learning.title": "साइबर अकादमी",
-  "dash.learning.progress": "{total} में से {completed} पाठ पूरे",
-  "dash.learning.empty": "अभी कोई पाठ उपलब्ध नहीं है।",
-  "dash.learning.cta": "साइबर अकादमी खोलें",
-  "dash.empty.title": "CyberCircle में आपका स्वागत है",
-  "dash.empty.body":
-    "आपका डैशबोर्ड तैयार है। अभी स्कैन और पाठ खाली हैं — शुरुआत ऐसे करें।",
-  "dash.loading": "आपका डैशबोर्ड लोड हो रहा है…",
-  "dash.error": "हम आपका डैशबोर्ड लोड नहीं कर सके।",
-
-  "risk.low": "कम",
-  "risk.medium": "मध्यम",
-  "risk.high": "उच्च",
-  "risk.critical": "गंभीर",
-  "risk.unknown": "बिना स्तर",
-  "severity.info": "जानकारी",
-  "severity.low": "कम",
-  "severity.medium": "मध्यम",
-  "severity.high": "उच्च",
-  "kind.message": "संदेश",
-  "kind.url": "लिंक",
-  "status.completed": "पूरा",
-  "status.failed": "विफल",
-  "time.unknown": "अज्ञात समय",
-
-  "activity.title": "गतिविधि टाइमलाइन",
-  "activity.subtitle": "आपके सभी स्कैन, नवीनतम पहले।",
-  "activity.loading": "आपकी गतिविधि लोड हो रही है…",
-  "activity.emptyTitle": "अभी कोई गतिविधि नहीं",
-  "activity.emptyBody": "आपके स्कैन यहाँ समय के क्रम में दिखेंगे। स्कैनर चरण 2 में आएँगे।",
-  "activity.loadMore": "और दिखाएँ",
-  "activity.loadingMore": "और लोड हो रहा है…",
-  "activity.end": "आप अपनी गतिविधि के अंत तक पहुँच गए हैं।",
-  "activity.loadError": "हम और गतिविधि लोड नहीं कर सके।",
-  "activity.open": "स्कैन परिणाम खोलें",
-  "activity.count": "{count} स्कैन दिख रहे हैं",
-
-  "search.title": "वैश्विक खोज",
-  "search.subtitle": "अपने स्कैन, साइबर अकादमी पाठ और सत्यापित समुदाय अलर्ट खोजें।",
-  "search.label": "खोज शब्द",
-  "search.placeholder": "जैसे “password”, “scholarship” या “OTP”",
-  "search.hint": "कम से कम 2 अक्षर लिखें। परिणाम टाइप करते ही अपडेट होते हैं।",
-  "search.loading": "खोजा जा रहा है…",
-  "search.results": "“{query}” के लिए {count} परिणाम",
-  "search.noResultsTitle": "कोई मेल नहीं मिला",
-  "search.noResultsBody": "“{query}” से कुछ मेल नहीं मिला। छोटा या अलग शब्द आज़माएँ।",
-  "search.idleTitle": "आप क्या ढूँढ रहे हैं?",
-  "search.idleBody": "पाठ, अपना स्कैन इतिहास और सत्यापित अलर्ट खोजें।",
-  "search.error": "खोज अभी उपलब्ध नहीं है।",
-  "search.filter.label": "परिणाम प्रकार",
-  "search.filter.all": "सभी",
-  "search.filter.lessons": "पाठ",
-  "search.filter.scans": "मेरे स्कैन",
-  "search.filter.alerts": "अलर्ट",
-  "search.section.lessons": "पाठ",
-  "search.section.scans": "आपके स्कैन",
-  "search.section.alerts": "सत्यापित अलर्ट",
-  "search.alertLink": "समुदाय रडार खोलें",
-  "search.lessonLink": "पाठ खोलें",
-  "search.difficulty": "स्तर {level}",
-  "search.language.en": "English",
-  "search.language.hi": "हिन्दी",
-  "search.planNote": "पाठ पृष्ठ और अलर्ट अपने मॉड्यूल आने पर खुलेंगे (चरण 4 और चरण 5)।",
-
-  "profile.title": "व्यक्तिगत सुरक्षा प्रोफ़ाइल",
-  "profile.subtitle": "आपकी प्रदर्शन प्राथमिकताएँ, सीखने की प्रगति और प्राइवेसी एक नज़र में।",
-  "profile.accountTitle": "खाता",
-  "profile.email": "ईमेल",
-  "profile.role": "भूमिका",
-  "profile.memberSince": "सदस्यता शुरू",
-  "profile.editTitle": "प्रदर्शन सेटिंग्स",
-  "profile.displayName": "प्रदर्शित नाम",
-  "profile.language": "पसंदीदा भाषा",
-  "profile.languageHint": "आपकी प्रोफ़ाइल में सहेजी जाती है और तुरंत इस कार्यक्षेत्र पर लागू होती है।",
-  "profile.saved": "प्रोफ़ाइल सहेजी गई।",
-  "profile.error": "हम आपकी प्रोफ़ाइल सहेज नहीं सके।",
-  "profile.loading": "आपकी प्रोफ़ाइल लोड हो रही है…",
-  "profile.loadError": "हम आपकी प्रोफ़ाइल लोड नहीं कर सके।",
-  "profile.learningTitle": "सीखने की प्रगति",
-  "profile.learningCompleted": "पूरे किए पाठ",
-  "profile.learningInProgress": "जारी",
-  "profile.learningTotal": "आपकी भाषा के पाठ",
-  "profile.learningPercent": "कोर्स प्रगति",
-  "profile.quizAccuracy": "क्विज़ सटीकता",
-  "profile.quizNoAttempts": "अभी कोई क्विज़ प्रयास नहीं",
-  "profile.learningNote": "प्रगति आपकी पसंदीदा भाषा के पाठ गिनती है।",
-  "profile.privacyTitle": "प्राइवेसी नियंत्रण",
-  "profile.privacyLink": "प्राइवेसी केंद्र खोलें",
-  "profile.privacyAi": "AI व्याख्याएँ",
-  "profile.privacyCommunity": "समुदाय साझाकरण",
-  "profile.privacyRetention": "स्कैन अवधारण",
-  "profile.retentionMonths": "{months} महीने",
-  "profile.on": "चालू",
-  "profile.off": "बंद",
-
-  "privacy.title": "प्राइवेसी और सुरक्षा केंद्र",
-  "privacy.subtitle": "CyberCircle क्या संग्रहीत करता है, कितने समय तक रखता है, और आपके पास कौन से नियंत्रण हैं।",
-  "privacy.loading": "आपकी प्राइवेसी सेटिंग्स लोड हो रही हैं…",
-  "privacy.loadError": "हम आपकी प्राइवेसी सेटिंग्स लोड नहीं कर सके।",
-  "privacy.whatTitle": "क्या संग्रहीत है",
-  "privacy.whatScans": "संग्रहीत स्कैन",
-  "privacy.whatScansHint": "आपके खाते से जुड़े संदेश और लिंक स्कैन।",
-  "privacy.whatReports": "समुदाय रिपोर्ट",
-  "privacy.whatReportsHint": "समुदाय रडार के माध्यम से भेजी गई आपकी रिपोर्ट।",
-  "privacy.whatSessions": "सक्रिय सत्र",
-  "privacy.whatSessionsHint": "साइन-इन ब्राउज़र जो आपके खाते का उपयोग कर सकते हैं।",
-  "privacy.controlsTitle": "आपके नियंत्रण",
-  "privacy.aiLabel": "AI व्याख्याएँ",
-  "privacy.aiHint":
-    "कॉन्फ़िगर होने पर वैकल्पिक AI शब्दावली की अनुमति दें (चरण 3)। नियम-आधारित व्याख्याएँ हमेशा काम करती हैं और स्कोर AI पर निर्भर नहीं करते।",
-  "privacy.communityLabel": "समुदाय साझाकरण",
-  "privacy.communityHint":
-    "समुदाय रडार के साथ अनाम रिपोर्ट साझा करने की अनुमति दें (चरण 5)। डिफ़ॉल्ट रूप से बंद।",
-  "privacy.retentionLabel": "स्कैन अवधारण (महीने)",
-  "privacy.retentionHint":
-    "इससे पुराने स्कैन अवधारण सफ़ाई चलने पर हटा दिए जाते हैं। इस डेमो में सफ़ाई मैन्युअली चलाई जाती है (README देखें)।",
-  "privacy.retentionNote": "अवधारण नोट: {note}",
-  "privacy.save": "प्राइवेसी सेटिंग्स सहेजें",
-  "privacy.saved": "प्राइवेसी सेटिंग्स सहेजी गईं।",
-  "privacy.saveError": "हम आपकी प्राइवेसी सेटिंग्स सहेज नहीं सके।",
-  "privacy.exportTitle": "अपना डेटा निर्यात करें",
-  "privacy.exportBody":
-    "अपने खाते के विवरण, प्राइवेसी सेटिंग्स, स्कैन और पाठ प्रगति की JSON प्रति डाउनलोड करें। निर्यात ऑडिट-लॉग होते हैं और उनमें कभी आपका पासवर्ड या सत्र टोकन नहीं होता।",
-  "privacy.exportButton": "मेरा डेटा निर्यात करें",
-  "privacy.exporting": "निर्यात तैयार हो रहा है…",
-  "privacy.exported": "आपका निर्यात डाउनलोड हो गया है।",
-  "privacy.exportError": "हम आपका डेटा निर्यात नहीं कर सके।",
-  "privacy.deleteTitle": "अपना डेटा हटाएँ",
-  "privacy.deleteBody":
-    "अपना खाता और उससे जुड़ी हर चीज़ स्थायी रूप से हटाएँ: स्कैन, निष्कर्ष, पाठ प्रगति, क्विज़ प्रयास, समुदाय रिपोर्ट और सक्रिय सत्र। जवाबदेही के लिए आपके ईमेल के बिना एक ऑडिट प्रविष्टि रखी जाती है।",
-  "privacy.deleteButton": "मेरा खाता और डेटा हटाएँ",
-  "privacy.modalTitle": "अपना खाता और डेटा हटाएँ?",
-  "privacy.modalBody":
-    "इसे पूर्ववत नहीं किया जा सकता। आपका खाता, स्कैन, सीखने की प्रगति, क्विज़ प्रयास, समुदाय रिपोर्ट और सत्र स्थायी रूप से हटा दिए जाएँगे।",
-  "privacy.modalConfirm": "हाँ, सब कुछ हटाएँ",
-  "privacy.modalCancel": "रद्द करें, मेरा डेटा रखें",
-  "privacy.modalWorking": "हटाया जा रहा है…",
-  "privacy.deleteError": "हम आपका डेटा हटा नहीं सके।",
-  "privacy.securityTitle": "खाता सुरक्षा मार्गदर्शन",
-  "privacy.securityPasswordTitle": "अलग पासफ़्रेज़ इस्तेमाल करें",
-  "privacy.securityPasswordBody":
-    "कम से कम 10 अक्षरों के साथ अक्षर और अंक मिलाएँ, इसे दूसरी साइटों पर दोहराएँ नहीं, और वन-टाइम कोड (OTP) कभी साझा न करें।",
-  "privacy.securitySessionsTitle": "काम पूरा होने पर साइन आउट करें",
-  "privacy.securitySessionsBody":
-    "साइन आउट करने से सर्वर पर यह ब्राउज़र सत्र रद्द हो जाता है। सत्र 24 घंटे निष्क्रिय या कुल 7 दिन बाद समाप्त होते हैं।",
-  "privacy.securityHttpsTitle": "प्रोडक्शन में HTTPS ज़रूरी है",
-  "privacy.securityHttpsBody":
-    "स्थानीय रूप से डेमो सादे HTTP पर चलता है। असली तैनाती में HTTPS-केवल कुकीज़ और HSTS होना चाहिए; सुरक्षित कुकीज़ सक्षम होने पर API पहले से HSTS भेजता है।",
-  "privacy.securityDemoTitle": "यह एक प्रदर्शन है",
-  "privacy.securityDemoBody":
-    "CyberCircle 2.0 अपना कृत्रिम डेमो डेटा स्थानीय SQLite फ़ाइल में रखता है। यह एक शैक्षिक परियोजना है, प्रमाणित या ऑडिटेड सुरक्षा सेवा नहीं।",
-
-  "scanDetail.title": "स्कैन परिणाम",
-  "scanDetail.loading": "स्कैन परिणाम लोड हो रहा है…",
-  "scanDetail.notFoundTitle": "स्कैन नहीं मिला",
-  "scanDetail.notFoundBody": "यह स्कैन मौजूद नहीं है या आपके खाते के लिए उपलब्ध नहीं है।",
-  "scanDetail.loadError": "हम यह स्कैन लोड नहीं कर सके।",
-  "scanDetail.back": "गतिविधि पर वापस जाएँ",
-  "scanDetail.score": "जोखिम स्कोर",
-  "scanDetail.scoreValue": "{score} / 100",
-  "scanDetail.level": "स्तर",
-  "scanDetail.confidence": "विश्वसनीयता",
-  "scanDetail.confidenceValue": "{percent}%",
-  "scanDetail.explanation": "व्याख्या",
-  "scanDetail.deterministicNote": "नियम-आधारित व्याख्या — दर्ज नियमों से बनी, AI से नहीं।",
-  "scanDetail.aiStatus": "AI स्थिति: {status}",
-  "scanDetail.contentTitle": "भेजा गया संदेश",
-  "scanDetail.urlTitle": "भेजा गया लिंक",
-  "scanDetail.urlSafetyNote":
-    "केवल सादे टेक्स्ट के रूप में दिखाया गया। CyberCircle आपके भेजे लिंक कभी नहीं खोलता या फ़ेच करता।",
-  "scanDetail.urlRaw": "भेजा गया लिंक",
-  "scanDetail.domain": "डोमेन",
-  "scanDetail.punycode": "पुनिकोड रूप",
-  "scanDetail.punycodeYes": "मिश्रित-स्क्रिप्ट होस्ट (पुनिकोड पाया गया)",
-  "scanDetail.findingsTitle": "निष्कर्ष ({count})",
-  "scanDetail.findingsEmpty": "इस स्कैन के लिए कोई चेतावनी संकेत नहीं मिला।",
-  "scanDetail.findingsWeight": "+{weight} अंक",
-  "scanDetail.evidenceTitle": "साक्ष्य",
-  "scanDetail.evidenceNone": "कोई साक्ष्य दर्ज नहीं।",
-  "scanDetail.findingEvidence": "समर्थक साक्ष्य",
-  "scanDetail.generalEvidence": "अन्य साक्ष्य",
-  "scanDetail.rule": "नियम",
-  "scanDetail.scoringVersion": "स्कोरिंग संस्करण {version}",
-  "scanDetail.demoNote":
-    "डेमो डेटा: बीज स्कैन के निष्कर्ष उदाहरण हैं जो चरण 2 के नियम इंजन से पहले बनाए गए थे।",
-  "scanDetail.findingCategory": "श्रेणी",
-  "scanDetail.severity": "गंभीरता",
-
-  "evidence.verified_intelligence": "सत्यापित सूचना",
-  "evidence.direct_observation": "प्रत्यक्ष अवलोकन",
-  "evidence.heuristic_indicator": "अनुमानित संकेत",
-  "evidence.unverified_information": "असत्यापित जानकारी",
-  "evidence.contradictory_evidence": "विरोधाभासी साक्ष्य",
-
-  "ai.not_requested": "अनुरोध नहीं",
-  "ai.succeeded": "AI शब्दावली प्रयुक्त",
-  "ai.failed": "AI विफल — नियम-आधारित पाठ दिखाया गया",
-  "ai.unconfigured": "कॉन्फ़िगर नहीं — नियम-आधारित पाठ दिखाया गया",
-  "ai.timeout": "समय समाप्त — नियम-आधारित पाठ दिखाया गया",
-
-  "comingSoon.phase": "चरण {phase} के लिए नियोजित",
-  "comingSoon.badge": "अभी नहीं बना",
-  "comingSoon.title": "यह मॉड्यूल अभी उपलब्ध नहीं है",
-  "comingSoon.body":
-    "इस पृष्ठ पर कुछ भी स्कैन, डेटा संग्रह या AI सेवा कॉल नहीं करता। यह एक चिह्नित प्लेसहोल्डर है ताकि कार्यक्षेत्र नेविगेशन पूरा दिखे।",
-  "comingSoon.back": "डैशबोर्ड पर वापस जाएँ",
-  "comingSoon.availableNow":
-    "अभी उपलब्ध: डैशबोर्ड, गतिविधि टाइमलाइन, डेमो डेटा के स्कैन परिणाम, वैश्विक खोज, प्रोफ़ाइल और प्राइवेसी केंद्र।",
-  "comingSoon.moderationDeniedTitle": "केवल मॉडरेटर के लिए",
-  "comingSoon.moderationDeniedBody":
-    "आपके खाते को मॉडरेशन कार्यक्षेत्र खोलने की अनुमति नहीं है। भूमिका जाँच API सर्वर लागू करता है, केवल नेविगेशन नहीं।",
-
-  "notFound.title": "पृष्ठ नहीं मिला",
-  "notFound.body": "आप जो पृष्ठ ढूँढ रहे थे वह मौजूद नहीं है।",
-  "notFound.home": "डैशबोर्ड पर जाएँ",
-};
-
-export const dictionaries: Record<Language, Record<TranslationKey, string>> = {
-  en,
-  hi,
-};
-
 export type TranslateVars = Record<string, string | number>;
 
-/** Pure translation helper (exported for unit tests). */
-export function translate(
-  language: Language,
-  key: TranslationKey,
-  vars?: TranslateVars,
-): string {
-  const dictionary = dictionaries[language] ?? en;
-  const template = dictionary[key] ?? en[key] ?? key;
+/** Pure translation helper (exported for unit tests). English-only (D-024). */
+export function translate(key: TranslationKey, vars?: TranslateVars): string {
+  const template = en[key] ?? key;
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
     name in vars ? String(vars[name]) : match,
@@ -680,59 +784,24 @@ export function translate(
 }
 
 interface I18nContextValue {
-  language: Language;
-  setLanguage: (language: Language) => void;
   t: (key: TranslationKey, vars?: TranslateVars) => string;
 }
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
-export function I18nProvider({
-  children,
-  initialLanguage = "en",
-}: {
-  children: ReactNode;
-  initialLanguage?: Language;
-}) {
-  const [language, setLanguageState] = useState<Language>(initialLanguage);
-
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(STORAGE_KEY);
-      if (stored === "en" || stored === "hi") {
-        // localStorage is only readable after hydration; reading it during the
-        // first render would cause a server/client markup mismatch.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setLanguageState(stored);
-      }
-    } catch {
-      // storage may be unavailable (private mode); the in-memory default is fine
-    }
-  }, []);
-
-  // Keep the document language attribute in sync for screen readers.
-  useEffect(() => {
-    document.documentElement.lang = language;
-  }, [language]);
-
-  const setLanguage = useCallback((next: Language) => {
-    setLanguageState(next);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // ignore storage failures
-    }
-  }, []);
-
+/**
+ * English-only provider (D-024). The product no longer offers language
+ * selection; historical `preferred_language` values in the database are
+ * retained but no longer affect the interface. The document language is set
+ * statically by the root layout (<html lang="en">).
+ */
+export function I18nProvider({ children }: { children: ReactNode }) {
   const t = useCallback(
-    (key: TranslationKey, vars?: TranslateVars) => translate(language, key, vars),
-    [language],
+    (key: TranslationKey, vars?: TranslateVars) => translate(key, vars),
+    [],
   );
 
-  const value = useMemo(
-    () => ({ language, setLanguage, t }),
-    [language, setLanguage, t],
-  );
+  const value = useMemo(() => ({ t }), [t]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

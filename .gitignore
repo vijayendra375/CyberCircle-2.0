@@ -41,6 +41,13 @@ playwright/.cache/
 eslint-report.json
 *.tsbuildinfo
 
+# --- Playwright auth state (contains a live session cookie — never commit) ---
+frontend/e2e/.auth/
+
+# --- Local database backups (never committed) ---
+backups/
+backend/backups/
+
 # --- OS / editor ---
 .DS_Store
 Thumbs.db

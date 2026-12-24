@@ -10,18 +10,26 @@
 import type {
   ActivityPage,
   AuthResponse,
+  CompareMessagesRequest,
+  CompareResponse,
+  CompareUrlsRequest,
   DashboardSummary,
   DeleteDataResult,
+  ExplainResult,
   LoginInput,
+  MessageScanCreate,
   PrivacyOverview,
   PrivacySettings,
   PrivacyUpdate,
   Profile,
   ProfileUpdate,
   RegisterInput,
+  ScanCreateResponse,
   ScanDetail,
+  ScanGraph,
   SearchResponse,
   SearchResultType,
+  UrlScanCreate,
   User,
 } from "./types";
 
@@ -78,10 +86,14 @@ export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
-/** Human-readable message for any thrown value. */
+/**
+ * Human-readable message for any thrown value. Only sanitized `ApiError`
+ * messages (produced by this client or a known HTTP envelope) are surfaced;
+ * raw runtime errors (TypeError, SyntaxError, etc.) may contain internal
+ * details and are replaced with a generic message.
+ */
 export function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
-  if (error instanceof Error && error.message) return error.message;
+  if (error instanceof ApiError && error.message) return error.message;
   return "Something went wrong. Please try again.";
 }
 
@@ -106,6 +118,13 @@ interface RequestOptions {
 const NETWORK_ERROR: ApiErrorPayload = {
   code: "network.error",
   message: "Could not reach the CyberCircle API. Check that the backend is running.",
+  details: [],
+  request_id: null,
+};
+
+const MALFORMED_RESPONSE: ApiErrorPayload = {
+  code: "malformed.response",
+  message: "The server returned an unexpected response. Please try again.",
   details: [],
   request_id: null,
 };
@@ -163,10 +182,15 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new ApiError(response.status, await parseErrorPayload(response));
   }
 
-  return (await response.json()) as T;
+  try {
+    return (await response.json()) as T;
+  } catch {
+    // Never leak JSON parse errors (SyntaxError) to the UI.
+    throw new ApiError(response.status, MALFORMED_RESPONSE);
+  }
 }
 
-async function downloadBlob(path: string): Promise<Blob> {
+async function downloadBlob(path: string, signal?: AbortSignal): Promise<Blob> {
   let response: Response;
   try {
     response = await fetch(`${apiBaseUrl()}${path}`, {
@@ -174,14 +198,20 @@ async function downloadBlob(path: string): Promise<Blob> {
       credentials: "include",
       cache: "no-store",
       headers: { Accept: "application/json" },
+      signal,
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw error;
     throw new ApiError(0, NETWORK_ERROR);
   }
   if (!response.ok) {
     throw new ApiError(response.status, await parseErrorPayload(response));
   }
-  return response.blob();
+  try {
+    return await response.blob();
+  } catch {
+    throw new ApiError(response.status, MALFORMED_RESPONSE);
+  }
 }
 
 export const api = {
@@ -206,7 +236,7 @@ export const api = {
     get: (signal?: AbortSignal) => request<PrivacyOverview>("/privacy", { signal }),
     update: (input: PrivacyUpdate) =>
       request<PrivacySettings>("/privacy", { method: "PUT", body: input }),
-    exportData: () => downloadBlob("/privacy/export"),
+    exportData: (signal?: AbortSignal) => downloadBlob("/privacy/export", signal),
     remove: () =>
       request<DeleteDataResult>("/privacy/delete", {
         method: "POST",
@@ -232,6 +262,29 @@ export const api = {
   scans: {
     get: (id: number | string, signal?: AbortSignal) =>
       request<ScanDetail>(`/scans/${encodeURIComponent(String(id))}`, { signal }),
+    graph: (id: number | string, signal?: AbortSignal) =>
+      request<ScanGraph>(`/scans/${encodeURIComponent(String(id))}/graph`, { signal }),
+    explain: (id: number | string, signal?: AbortSignal) =>
+      request<ExplainResult>(`/scans/${encodeURIComponent(String(id))}/explain`, {
+        method: "POST",
+        signal,
+      }),
+    createMessage: (input: MessageScanCreate) =>
+      request<ScanCreateResponse>("/scans/message", { method: "POST", body: input }),
+    createUrl: (input: UrlScanCreate) =>
+      request<ScanCreateResponse>("/scans/url", { method: "POST", body: input }),
+    compareMessages: (input: CompareMessagesRequest, signal?: AbortSignal) =>
+      request<CompareResponse>("/scans/compare/messages", {
+        method: "POST",
+        body: input,
+        signal,
+      }),
+    compareUrls: (input: CompareUrlsRequest, signal?: AbortSignal) =>
+      request<CompareResponse>("/scans/compare/urls", {
+        method: "POST",
+        body: input,
+        signal,
+      }),
   },
 };
 

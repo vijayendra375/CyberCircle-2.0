@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Alert } from "@/components/ui/Alert";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { ApiError, errorMessage } from "@/lib/api";
-import { DEMO_ACCOUNTS, safeNextPath } from "@/lib/demo";
+import { DEMO_ACCOUNTS, demoModeEnabled, safeNextPath } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
 
 function LoginForm() {
@@ -24,6 +24,7 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -35,6 +36,8 @@ function LoginForm() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setFormError(null);
     setFieldErrors({});
     setSubmitting(true);
@@ -49,6 +52,7 @@ function LoginForm() {
         setFormError(errorMessage(error));
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -109,6 +113,8 @@ function LoginForm() {
         </Link>
       </p>
 
+      {/* Demo credentials only in explicit demo mode (H3 security). */}
+      {demoModeEnabled() ? (
       <div className="mt-6 border-t border-slate-200 pt-4">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
           {t("auth.demoTitle")}
@@ -142,6 +148,7 @@ function LoginForm() {
         </ul>
         <p className="mt-2 text-[11px] text-slate-500">{t("auth.demoNote")}</p>
       </div>
+      ) : null}
     </Card>
   );
 }

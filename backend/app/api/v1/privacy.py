@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import AuthContext, get_auth, get_db
 from app.core.errors import ValidationFailed
-from app.core.security import hash_identifier
+from app.core.security import hash_identifier, verify_password
 from app.schemas.privacy import DeleteDataRequest, DeleteDataResult, PrivacyOverview, PrivacyUpdate
 from app.schemas.profile import PrivacyOut
 from app.services.audit import record_audit
@@ -80,6 +80,20 @@ def delete_my_data(
         raise ValidationFailed(
             "Deletion requires explicit confirmation.",
             details=[{"field": "confirm", "issue": "Set confirm=true to proceed."}],
+        )
+    # Destructive account deletion re-authenticates with the current
+    # password (H3). The password is never logged or echoed.
+    if not payload.password or not verify_password(
+        payload.password, ctx.user.password_hash
+    ):
+        raise ValidationFailed(
+            "Deletion requires your current password.",
+            details=[
+                {
+                    "field": "password",
+                    "issue": "Enter your current password to confirm deletion.",
+                }
+            ],
         )
     account_hash = hash_identifier(ctx.user.email)
     result = delete_user_data(db, ctx.user)

@@ -15,10 +15,26 @@ export default defineConfig({
     baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    // The app disables smooth scrolling under prefers-reduced-motion, which
+    // also keeps actionability checks deterministic while Playwright scrolls.
+    reducedMotion: "reduce",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile-chromium", use: { ...devices["Pixel 7"] } },
+    // Signs in once and saves e2e/.auth/student.json so the suite stays well
+    // below the backend auth rate limit (10 login POSTs/minute).
+    { name: "setup", testMatch: /auth\.setup\.ts$/ },
+    // Phase 5 lifecycle tests need a moderator session too (approval flow).
+    { name: "setup-moderator", testMatch: /auth\.setup\.moderator\.ts$/ },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"], storageState: "e2e/.auth/student.json" },
+      dependencies: ["setup", "setup-moderator"],
+    },
+    {
+      name: "mobile-chromium",
+      use: { ...devices["Pixel 7"], storageState: "e2e/.auth/student.json" },
+      dependencies: ["setup", "setup-moderator"],
+    },
   ],
   webServer: [
     {
@@ -31,6 +47,9 @@ export default defineConfig({
     {
       command: "cmd /c npm run dev",
       cwd: ".",
+      // Demo mode is opt-in in production builds (H3); the e2e suite runs
+      // against the seeded demo database and needs the demo sign-in helper.
+      env: { ...process.env, NEXT_PUBLIC_DEMO_MODE: "true" },
       url: `${baseURL}/login`,
       reuseExistingServer: true,
       timeout: 120_000,

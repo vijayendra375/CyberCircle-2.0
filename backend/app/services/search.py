@@ -1,6 +1,9 @@
 """Global search service (feature 5).
 
 Queries are ORM-parameterized; LIKE wildcards in the user's query are escaped.
+English-only product (D-024): lesson results are restricted to the English
+library; historical Hindi lesson rows remain in the database but are not
+surfaced.
 """
 
 from sqlalchemy import or_, select
@@ -9,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import ValidationFailed
 from app.core.time import utcnow
 from app.models.community import CommunityAlert
+from app.models.enums import Language
 from app.models.learning import Lesson
 from app.models.scan import MessageScan, Scan, UrlScan
 from app.models.user import User
@@ -52,10 +56,11 @@ def search(
         rows = db.scalars(
             select(Lesson)
             .where(
+                Lesson.language == Language.en,
                 or_(
                     Lesson.title.ilike(pattern, escape="\\"),
                     Lesson.content.ilike(pattern, escape="\\"),
-                )
+                ),
             )
             .order_by(Lesson.difficulty, Lesson.title)
             .limit(_RESULT_LIMIT)

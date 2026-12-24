@@ -2,20 +2,22 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { Icon } from "@/components/layout/icons";
 import { useRoleLabel } from "@/components/ui/Badges";
+import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { PageLoading } from "@/components/ui/Feedback";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
-import { consumeIntentionalSignOut } from "@/lib/session";
+import { isIntentionalSignOut } from "@/lib/session";
 
 interface NavLink {
   href: string;
   labelKey: TranslationKey;
   icon: Parameters<typeof Icon>[0]["name"];
-  soon?: boolean;
   /** Only shown to moderators and admins (the API enforces roles server-side). */
   moderationOnly?: boolean;
 }
@@ -31,26 +33,35 @@ const NAV_SECTIONS: Array<{ headingKey: TranslationKey; links: NavLink[] }> = [
   },
   {
     headingKey: "nav.section.scanners",
+    // Implemented in Phase 2 — no "Soon" badges on these links anymore.
     links: [
-      { href: "/scan/message", labelKey: "nav.scanMessage", icon: "message", soon: true },
-      { href: "/scan/url", labelKey: "nav.scanUrl", icon: "link", soon: true },
-      { href: "/scan/compare", labelKey: "nav.compare", icon: "compare", soon: true },
+      { href: "/scan/message", labelKey: "nav.scanMessage", icon: "message" },
+      { href: "/scan/url", labelKey: "nav.scanUrl", icon: "link" },
+      { href: "/scan/compare", labelKey: "nav.compare", icon: "compare" },
     ],
   },
   {
     headingKey: "nav.section.learn",
-    links: [{ href: "/academy", labelKey: "nav.academy", icon: "academy", soon: true }],
+    // Feature 40 entry point (Safety Assistant) — discoverable next to the
+    // Academy; the page integrates with the real backend contract only.
+    links: [
+      { href: "/academy", labelKey: "nav.academy", icon: "academy" },
+      { href: "/assistant", labelKey: "nav.assistant", icon: "assistant" },
+    ],
   },
   {
     headingKey: "nav.section.community",
+    // CC-004: Community, Threats and Moderation are implemented and live
+    // (Phase 5, verified by the E2E suite against the real backend) — the
+    // stale "Soon" badges were removed. Only genuinely unavailable modules
+    // may ever carry a "not built yet" label.
     links: [
-      { href: "/community", labelKey: "nav.community", icon: "community", soon: true },
-      { href: "/threats", labelKey: "nav.threats", icon: "threats", soon: true },
+      { href: "/community", labelKey: "nav.community", icon: "community" },
+      { href: "/threats", labelKey: "nav.threats", icon: "threats" },
       {
         href: "/moderation",
         labelKey: "nav.moderation",
         icon: "moderation",
-        soon: true,
         moderationOnly: true,
       },
     ],
@@ -109,7 +120,9 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       <nav aria-label={t("nav.primary")} className="flex-1 space-y-5 overflow-y-auto px-3 pb-4">
         {NAV_SECTIONS.map((section) => (
           <div key={section.headingKey}>
-            <p className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            {/* slate-500 (not slate-400): muted section labels must still
+                meet WCAG AA contrast on white (axe color-contrast). */}
+            <p className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               {t(section.headingKey)}
             </p>
             <ul className="space-y-0.5">
@@ -133,11 +146,6 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                         <Icon name={link.icon} size={17} />
                       </span>
                       <span className="flex-1 truncate">{t(link.labelKey)}</span>
-                      {link.soon ? (
-                        <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
-                          {t("nav.soon")}
-                        </span>
-                      ) : null}
                     </Link>
                   </li>
                 );
@@ -157,25 +165,51 @@ function usePathnameSafe(): string {
   return usePathname() ?? "/";
 }
 
-function TopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
-  const { t, language, setLanguage } = useI18n();
+function TopBar({
+  onOpenMenu,
+  menuOpen,
+  menuButtonRef,
+}: {
+  onOpenMenu: () => void;
+  menuOpen: boolean;
+  menuButtonRef: RefObject<HTMLButtonElement | null>;
+}) {
+  const { t } = useI18n();
   const { user, logout } = useAuth();
   const roleLabel = useRoleLabel();
   const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleLogout = async () => {
+    if (signingOut) return;
     setSigningOut(true);
-    await logout();
-    router.push("/login");
+    try {
+      await logout();
+    } finally {
+      // The provider clears local state in its own finally; navigation is
+      // owned here so the shell's unauthenticated redirect never races it.
+      router.replace("/login");
+      if (mountedRef.current) setSigningOut(false);
+    }
   };
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
       <button
+        ref={menuButtonRef}
         type="button"
         onClick={onOpenMenu}
         aria-label={t("nav.openMenu")}
+        aria-expanded={menuOpen}
+        aria-controls="mobile-nav-drawer"
         className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
       >
         <Icon name="menu" size={20} />
@@ -185,27 +219,7 @@ function TopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
       </div>
       <div className="hidden min-w-0 flex-1 lg:block" />
       <div className="flex items-center gap-2 sm:gap-3">
-        <div
-          role="group"
-          aria-label={t("topbar.language")}
-          className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5"
-        >
-          {(["en", "hi"] as const).map((code) => (
-            <button
-              key={code}
-              type="button"
-              onClick={() => setLanguage(code)}
-              aria-pressed={language === code}
-              className={`rounded-md px-2 py-1 text-xs font-medium transition-colors ${
-                language === code
-                  ? "bg-white text-brand-800 shadow-sm"
-                  : "text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              {code === "en" ? "EN" : "हिं"}
-            </button>
-          ))}
-        </div>
+        {/* English-only product (D-024): no language selection control. */}
         {user ? (
           <div className="hidden items-center gap-2 md:flex">
             <div className="text-right leading-tight">
@@ -233,29 +247,123 @@ function TopBar({ onOpenMenu }: { onOpenMenu: () => void }) {
   );
 }
 
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "textarea:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(", ");
+
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const { t } = useI18n();
-  const { user, loading } = useAuth();
+  const { user, loading, sessionError, refreshSession } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [retryingSession, setRetryingSession] = useState(false);
   const pathname = usePathnameSafe();
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
 
-  // The drawer closes from its own link/overlay handlers (onNavigate), so no
-  // route-change effect is needed here.
+  // Mobile drawer: Escape closes, Tab is trapped inside, and focus returns to
+  // the menu button when the drawer closes.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const drawer = drawerRef.current;
+    const focusables = (): HTMLElement[] => {
+      if (!drawer) return [];
+      return Array.from(drawer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+        (element) => !element.hasAttribute("hidden") && element.getAttribute("aria-hidden") !== "true",
+      );
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMenuOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusables();
+      if (items.length === 0) {
+        event.preventDefault();
+        drawer?.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) {
+        event.preventDefault();
+        drawer?.focus();
+        return;
+      }
+      const active = document.activeElement;
+      if (!drawer || !drawer.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    (focusables()[0] ?? drawer)?.focus();
+    // Capture the trigger node now: refs may point elsewhere by cleanup time.
+    const trigger = menuButtonRef.current;
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (trigger && trigger.isConnected) trigger.focus();
+    };
+  }, [menuOpen]);
 
   // Redirect unauthenticated visitors to the sign-in page (the API remains
   // the real access control; this is only navigation UX). A deliberate
-  // sign-out (logout button, privacy deletion) handles its own navigation.
+  // sign-out (logout button, privacy deletion) handles its own navigation;
+  // the intent flag is a sticky peek, cleared only by a fresh session.
   useEffect(() => {
-    if (!loading && !user && !consumeIntentionalSignOut()) {
+    if (!loading && !user && !sessionError && !isIntentionalSignOut()) {
       const next = encodeURIComponent(pathname || "/");
       window.location.replace(`/login?next=${next}`);
     }
-  }, [loading, user, pathname]);
+  }, [loading, user, pathname, sessionError]);
 
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center p-6">
         <PageLoading label={t("auth.sessionChecking")} />
+      </main>
+    );
+  }
+
+  if (!user && sessionError) {
+    const retry = async () => {
+      setRetryingSession(true);
+      try {
+        await refreshSession();
+      } finally {
+        setRetryingSession(false);
+      }
+    };
+    return (
+      <main className="flex min-h-screen items-center justify-center p-6">
+        <Card className="w-full max-w-md text-center">
+          <h1 className="text-lg font-semibold text-slate-900">{t("common.errorTitle")}</h1>
+          <Alert tone="error" className="mt-3 text-left">
+            {sessionError}
+          </Alert>
+          <Button
+            type="button"
+            variant="primary"
+            className="mt-4"
+            loading={retryingSession}
+            disabled={retryingSession}
+            onClick={() => void retry()}
+          >
+            {t("common.retry")}
+          </Button>
+        </Card>
       </main>
     );
   }
@@ -278,7 +386,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       </a>
 
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-slate-200 bg-white lg:block">
+      <aside
+        aria-label={t("nav.primary")}
+        className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-slate-200 bg-white lg:block"
+      >
         <SidebarContent />
       </aside>
 
@@ -290,14 +401,26 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             onClick={() => setMenuOpen(false)}
             aria-hidden="true"
           />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-xl">
+          <aside
+            ref={drawerRef}
+            id="mobile-nav-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("nav.primary")}
+            tabIndex={-1}
+            className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-xl focus:outline-none"
+          >
             <SidebarContent onNavigate={() => setMenuOpen(false)} />
           </aside>
         </div>
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar onOpenMenu={() => setMenuOpen(true)} />
+        <TopBar
+          onOpenMenu={() => setMenuOpen(true)}
+          menuOpen={menuOpen}
+          menuButtonRef={menuButtonRef}
+        />
         <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>

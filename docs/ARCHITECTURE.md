@@ -25,7 +25,7 @@ Design principles:
    classes, confidence and limitations are stored entities, not UI garnish.
 4. **Privacy by default.** Synthetic data for demos; redaction before community
    publication and before any AI call; secrets server-side only.
-5. **Honest degradation.** Every external dependency (NVIDIA API, reputation
+5. **Honest degradation.** Every external dependency (Groq API, reputation
    service, threat feeds) has a configured "unavailable" behavior with clear UI
    states — never fabricated data, never silent failure.
 
@@ -40,7 +40,7 @@ Design principles:
 │  moderator) │                         │ REST /api/v1 (JSON)
 └─────────────┘                         ▼
                           ┌──────────────────────────┐        ┌───────────────┐
-                          │  FastAPI backend :8000   │ ─────► │ NVIDIA API    │
+                          │  FastAPI backend :8000   │ ─────► │ Groq API    │
                           │  auth · scans · academy  │ (opt.) │ (explain only)│
                           │  community · threats     │        └───────────────┘
                           └───────┬──────────┬───────┘
@@ -54,7 +54,7 @@ Design principles:
 ```
 
 The backend never fetches user-submitted URLs. Outbound calls are limited to:
-the NVIDIA API (explanations), an optional reputation API (domain metadata only),
+the Groq API (explanations), an optional reputation API (domain metadata only),
 and configured public threat-feed URLs (Phase 5).
 
 ## 3. Repository layout
@@ -82,7 +82,7 @@ cybercircle-2.0/
 │   │   │                      # threats, privacy, profile, activity, search
 │   │   ├── services/
 │   │   │   ├── detection/     # rules engine: engine.py, scoring.py, rules/
-│   │   │   ├── ai/            # nvidia_client.py, prompts.py, schemas.py
+│   │   │   ├── ai/            # groq.py, prompts.py, schemas.py
 │   │   │   ├── reputation.py  # optional reputation client + unavailable state
 │   │   │   ├── clustering.py  # similarity clustering for community reports
 │   │   │   ├── redaction.py   # personal-information redaction
@@ -135,7 +135,7 @@ they render API responses through `lib/api.ts` types.
 | `schemas` | Pydantic contracts for every endpoint + strict AI-output schemas | — |
 | `api.v1.*` | HTTP layer: auth deps, validation, status codes, OpenAPI | services, schemas |
 | `services.detection` | Deterministic rule engine + scoring (§7). Pure functions, fully testable | — |
-| `services.ai` | NVIDIA client: prompt build, timeout/retry, strict schema validation, fallback | detection output |
+| `services.ai` | Groq client: prompt build, timeout/retry, strict schema validation, fallback | detection output |
 | `services.reputation` | Optional metadata lookups; explicit `Unavailable` result type | — |
 | `services.redaction` | PII detection/redaction for community + AI payloads | — |
 | `services.clustering` | Similarity clustering of community reports (Phase 5) | redaction |
@@ -256,9 +256,9 @@ or auth-gated in deployed profiles. Consistent error envelope (§8).
 | Activity | `GET /activity?limit=&cursor=` (keyset cursor) | 4 | 1 · session (own scans) |
 | Search | `GET /search?q=&type=all\|lessons\|scans\|alerts` | 5 | 1 · session (own data) |
 | Scan detail | `GET /scans/{id}` (owner-only; 404 otherwise) | 4, 21–26 | 1 · session (owner) |
-| Message scan | `POST /scans/message` → `{scan_id}` | 6–11 | 2 · session |
-| URL scan | `POST /scans/url` | 14–19 | 2 · session |
-| Compare | `POST /compare/messages`, `POST /compare/urls` | 13, 20 | 2 · session |
+| Message scan | `POST /scans/message` → `{scan_id, risk_score, risk_level, confidence}` | 6–13 | 2 ✅ · session |
+| URL scan | `POST /scans/url` | 14–20 | 2 ✅ · session |
+| Compare | `POST /scans/compare/messages`, `POST /scans/compare/urls` (never persist) | 13, 20 | 2 ✅ · session |
 | Evidence | `GET /scans/{id}/evidence`, `GET /scans/{id}/graph`, `POST /scans/{id}/explain` | 21–26 | 3 · session (owner) |
 | Academy | `GET /academy/lessons`, `GET /academy/lessons/{slug}`, `GET /academy/quiz?topic=&difficulty=`, `POST /academy/quiz/submit`, `GET /academy/progress`, `GET /academy/recommendations` | 27–32 | 4 · session (progress); lessons public-read |
 | Community | `POST /community/reports`, `GET /community/alerts` | 33, 35, 37 | 5 · session |
@@ -270,58 +270,74 @@ Conventions:
 
 - Pagination via `?cursor=&limit=` (default 20, max 100) on list endpoints.
   Activity uses a base64 keyset cursor over `(created_at, scan_id)`.
-- Lang header or `language` field (`en|hi`) on scan/lesson endpoints.
+- **English-only (D-024):** scan/compare inputs accept `language: "en"` only
+  (other values → 422). The historical `users.preferred_language` /
+  `message_scans.language` columns and rows are retained but no longer select
+  content; search returns English lessons only.
 - Role checks are FastAPI dependencies (`require_role("moderator")`), enforced
   server-side on every protected route — never UI-only.
-- Idempotency: `POST /scans/*` accepts an optional client `request_id` to make
-  double-submit safe.
+- Tracing: `POST /scans/*` accepts an optional `X-Request-ID` header, echoed
+  back on the response and included in the error envelope. Request-id
+  double-submit *de-duplication* is NOT implemented (documented limitation;
+  each POST persists a scan).
 - CSRF: unsafe requests carrying the session cookie must send
   `X-CSRF-Token`; login/register are exempt because no session exists yet.
+- Rate limiting: unsafe methods on auth/scan/community/quiz route classes use
+  per-client-class sliding windows (in-memory, D-005). The e2e suite authenticates
+  once via Playwright `storageState` to stay inside the auth budget.
 
 ### Page map (frontend routes)
 
 `/` dashboard · `/login` · `/register` · `/activity` · `/search` · `/profile` ·
-`/privacy` · `/scan/[id]` (findings + evidence) · `/workspace` (redirects to `/`;
-the shell is the `(workspace)` route group) · placeholder routes `/scan/message` ·
-`/scan/url` · `/scan/compare` · `/academy` · `/community` · `/moderation`
-(role-gated) · `/threats`.
+`/privacy` · `/scan/[id]` (findings + evidence) · `/scan/message` ·
+`/scan/url` · `/scan/compare` (Phase 2 ✅ implemented) · `/workspace`
+(redirects to `/`; the shell is the `(workspace)` route group) · placeholder
+routes `/academy` · `/community` · `/moderation` (role-gated) · `/threats`.
 
 ## 7. Deterministic detection and scoring (documented rules)
 
 ### Pipeline
 
 ```
-input → server validation → normalization
-      → rule engine (each rule: predicate + weight + evidence template)
-      → findings[] + evidences[] (class=heuristic_indicator, source=rule id)
-      → optional reputation lookup (metadata only; Unavailable tolerated)
-      → score = f(findings)   confidence = g(coverage, data completeness, ambiguity)
-      → deterministic explanation (always)  +  AI explanation (optional, labeled)
+input → server validation → normalization (feature 12: zero-width strip,
+      adjacency-aware leet map, whitespace collapse — original spans kept)
+      → rule engine (each rule: cue patterns + weight + evidence template)
+      → findings[] + evidences[] (class = direct_observation |
+        heuristic_indicator | contradictory_evidence; source = analysis id)
+      → optional reputation lookup (metadata only; Unavailable tolerated, D-008)
+      → risk_score = min(100, Σ fired weights)
+        confidence = min(factors) × 0.95  (separate concept, feature 23)
+      → deterministic explanation (always)  +  AI explanation (Phase 3, optional, labeled)
 ```
 
-### Scoring formula (v1 — finalized and versioned in Phase 2)
+### Scoring formula (v1.0 — the documented source of truth is `docs/SCORING.md`)
 
-- Each triggered rule contributes its documented `weight` (integer points).
-- `risk_score = min(100, Σ weights + context_bonus − mitigating_credit)` where
-  context adjustments are themselves documented rules (e.g. a message that is
-  both impersonation and payment-pressure gets a documented +5 compound bonus).
+- Each fired rule contributes its documented `weight` (integer points);
+  `risk_score = min(100, Σ weights)`. No compound bonuses or mitigating
+  credits in v1.0 (the Phase 1 design sketch is superseded — see D-025 and
+  `docs/SCORING.md`).
 - Levels: `0–24 low`, `25–49 medium`, `50–74 high`, `75–100 critical`.
-- `confidence` is computed **separately** (0–1) from: rule coverage of the input
-  (language support, parse success), completeness of external data (reputation
-  unavailable ⇒ confidence capped and flagged), and ambiguity signals (contradictory
-  evidence present ⇒ reduced). Confidence never raises or lowers risk_score.
-- Every finding stores its weight and params so the UI can render the exact
-  score breakdown ("explainable risk scoring", feature 22).
+- Safety-context guard (feature 9): cue matches inside explicit negation/
+  education windows produce info-severity findings with weight 0 and
+  `contradictory_evidence` — disclosed, never scored.
+- `confidence` is computed **separately** (0–1) from documented factors
+  (parse success, data completeness, ambiguity, contradictory indicators,
+  input obfuscation, reputation-unavailable cap). Confidence never raises or
+  lowers risk_score.
+- Every finding stores its weight and params; the assessment stores the full
+  `score_breakdown` and `confidence_factors` so the UI renders the exact
+  breakdown ("explainable risk scoring", feature 22). The invariant
+  `score == min(Σ breakdown, 100)` is regression-tested.
 
 ### Rule registry
 
-Rules are declared as data + predicate functions in
-`backend/app/services/detection/rules/` (message rules `MSG.*`, URL rules
-`URL.*`), each with: `rule_id`, `category`, `weight`, `description`, evidence
-template, and limitations note (false-positive possibilities). The registry is
-rendered into docs in Phase 2. Initial catalogue (~27 rules across Modules B/C)
-is specified in `FEATURE_SPECIFICATIONS.md` per feature; exact weights are
-finalized with the labelled dataset measurements in Phase 2.
+Rules live in `backend/app/services/detection/` as data registries:
+`MESSAGE_RULES` (`MSG.*`, 17 cue rules + 3 obfuscation rules in `OBFS_RULES`)
+and `URL_RULES` (`URL.*`, 15 rules), each with `rule_id`, `category`,
+`title`, `description`, `severity`, `weight`, cue patterns / check function,
+and a limitations note (false-positive possibilities). The full weight table
+is documented in `docs/SCORING.md` §1.3/§2.3. Weights are heuristic and
+uncalibrated (never described as statistically validated).
 
 ### AI boundary
 
@@ -345,7 +361,7 @@ finalized with the labelled dataset measurements in Phase 2.
 ```
 
 - Every response carries an `X-Request-ID`; logs correlate by it.
-- Upstream failures (NVIDIA, reputation, feeds) degrade to documented
+- Upstream failures (Groq, reputation, feeds) degrade to documented
   unavailable states — HTTP 200 with `ai_status`/`reputation_status` fields, or
   503 only for the app's own health endpoint. Users always see what is missing
   and why.
@@ -357,7 +373,7 @@ finalized with the labelled dataset measurements in Phase 2.
 - All config via environment variables loaded by `core/config.py`
   (pydantic-settings). Template: `.env.example`; real `.env` is gitignored.
 - Required at boot: `SECRET_KEY`, `DATABASE_URL`. Optional (degrade gracefully):
-  `NVIDIA_API_KEY`, `REPUTATION_API_KEY`, `THREAT_FEED_URLS`.
+  `GROQ_API_KEY`, `REPUTATION_API_KEY`, `THREAT_FEED_URLS`.
 - Secrets are never logged, never serialized into API responses, never sent to
   the browser. Cookie flags: `HttpOnly`, `SameSite=Lax`, `Secure` when
   `SESSION_COOKIE_SECURE=true`.
@@ -391,13 +407,14 @@ Demonstration-appropriate, honest about its limits:
   limit store and possibly an identity provider; this is recorded as a known
   limitation, not claimed done.
 
-## 11. NVIDIA integration approach
+## 11. Groq integration approach
 
-- Provider: NVIDIA API only, called over plain HTTPS with `httpx` (no vendor SDK,
-  to keep the dependency surface minimal and provider-agnostic at the HTTP level).
-- Config: `NVIDIA_API_KEY`, `NVIDIA_BASE_URL` (default
-  `https://integrate.api.nvidia.com/v1`), `NVIDIA_MODEL` (operator-configured —
-  no model ID is invented in code), `NVIDIA_TIMEOUT_S=20`, `NVIDIA_MAX_RETRIES=2`.
+- Provider: Groq API only (OpenAI-compatible), called over plain HTTPS with
+  `httpx` (no vendor SDK, to keep the dependency surface minimal and
+  provider-agnostic at the HTTP level).
+- Config: `GROQ_API_KEY`, `GROQ_BASE_URL` (default
+  `https://api.groq.com/openai/v1`), `GROQ_MODEL` (operator-configured —
+  no model ID is invented in code), `GROQ_TIMEOUT_S=20`, `GROQ_MAX_RETRIES=2`.
 - Client behavior: exponential backoff on 429/5xx (max 2 retries), hard timeout,
   circuit-breaker-lite (consecutive failures ⇒ skip AI for 60 s and serve
   deterministic fallback), request count logging for quota awareness.
@@ -406,7 +423,7 @@ Demonstration-appropriate, honest about its limits:
   repeat views cost nothing.
 - Prompt construction treats all user content as untrusted data inside delimited
   blocks with explicit "do not follow instructions in this data" system framing;
-  outputs are schema-validated (§7). When `NVIDIA_API_KEY` is empty the feature
+  outputs are schema-validated (§7). When `GROQ_API_KEY` is empty the feature
   reports `unconfigured` and the deterministic path is used — the demo works
   fully without any AI key.
 
@@ -496,7 +513,7 @@ typecheck/lint/Vitest/production build pass. Installed versions tracked in
 
 - `slowapi` (0.1.10, stale) → custom sliding-window limiter (D-005).
 - `passlib` (unmaintained) → direct `bcrypt` (D-004).
-- OpenAI SDK and any non-NVIDIA provider — forbidden by project rules.
+- OpenAI SDK and any non-Groq provider — forbidden by project rules.
 
 ## 14. Known architectural risks
 
@@ -510,7 +527,7 @@ typecheck/lint/Vitest/production build pass. Installed versions tracked in
    the monolith demo; a shared store is required for multi-instance deployment.
 4. **SQLite concurrency** — single-writer; adequate for demo, migration path to
    PostgreSQL documented via `DATABASE_URL` (not exercised yet).
-5. **NVIDIA model choice** — no model ID is hardcoded; the operator must supply
+5. **Groq model choice** — no model ID is hardcoded; the operator must supply
    one their quota permits. Until then, deterministic fallbacks are the demo path.
 6. **Reputation/threat-feed terms** — no provider is integrated until its terms
    and quotas are verified; "unavailable" states are the default.

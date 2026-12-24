@@ -21,12 +21,20 @@ const TONES: Record<BadgeTone, string> = {
 
 interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: BadgeTone;
+  /**
+   * Allow long text (for example user-derived cluster labels) to wrap on
+   * narrow screens instead of forcing a single nowrap line that can push the
+   * mobile viewport wider than the screen.
+   */
+  wrap?: boolean;
 }
 
-export function Badge({ tone = "neutral", className, children, ...rest }: BadgeProps) {
+export function Badge({ tone = "neutral", className, wrap = false, children, ...rest }: BadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${TONES[tone]}${
+      className={`inline-flex items-center gap-1 ${
+        wrap ? "max-w-full whitespace-normal break-words text-left" : "whitespace-nowrap"
+      } rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${TONES[tone]}${
         className ? ` ${className}` : ""
       }`}
       {...rest}

@@ -11,8 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { api, setCsrfToken } from "@/lib/api";
-import { useI18n } from "@/lib/i18n";
+import { api, errorMessage, isApiError, setCsrfToken } from "@/lib/api";
 import { consumeIntentionalSignOut, markIntentionalSignOut } from "@/lib/session";
 import type { AuthResponse, LoginInput, RegisterInput, User } from "@/lib/types";
 
@@ -20,22 +19,38 @@ interface AuthContextValue {
   user: User | null;
   /** True until the initial session probe (/auth/me) has finished. */
   loading: boolean;
+  /**
+   * Human-readable message when the session probe failed for a reason other
+   * than "not signed in" (network outage, 5xx). Lets the shell show an honest
+   * retry state instead of redirecting to the login page.
+   */
+  sessionError: string | null;
   login: (input: LoginInput) => Promise<User>;
   register: (input: RegisterInput) => Promise<User>;
   logout: () => Promise<void>;
   /** Clears local auth state after the server revoked the session (privacy deletion). */
   clearSession: () => void;
-  /** Applies a user object returned by a profile update (name / language). */
+  /** Applies a user object returned by a profile update. */
   updateUser: (user: User) => void;
+  /** Re-probes the session; safe to call as a retry after `sessionError`. */
   refreshSession: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** 401/403 from /auth/me means "no valid session"; anything else is an error. */
+function isUnauthenticatedError(error: unknown): boolean {
+  return isApiError(error) && (error.status === 401 || error.status === 403);
+}
+
+function isAbort(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { setLanguage } = useI18n();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -45,57 +60,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const applyAuth = useCallback(
-    (auth: AuthResponse) => {
-      // A fresh session supersedes any leftover sign-out intent flag.
-      consumeIntentionalSignOut();
-      // CSRF token lives in memory only and is attached to unsafe requests.
-      setCsrfToken(auth.csrf_token);
-      setUser(auth.user);
-      setLanguage(auth.user.preferred_language);
+  const clearAuthState = useCallback(() => {
+    setCsrfToken(null);
+    setUser(null);
+  }, []);
+
+  /**
+   * Apply a successful auth response. Only real local state is touched: the
+   * CSRF token stays in memory, never in storage.
+   */
+  const applyAuth = useCallback((auth: AuthResponse) => {
+    // A fresh session supersedes any leftover sign-out intent flag.
+    consumeIntentionalSignOut();
+    setCsrfToken(auth.csrf_token);
+    setUser(auth.user);
+    setSessionError(null);
+  }, []);
+
+  /** Handle a failed session probe without conflating "signed out" vs "offline". */
+  const handleSessionFailure = useCallback(
+    (error: unknown) => {
+      if (isAbort(error)) return;
+      if (isUnauthenticatedError(error)) {
+        // Only a real 401/403 clears auth state. Network errors (status 0)
+        // and 5xx remain honest errors so the UI can offer a retry.
+        clearAuthState();
+        setSessionError(null);
+        return;
+      }
+      setSessionError(errorMessage(error));
     },
-    [setLanguage],
+    [clearAuthState],
   );
 
   const refreshSession = useCallback(async () => {
+    setSessionError(null);
     try {
       const me = await api.auth.me();
-      if (mounted.current) {
-        applyAuth(me);
-      }
-    } catch {
-      // 401 simply means "not signed in"; network errors leave the user signed out too.
-      if (mounted.current) {
-        setCsrfToken(null);
-        setUser(null);
-      }
-    } finally {
-      if (mounted.current) setLoading(false);
+      if (mounted.current) applyAuth(me);
+    } catch (error) {
+      if (mounted.current) handleSessionFailure(error);
     }
-  }, [applyAuth]);
+  }, [applyAuth, handleSessionFailure]);
 
   useEffect(() => {
     // Probe the existing session once on start-up. State is only touched in
     // the asynchronous callbacks (never synchronously inside the effect).
-    let cancelled = false;
+    const controller = new AbortController();
     api.auth
-      .me()
+      .me(controller.signal)
       .then((me) => {
-        if (!cancelled) applyAuth(me);
+        if (!controller.signal.aborted) applyAuth(me);
       })
-      .catch(() => {
-        if (!cancelled) {
-          setCsrfToken(null);
-          setUser(null);
-        }
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        handleSessionFailure(error);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [applyAuth]);
+    return () => controller.abort();
+  }, [applyAuth, handleSessionFailure]);
 
   const login = useCallback(
     async (input: LoginInput) => {
@@ -122,29 +147,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Even if the server call fails we still clear the local session state.
     } finally {
-      setCsrfToken(null);
-      setUser(null);
+      clearAuthState();
+      setSessionError(null);
     }
-  }, []);
+  }, [clearAuthState]);
 
   const clearSession = useCallback(() => {
     markIntentionalSignOut();
-    setCsrfToken(null);
-    setUser(null);
-  }, []);
+    clearAuthState();
+    setSessionError(null);
+  }, [clearAuthState]);
 
-  const updateUser = useCallback(
-    (next: User) => {
-      setUser(next);
-      setLanguage(next.preferred_language);
-    },
-    [setLanguage],
-  );
+  const updateUser = useCallback((next: User) => {
+    setUser(next);
+  }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       loading,
+      sessionError,
       login,
       register,
       logout,
@@ -152,7 +174,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       updateUser,
       refreshSession,
     }),
-    [user, loading, login, register, logout, clearSession, updateUser, refreshSession],
+    [
+      user,
+      loading,
+      sessionError,
+      login,
+      register,
+      logout,
+      clearSession,
+      updateUser,
+      refreshSession,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

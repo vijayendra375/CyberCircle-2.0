@@ -162,7 +162,10 @@ export default function DashboardPage() {
       </section>
 
       <div className="grid gap-5 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+        {/* min-w-0 lets the grid items shrink below their min-content on
+            narrow screens; without it a long excerpt token forced the track
+            wider than the viewport (horizontal overflow at 320px). */}
+        <Card className="min-w-0 lg:col-span-2">
           <CardHeader title={t("dash.recent.title")} />
           {data.recent_scans.length === 0 ? (
             <EmptyState
@@ -197,7 +200,7 @@ export default function DashboardPage() {
                         <span aria-hidden="true">·</span>
                         <time dateTime={scan.created_at}>{formatDateTime(scan.created_at)}</time>
                       </div>
-                      <p className="line-clamp-2 text-sm text-slate-700 group-hover:text-brand-800">
+                      <p className="line-clamp-2 break-words text-sm text-slate-700 group-hover:text-brand-800">
                         {scan.excerpt}
                       </p>
                     </div>
@@ -214,7 +217,7 @@ export default function DashboardPage() {
           )}
         </Card>
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <Card>
             <CardHeader title={t("dash.alerts.title")} />
             {data.active_alerts.length === 0 ? (

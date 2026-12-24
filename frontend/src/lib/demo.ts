@@ -32,3 +32,12 @@ export function safeNextPath(value: string | null | undefined): string {
   if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
   return value;
 }
+
+/**
+ * Demo credentials are shown on the sign-in page ONLY when the deployment
+ * explicitly opts in (NEXT_PUBLIC_DEMO_MODE === "true", inlined at build
+ * time). Real deployments leave it unset so no credentials are advertised.
+ */
+export function demoModeEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+}

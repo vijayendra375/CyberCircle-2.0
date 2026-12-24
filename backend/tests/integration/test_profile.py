@@ -56,23 +56,29 @@ def test_patch_profile_updates_display_name_and_audits(student, app):
         assert audit.user_id == body["user"]["id"]
 
 
-def test_patch_preferred_language_switches_learning_summary_immediately(student):
+def test_patch_preferred_language_is_ignored_english_only(student):
+    """D-024: the product is English-only. preferred_language is retained in
+    the database for historical records but is no longer editable; clients
+    sending it get a 200 with the value untouched (extra fields are ignored,
+    consistent with privilege-field handling)."""
+    before = student.get(f"{API}/profile").json()
+
     response = student.patch(f"{API}/profile", json={"preferred_language": "hi"})
     assert response.status_code == 200
     body = response.json()
-    assert body["user"]["preferred_language"] == "hi"
+    assert body["user"]["preferred_language"] == before["user"]["preferred_language"] == "en"
 
-    # Hindi has 7 lessons; the demo student has no Hindi progress yet.
+    # The learning summary counts the English library regardless.
     assert body["learning"]["total"] == 7
-    assert body["learning"]["completed"] == 0
-    assert body["learning"]["in_progress"] == 0
-    assert body["learning"]["percent"] == 0
+    assert body["learning"]["completed"] == 2
+    assert body["learning"]["in_progress"] == 1
+    assert body["learning"]["percent"] == 29
     # Quiz attempts are language-independent.
     assert body["learning"]["quiz_accuracy"] == 66.7
 
-    # Dashboard learning summary uses the same preference.
+    # Dashboard learning summary is consistent with the profile.
     dashboard = student.get(f"{API}/dashboard/summary").json()
-    assert dashboard["learning"] == {"completed": 0, "total": 7, "percent": 0}
+    assert dashboard["learning"] == {"completed": 2, "total": 7, "percent": 29}
 
 
 def test_patch_profile_validates_inputs(student):
@@ -84,14 +90,12 @@ def test_patch_profile_validates_inputs(student):
     too_long = student.patch(f"{API}/profile", json={"display_name": "x" * 61})
     assert too_long.status_code == 422
 
-    bad_language = student.patch(f"{API}/profile", json={"preferred_language": "fr"})
-    assert bad_language.status_code == 422
-    assert any(
-        detail["field"] == "preferred_language"
-        for detail in bad_language.json()["error"]["details"]
-    )
+    # D-024: preferred_language is no longer a schema field — an attempt to
+    # set it is ignored (200), never applied.
+    language_attempt = student.patch(f"{API}/profile", json={"preferred_language": "fr"})
+    assert language_attempt.status_code == 200
 
-    # Nothing was changed by the rejected requests.
+    # Nothing was changed by the rejected request.
     profile = student.get(f"{API}/profile").json()
     assert profile["user"]["display_name"] == "Aarav Demo"
     assert profile["user"]["preferred_language"] == "en"

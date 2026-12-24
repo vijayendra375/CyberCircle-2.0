@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Icon } from "@/components/layout/icons";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -27,6 +27,15 @@ export default function ActivityPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const mountedRef = useRef(true);
+  const loadingMoreRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -48,22 +57,26 @@ export default function ActivityPage() {
   }, [user, reloadKey]);
 
   const loadMore = useCallback(async () => {
-    if (!nextCursor || loadingMore) return;
+    if (!nextCursor || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     setMoreError(null);
     try {
       const page = await api.activity.list({ limit: PAGE_SIZE, cursor: nextCursor });
+      if (!mountedRef.current) return;
       setItems((previous) => {
         const seen = new Set(previous.map((item) => item.id));
         return [...previous, ...page.items.filter((item) => !seen.has(item.id))];
       });
       setNextCursor(page.next_cursor);
     } catch (error) {
+      if (!mountedRef.current) return;
       setMoreError(errorMessage(error));
     } finally {
-      setLoadingMore(false);
+      loadingMoreRef.current = false;
+      if (mountedRef.current) setLoadingMore(false);
     }
-  }, [nextCursor, loadingMore]);
+  }, [nextCursor]);
 
   return (
     <div className="space-y-6">
@@ -85,6 +98,10 @@ export default function ActivityPage() {
             size="sm"
             className="mt-4"
             onClick={() => {
+              // A full reload supersedes any pending "load more" attempt.
+              loadingMoreRef.current = false;
+              setLoadingMore(false);
+              setMoreError(null);
               setStatus("loading");
               setReloadKey((key) => key + 1);
             }}

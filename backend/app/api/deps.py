@@ -55,6 +55,12 @@ def get_auth(request: Request, db: Session = Depends(get_db)) -> AuthContext:
         db.commit()
         raise AuthError("This account is not available.")
 
+    if not user.is_verified:
+        # Unverified accounts cannot access protected functionality.
+        db.delete(row)
+        db.commit()
+        raise AuthError("Please verify your email address before signing in.")
+
     if now - as_aware(row.last_seen_at) > timedelta(minutes=5):
         row.last_seen_at = now
         db.commit()

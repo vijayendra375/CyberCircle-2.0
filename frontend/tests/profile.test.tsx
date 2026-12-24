@@ -52,10 +52,10 @@ const profileEn = {
   learning: { completed: 2, in_progress: 1, total: 7, percent: 29, quiz_accuracy: 66.7 },
 };
 
-const profileHi = {
-  user: { ...user, display_name: "Asha Rao", preferred_language: "hi" },
+const profileUpdated = {
+  user: { ...user, display_name: "Asha Rao" },
   privacy,
-  learning: { completed: 0, in_progress: 0, total: 7, percent: 0, quiz_accuracy: 66.7 },
+  learning: { completed: 2, in_progress: 1, total: 7, percent: 29, quiz_accuracy: 66.7 },
 };
 
 beforeEach(() => {
@@ -70,13 +70,13 @@ afterEach(() => {
 });
 
 describe("Profile page", () => {
-  it("shows learning progress and saves display name + language with CSRF, switching the UI language", async () => {
+  it("saves the display name with CSRF and confirms (English-only: no language control)", async () => {
     fetchMock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = (init?.method ?? "GET").toUpperCase();
       if (url.endsWith("/auth/me")) return Promise.resolve(json(meOk));
       if (url.endsWith("/profile") && method === "GET") return Promise.resolve(json(profileEn));
-      if (url.endsWith("/profile") && method === "PATCH") return Promise.resolve(json(profileHi));
+      if (url.endsWith("/profile") && method === "PATCH") return Promise.resolve(json(profileUpdated));
       return Promise.reject(new Error(`Unexpected fetch: ${method} ${url}`));
     });
 
@@ -94,25 +94,24 @@ describe("Profile page", () => {
     expect(screen.getByText("student@demo.cybercircle.example")).toBeInTheDocument();
 
     const nameInput = screen.getByLabelText("Display name");
-    const languageSelect = screen.getByLabelText("Preferred language");
     expect(nameInput).toHaveValue("Asha");
-    expect(languageSelect).toHaveValue("en");
+
+    // D-024: the product is English-only — no language selection control.
+    expect(screen.queryByLabelText("Preferred language")).not.toBeInTheDocument();
 
     // Nothing changed yet, so saving is disabled.
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
 
     await browser.clear(nameInput);
     await browser.type(nameInput, "Asha Rao");
-    await browser.selectOptions(languageSelect, "hi");
     const saveButton = screen.getByRole("button", { name: "Save changes" });
     expect(saveButton).toBeEnabled();
     await browser.click(saveButton);
 
-    // The page switches to Hindi immediately after the server confirms.
-    await screen.findByRole("heading", { name: "व्यक्तिगत सुरक्षा प्रोफ़ाइल" });
-    expect(screen.getByText("प्रोफ़ाइल सहेजी गई।")).toBeInTheDocument();
-    expect(screen.getByLabelText("प्रदर्शित नाम")).toHaveValue("Asha Rao");
-    expect(screen.getByLabelText("पसंदीदा भाषा")).toHaveValue("hi");
+    // The save confirmation appears while the page stays English.
+    await screen.findByText("Profile saved.");
+    expect(screen.getByRole("heading", { name: "Personal safety profile" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Display name")).toHaveValue("Asha Rao");
 
     const patchCall = fetchMock.mock.calls.find(
       (call) => (call[1] as RequestInit | undefined)?.method === "PATCH",
@@ -122,10 +121,8 @@ describe("Profile page", () => {
     expect(String(patchCall?.[0])).toBe("http://localhost:8000/api/v1/profile");
     expect(init.credentials).toBe("include");
     expect((init.headers as Record<string, string>)["X-CSRF-Token"]).toBe("csrf-profile-1");
-    expect(JSON.parse(String(init.body))).toEqual({
-      display_name: "Asha Rao",
-      preferred_language: "hi",
-    });
+    // D-024: display name is the only field sent.
+    expect(JSON.parse(String(init.body))).toEqual({ display_name: "Asha Rao" });
     expect(getCsrfToken()).toBe("csrf-profile-1");
   });
 

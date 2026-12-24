@@ -167,6 +167,10 @@ class RiskAssessment(Base):
     confidence_factors: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     score_breakdown: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     explanation_text: Mapped[str] = mapped_column(Text, nullable=False)
+    # AI explanation cache (feature 25, D-026): stored SEPARATELY so the
+    # deterministic explanation of record is never overwritten. NULL until a
+    # Groq explanation succeeds; `explanation_source`/`ai_status` label it.
+    ai_explanation_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     explanation_source: Mapped[ExplanationSource] = mapped_column(
         Enum(ExplanationSource, native_enum=False, length=16),
         default=ExplanationSource.deterministic,

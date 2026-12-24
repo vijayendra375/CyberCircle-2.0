@@ -72,6 +72,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   setCsrfToken(null);
+  delete process.env.NEXT_PUBLIC_DEMO_MODE;
 });
 
 describe("Login page", () => {
@@ -145,7 +146,8 @@ describe("Login page", () => {
     expect(JSON.stringify(window.localStorage)).not.toContain("csrf-login-1");
   });
 
-  it("fills the form from a demo account card", async () => {
+  it("fills the form from a demo account card when demo mode is enabled", async () => {
+    process.env.NEXT_PUBLIC_DEMO_MODE = "true";
     fetchMock.mockResolvedValue(meUnauthorized());
     const user = userEvent.setup();
     renderLogin();
@@ -157,5 +159,15 @@ describe("Login page", () => {
 
     expect(screen.getByLabelText("Email")).toHaveValue("student@demo.cybercircle.example");
     expect(screen.getByLabelText("Password")).toHaveValue("DemoStudent!2026");
+  });
+
+  it("hides demo credentials when NEXT_PUBLIC_DEMO_MODE is not true (H3)", async () => {
+    delete process.env.NEXT_PUBLIC_DEMO_MODE;
+    fetchMock.mockResolvedValue(meUnauthorized());
+    renderLogin();
+
+    await screen.findByRole("heading", { name: "Welcome back" });
+    expect(screen.queryByRole("button", { name: "Use" })).toBeNull();
+    expect(screen.queryByText("student@demo.cybercircle.example")).toBeNull();
   });
 });

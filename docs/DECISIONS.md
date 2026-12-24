@@ -68,12 +68,12 @@ validated findings.
 **Consequences:** Weights need empirical tuning in Phase 2 against the labelled
 dataset; every rule change is a documented, testable change.
 
-### D-007 — NVIDIA integration via httpx, strict schemas, mandatory fallback
+### D-007 — Groq integration via httpx, strict schemas, mandatory fallback
 **Status:** accepted · 2026-12-19
-**Context:** NVIDIA-only provider rule; quota/availability unknown; prompt
+**Context:** Groq-only provider rule; quota/availability unknown; prompt
 injection risk from user content.
 **Decision:** Plain-HTTPS `httpx` client (no vendor SDK), operator-supplied
-`NVIDIA_MODEL` (never hardcoded/invented), 20 s timeout, ≤2 retries, per-scan
+`GROQ_MODEL` (never hardcoded/invented), 20 s timeout, ≤2 retries, per-scan
 result caching, strict Pydantic response validation with rule-id cross-check,
 deterministic template fallback always available; feature works fully with no
 API key (`ai_status=unconfigured`).
@@ -249,3 +249,260 @@ methods by route class.
 **Consequences:** `ARCHITECTURE.md` and the frontend types match reality; future
 phases must preserve owner-only access and the "never fetch submitted URLs"
 invariant when adding scan creation.
+
+### D-023 — Phase 2B detection-engine defect remediation (pre-release)
+**Status:** accepted · 2026-12-20
+**Context:** M0 audit of the uncommitted Phase 2A/2B engine found genuine
+defects before any release or stored engine-computed scores existed:
+(1) URL rule checks were invoked as `rule.check(url, domain, ...)` while most
+check signatures expected `(domain, ...)` — structural rules received the raw
+URL and could not fire; (2) shared check functions (homograph ×3, lookalike ×2,
+hex/decimal IP ×2) returned all evidence for every rule, so every rule of a
+shared check fired with misattributed evidence; (3) lookalike brands (SLDs)
+were compared against full FQDNs, so `EDIT_DISTANCE_1` could never fire for
+real domains ("paypa1.com" vs "paypal" ≥ 4 edits); (4) IPv6 literals lost
+their brackets to naive port stripping; (5) three rules declared
+`severity="critical"`, which is not in the `Severity` enum
+(info|low|medium|high) — persisting such a finding raised `ValueError` (500);
+(6) the dead `URL.LOOKALIKE.SLD_SWAP` rule could never fire (brands contain no
+dots); (7) whitespace-only message inputs passed Pydantic `min_length=1` and
+then raised an unhandled `ValueError` (500).
+**Decision:** Fix all seven: every URL check now takes one explicit
+argument tuple `(url, domain, normalized, is_punycode, scheme)`; evidence is
+tagged with its own rule id and filtered per rule; brands compare against the
+registrable-domain SLD (legitimate brand domains/subdomains excluded via
+`sld == brand`); port stripping respects IPv6 brackets; finding severity is
+capped at "high" (criticality is expressed by `risk_level`, which keeps
+"critical"); the dead rule was removed; the service layer maps engine
+`ValueError` → `ValidationFailed` (422 envelope with field details).
+**Consequences:** No stored scores change (weights/thresholds untouched;
+seeded assessments are static rows). The dead-rule removal and severity cap
+are recorded here so the rule registry history is complete. Detection tests
+in `tests/unit/test_detection_*.py` lock the fixed behaviour in.
+
+### D-024 — English-only product conversion
+**Status:** accepted · 2026-12-20 (supersedes bilingual UI plans for Phases 2–5)
+**Context:** Master directive §2: the entire product must be English-only —
+interface, messages, detection rules, datasets, explanations. Hindi UI
+controls, language selection and active translation are to be removed safely;
+database columns and historical records must not be destroyed.
+**Decision:**
+- Frontend: the `hi` dictionary, `LANGUAGES`, language state/`setLanguage`,
+  localStorage persistence and the topbar EN/हिं toggle are removed;
+  `i18n.tsx` keeps the `en` dictionary as the single source
+  (`translate(key, vars)`); the root layout already sets `<html lang="en">`.
+  Profile no longer offers language selection; search no longer badges lesson
+  language; the message scanner no longer offers a language input.
+- Backend: scan/compare inputs accept `language: Literal["en"]` only (422
+  otherwise); `PATCH /profile` no longer accepts `preferred_language`
+  (ignored, like other extra fields); search restricts lesson results to
+  `Language.en`; the learning summary counts the English library; the message
+  engine's Hindi cue sets are removed and non-"en" input raises.
+- Data: `users.preferred_language`, `message_scans.language` columns, the
+  `Language` enum, seeded Hindi lesson rows and any stored scan rows are
+  RETAINED (no migration, no data loss). Historical rows are inert: they are
+  not surfaced by search/UI, but scan detail still shows the recorded language
+  code of an existing scan as data transparency. The Phase 2B Hindi fixture
+  dataset was removed with the Hindi rules (it tested removed behaviour).
+- Feature 12 is redefined per the directive as **English message-analysis
+  robustness**: zero-width/bidi stripping, adjacency-aware digit/symbol
+  substitution, whitespace collapsing, character-splitting detection — with
+  evidence snippets and offsets always referring to the ORIGINAL text.
+**Consequences:** `TranslationKey` is derived from `en`; t() call sites are
+typechecked. Vitest count changed 37 → 35 (bilingual parity/fallback tests
+removed, English-only tests added). A stored `preferred_language: "hi"` value
+has no UI effect. Any future localization would be a new decision.
+
+### D-025 — Per-rule cue patterns, safety-context guard, scoring refinements
+**Status:** accepted · 2026-12-20 · scoring remains version "1.0" (pre-release)
+**Context:** The Phase 2A engine gave every rule of a category the same
+pattern tuple, so one weak cue fired every rule of its category (a single
+"password" mention scored 120 → always critical) and ordinary deadlines or
+security warnings escalated. The directive (features 8–11) requires ordinary
+deadlines not to be flagged without context and strong false-positive
+protection for security warnings.
+**Decision:**
+- Each message rule now owns distinct cue patterns (per-rule firing); scores
+  accumulate across rules/categories. `MSG.URGENCY.ACCOUNT_THREAT` weight
+  20 → 25 so an account threat alone reaches medium.
+- **Safety-context guard (feature 9):** a cue match whose ±90-character window
+  contains genuine negation/education language is treated as a legitimate
+  warning ABOUT scams: if all of a rule's matches are contradicted, the finding
+  is info-severity with weight 0, its evidence is classified
+  `contradictory_evidence` (disclosed, never hidden), and a
+  `contradictory_indicators` confidence factor (0.85) lowers confidence. The
+  risk score is unchanged by design; nothing is silently re-scored. Weak
+  markers are validated (2026-12-24 DET-1 fix): `avoid` only counts when it
+  governs a risky action/credential object, `warn*`/`protect*` only in
+  people/protective advice context, and topic words (`scam*`, `fraud*`,
+  `phishing`, `advisory`, `security tip*`) do not count when negated ("not a
+  scam") or used as a lure header ("Fraud alert: ..."); every marker in the
+  window is checked, not only the first.
+- **Feature 12 normalization:** zero-width/bidi characters are stripped
+  (recorded as `MSG.OBFUSCATION.ZERO_WIDTH` evidence with code points);
+  adjacency-aware leet substitution recovers cues ("0TP" → "otp") and reports
+  `MSG.OBFUSCATION.CHAR_SUBSTITUTION` only when a substitution actually
+  altered a cue match (ordinary numbers/dates/times stay intact — a blanket
+  map broke "Act fast!" into "Act fasti"); whitespace runs collapse;
+  character-splitting runs are flagged by `MSG.OBFUSCATION.SPACING` (cues are
+  not decoded from fully split text — documented limitation). Evidence
+  snippets/offsets always refer to the original text.
+- Obfuscation rules use `FindingCategory.other`; weights: ZERO_WIDTH 15,
+  SPACING 25, CHAR_SUBSTITUTION 15.
+**Consequences:** Single-cue messages score lower than before (a lone
+"congratulations" is low, not high) — intentional: risk accumulates with
+evidence. The fixture dataset was rewritten accordingly (35 English message
+samples incl. security-warning and obfuscation cases; recall ≥ 0.99 and
+scored-FPR ≤ 0.10 regression guards). `scoring_version` stays "1.0" because
+no released engine output exists yet; `docs/SCORING.md` (M4) documents the
+formula, weights and thresholds of record.
+
+## D-026 — AI explanations are cached in a separate column
+
+**Context:** Feature 25 adds an optional Groq-generated plain-language
+explanation. Overwriting `explanation_text` would destroy the deterministic
+record of authority and make score/findings provenance unauditable.
+
+**Decision:** Add an additive, reversible migration (a1b2c3d4e5f6) creating `risk_assessments.ai_explanation_text` (NULL until an AI explanation succeeds). `explanation_text`, `risk_score`, `risk_level` and `confidence` are never modified by the AI path. `explanation_source`/`ai_status` label the provenance; the UI always labels AI wording as AI-generated.
+
+**Consequences:** The deterministic explanation is always available even when the provider is unconfigured, rate-limited, timed out, or returns invalid output. A per-scan cache avoids repeated provider calls. No destructive migration; historical rows are untouched.
+
+## D-027 — CSP delivered report-only (H3)
+
+**Context:** The app ships a CSP covering its real requirements (self-only resources plus the documented loopback API origins). Next.js App Router and React Flow require 'unsafe-inline' scripts/styles until a nonce middleware exists, so an enforcing policy adds little protection while risking breakage.
+
+**Decision:** Deliver the policy as `Content-Security-Policy-Report-Only` (next.config.ts). Other headers (nosniff, frame DENY, referrer policy, permissions policy) stay enforcing. Flip to enforcing only with a nonce-based policy or after a clean violation report.
+
+**Consequences:** No CSP breakage risk for dev/prod; violations remain observable. Nonce-based CSP is listed as follow-up work.
+
+
+## D-028 — AI reliability guards: breaker + quota caps mapped to existing ai_status (H2)
+
+**Status:** accepted · 2026-12-19
+**Context:** Feature 25's Groq explainer could be retried without bound
+against a failing provider and had no quota protection. The maintainer
+approved a circuit breaker, daily/per-user caps and jittered backoff.
+Renaming the applied `AiStatus` enum (`not_requested|succeeded|failed|
+unconfigured|timeout`) would require a migration touching the applied
+schema and rewriting verified tests.
+**Decision:**
+- `backend/app/ai/reliability.py`: `CircuitBreaker` (3 consecutive
+  failures open; 60 s cooldown; half-open trial; failure reopens
+  immediately) and `RequestCaps` (rolling 24 h global cap + rolling 1 h
+  per-user cap; defaults 200/20; env `AI_DAILY_REQUEST_LIMIT` /
+  `AI_USER_HOURLY_LIMIT`).
+- **Status mapping (enum NOT renamed):** breaker open -> `ai_status=failed`
+  with a message naming the breaker; daily/user cap reached ->
+  `ai_status=failed` with a quota message. The deterministic explanation
+  is returned unchanged in every guard path.
+- Backoff: 429 and 5xx are retried with jittered exponential backoff
+  (base 0.5 s x 2^attempt x (0.5 + rng)), bounded by
+  `GROQ_MAX_RETRIES` (default 2).
+- **Limits (never described as durable):** breaker state and cap counters
+  are in-process memory. They reset on restart and do NOT work across
+  multiple workers/instances. Durable quotas would need a new table +
+  migration and are follow-up work.
+**Consequences:** A failing provider pauses AI explanations for 60 s
+instead of burning retries; quota exhaustion degrades to the deterministic
+record; every test resets the singletons (autouse fixture in
+tests/conftest.py; test_ai_reliability.py additionally keeps a file-local fixture).
+
+---
+
+## D-029 - Phase 5 community & threat-intelligence backend (features 33-37, 39)
+
+**Status:** accepted - 2026-12-20
+**Context:** Phase 5 backend (OpenCode A) implements the Community Threat
+Radar and the Live Threat Intelligence Monitor on the Phase 1 schema (tables
+`report_clusters`, `community_reports`, `community_alerts`, `threat_items`
+already exist in migration `d172a79bf6a0` - NO new migration). Response
+shapes follow the frontend contract owned by OpenCode B
+(`frontend/src/lib/community-api.ts`).
+**Decision:**
+- **Contract:** offset pagination `{items, total, page}` (page size 20,
+  page <= 1000); `id` field names; alerts carry a server-computed `stale`
+  flag; decision body `{action, note}` (no severity input); submission
+  category is a closed 6-value list (impersonation, payment_pressure,
+  suspicious_links, credential_request, urgency, other - matches B's
+  `REPORT_CATEGORIES` and the seed data).
+- **Privacy:** community sharing is opt-in (`privacy_settings.community_sharing`,
+  default false -> 403 when off); descriptions are redacted before storage
+  (the original is never persisted); `content_hash` = SHA-256 of the
+  normalized REDACTED text, so identical scams carrying different PII dedupe
+  to 409; public shapes never carry submitter linkage or moderation notes.
+- **Moderation:** moderator/admin only (403 + `authz.denied` audit on
+  denial); a repeated identical decision is idempotent (no duplicate alert;
+  the unique `report_id` constraint is the database backstop); conflicting
+  decisions are 409; notes are internal and excluded from audit details and
+  all public responses; approval creates exactly one alert (30-day validity,
+  then labelled stale - never silently current).
+- **Alert severity** is derived from the report category (credential_request /
+  payment_pressure / impersonation -> high; urgency / suspicious_links ->
+  medium; other -> low): a documented heuristic, not a calibrated model.
+- **Owner deletion (35-A3):** `DELETE /community/reports/{id}` with
+  `{confirm:true}` + CSRF; 404 for non-owners (no existence oracle); deleting
+  an approved report cascades to its public alert; cluster size/representative
+  are recomputed on owner delete AND on account deletion (cross-phase defect
+  fixed in `services/privacy.py`).
+- **Threat feeds:** only operator-configured `THREAT_FEED_URLS` are ever
+  fetched (never user-submitted URLs); redirects disabled; 10 s timeout; 1 MB
+  streaming size cap; <= 200 items per feed; defensive parsing; advisory URLs
+  sanitised to http(s). Refresh is moderator/admin-gated, audited and
+  throttled (>= 15 min between refreshes; in-process floor + DB `fetched_at`
+  floor - in-memory like D-028, never described as durable). State vocabulary
+  `live | cached | sample | unavailable`; seeded samples keep
+  `source="sample-advisory"` and are never presented as live; with no provider
+  configured the API returns honest `no_provider` / `unavailable` states.
+  NO external source is connected until its terms/quotas are verified
+  (AGENTS.md Module H rules).
+- **Rate limiting:** unsafe methods on `/community/**` and `/threats/**` map
+  to the community class (10/min) - `middleware._route_class` extended and
+  unit-tested.
+**Consequences:** B's client works unmodified (tests assert the exact response
+key sets). One ADDITIVE endpoint (`DELETE /community/reports/{id}`, required
+by 35-A3) is not yet wired into B's client - reported for later integration.
+The trends endpoint (39-A5) is NOT built (no trends surface in the frontend
+contract) - recorded as not-built. Full backend suite: 533 passed / 0 failed /
+0 errors / 0 skipped (JUnit-verified 2026-12-20).
+
+---
+
+## D-030 - Fail-closed content-safety screening for community approve (features 36/37)
+
+**Status:** accepted - 2026-12-20
+**Context:** `services/community.py::moderate_report` approved reports with NO
+content-safety screening — a fail-open gap: a moderator could approve and
+publish unsafe content (hate/harassment, sexual/minor-safety, doxxing
+remnants, predatory solicitation) as a verified public alert. Phase 5's
+fail-closed principle requires screening to block approval when unavailable or
+when content is flagged.
+**Decision:**
+- **Module:** new deterministic, offline, rule-based screener at
+  `app/services/content_safety.py` (no network, no external provider, pure
+  standard library). Rules target content that is ITSELF unsafe to publish:
+  hate/harassment, sexual/minor-safety, doxxing remnants, predatory
+  solicitation. Legitimate synthetic scam *descriptions* (educational reports
+  of scams that happened to the submitter) are NOT flagged — the rules look
+  for active harmful behavior, not reports describing scams.
+- **Fail-closed:** screening runs in `moderate_report` BEFORE any status
+  mutation or alert creation, only for `action == "approve"`. If screening
+  raises (unavailable/error) → `UpstreamUnavailableError` (503), rollback,
+  report stays pending, no alert. If screening flags → `ValidationFailed`
+  (422), rollback, report stays pending, no alert.
+- **Audit:** each block is audit-logged with `action="moderation.content_safety.blocked"`,
+  `outcome="blocked"`, and detail containing only `decision` and
+  `reason`/`reasons` — NEVER report content or moderation notes.
+- **Typed errors:** 503 for unavailable (`upstream.unavailable`), 422 for
+  flagged content (`validation.failed` with `content_flagged` issue +
+  `reasons` list). No config kill-switch — disabling screening would be a
+  bypass.
+- **Tests:** `tests/unit/test_content_safety.py` (24 tests: benign scam text
+  allowed, each category flagged, non-string input fails closed); integration
+  in `tests/integration/test_community_moderation.py` (5 tests: unavailable→503,
+  flagged→422, benign seed report still approves, reject unaffected, audit
+  block without content).
+**Consequences:** No frontend contract change (screening is server-side;
+503/422 use the existing error envelope). Seed pending reports
+(student-demo-03/05/06) are benign scam descriptions and pass screening, so
+existing approve flows continue to work. Reject path is unaffected (no
+screening).

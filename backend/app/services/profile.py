@@ -1,9 +1,14 @@
-"""Profile and learning-progress summaries (feature 3)."""
+"""Profile and learning-progress summaries (feature 3).
+
+English-only product (D-024): the learning summary counts the English lesson
+library. The historical ``preferred_language`` column is retained but no
+longer selects content.
+"""
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.enums import LessonStatus
+from app.models.enums import Language, LessonStatus
 from app.models.learning import Lesson, LessonProgress, QuizAttempt
 from app.models.user import PrivacySettings, User
 from app.schemas.profile import LearningDetail, PrivacyOut, ProfileOut
@@ -21,7 +26,7 @@ def ensure_privacy(db: Session, user: User) -> PrivacySettings:
 def learning_detail(db: Session, user: User) -> LearningDetail:
     total = (
         db.scalar(
-            select(func.count(Lesson.id)).where(Lesson.language == user.preferred_language)
+            select(func.count(Lesson.id)).where(Lesson.language == Language.en)
         )
         or 0
     )
@@ -30,7 +35,7 @@ def learning_detail(db: Session, user: User) -> LearningDetail:
         .join(Lesson, LessonProgress.lesson_id == Lesson.id)
         .where(
             LessonProgress.user_id == user.id,
-            Lesson.language == user.preferred_language,
+            Lesson.language == Language.en,
         )
         .group_by(LessonProgress.status)
     ).all()

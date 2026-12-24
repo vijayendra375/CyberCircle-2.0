@@ -196,12 +196,21 @@ function SearchView() {
                     {results.lessons.map((lesson) => (
                       <li key={lesson.slug} className="px-4 py-3.5 sm:px-5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-semibold text-slate-900">{lesson.title}</p>
+                          {/* CC-004 follow-up: Academy lesson pages are live,
+                              so results link to them instead of carrying a
+                              stale "opens later" note. */}
+                          <Link
+                            href={`/academy/lessons/${lesson.slug}`}
+                            className="rounded text-sm font-semibold text-slate-900 hover:text-brand-800 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+                          >
+                            {lesson.title}
+                          </Link>
                           <Badge tone="brand">{lesson.module}</Badge>
                           <Badge tone="neutral">
                             {t("search.difficulty", { level: lesson.difficulty })}
                           </Badge>
-                          <Badge tone="neutral">{t(`search.language.${lesson.language}`)}</Badge>
+                          {/* English-only product (D-024): lesson results are
+                              always English, so no language badge is shown. */}
                         </div>
                         <p className="mt-1 text-xs text-slate-500">
                           <code>{lesson.slug}</code>
@@ -268,7 +277,16 @@ function SearchView() {
                         </div>
                         <p className="mt-1 text-sm text-slate-600">{alert.summary}</p>
                         <p className="mt-1 text-xs text-slate-500">
-                          {formatDate(alert.published_at)}
+                          {formatDate(alert.published_at)}{" "}
+                          {/* The community radar is live; alerts do not have
+                              individual public pages, so the link goes to the
+                              radar where the full alert list lives. */}
+                          <Link
+                            href="/community"
+                            className="rounded font-semibold text-brand-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+                          >
+                            {t("search.alertLink")} →
+                          </Link>
                         </p>
                       </li>
                     ))}
@@ -277,7 +295,6 @@ function SearchView() {
               </section>
             ) : null}
 
-            <p className="text-xs text-slate-500">{t("search.planNote")}</p>
           </div>
         )
       ) : null}

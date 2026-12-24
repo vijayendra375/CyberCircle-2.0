@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.models.community import CommunityReport
+from app.models.community import CommunityReport, ReportCluster
 from app.models.learning import LessonProgress, QuizAttempt
 from app.models.scan import Scan
 from app.models.user import User, UserSession
@@ -137,6 +137,16 @@ def delete_user_data(db: Session, user: User) -> DeleteDataResult:
     abuse can still be traced without retaining the address.
     """
     user_id = user.id
+    # Cluster aggregates must stay truthful after this user's submissions are
+    # removed (cross-phase fix: sizes/representatives were left stale before).
+    affected_cluster_ids = list(
+        db.scalars(
+            select(CommunityReport.cluster_id).where(
+                CommunityReport.reporter_user_id == user_id,
+                CommunityReport.cluster_id.isnot(None),
+            )
+        ).all()
+    )
     deleted_scans = (
         db.execute(delete(Scan).where(Scan.user_id == user_id)).rowcount or 0
     )
@@ -148,6 +158,17 @@ def delete_user_data(db: Session, user: User) -> DeleteDataResult:
         ).rowcount
         or 0
     )
+    for cluster_id in affected_cluster_ids:
+        cluster = db.get(ReportCluster, cluster_id)
+        if cluster is None:
+            continue
+        remaining = db.scalars(
+            select(CommunityReport)
+            .where(CommunityReport.cluster_id == cluster_id)
+            .order_by(CommunityReport.submitted_at.asc(), CommunityReport.id.asc())
+        ).all()
+        cluster.size = len(remaining)
+        cluster.representative_report_id = remaining[0].id if remaining else None
     revoked_sessions = (
         db.execute(delete(UserSession).where(UserSession.user_id == user_id)).rowcount
         or 0

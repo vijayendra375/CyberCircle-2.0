@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useRoleLabel } from "@/components/ui/Badges";
@@ -9,11 +9,11 @@ import { Alert } from "@/components/ui/Alert";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { PageLoading } from "@/components/ui/Feedback";
-import { Input, Select } from "@/components/ui/Input";
+import { Input } from "@/components/ui/Input";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { formatAccuracy, formatDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import type { Language, Profile } from "@/lib/types";
+import type { Profile } from "@/lib/types";
 
 function LearningProgress({ profile }: { profile: Profile }) {
   const { t } = useI18n();
@@ -76,18 +76,20 @@ function ProfileForm({
   const { t } = useI18n();
   const { updateUser } = useAuth();
   const [displayName, setDisplayName] = useState(profile.user.display_name);
-  const [language, setLanguage] = useState<Language>(profile.user.preferred_language);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [saved, setSaved] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const dirty =
-    displayName.trim() !== profile.user.display_name ||
-    language !== profile.user.preferred_language;
+  // English-only product (D-024): display name is the only editable profile
+  // field; the historical preferred_language value is no longer editable.
+  const dirty = displayName.trim() !== profile.user.display_name;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (savingRef.current || !dirty) return;
+    savingRef.current = true;
     setSaving(true);
     setSaved(false);
     setFormError(null);
@@ -95,12 +97,10 @@ function ProfileForm({
     try {
       const updated = await api.profile.update({
         display_name: displayName.trim(),
-        preferred_language: language,
       });
       onUpdated(updated);
       updateUser(updated.user);
       setDisplayName(updated.user.display_name);
-      setLanguage(updated.user.preferred_language);
       setSaved(true);
     } catch (error) {
       if (error instanceof ApiError) {
@@ -110,6 +110,7 @@ function ProfileForm({
         setFormError(errorMessage(error));
       }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -141,20 +142,6 @@ function ProfileForm({
           }}
           error={fieldErrors.display_name ?? null}
         />
-        <Select
-          label={t("profile.language")}
-          name="preferred_language"
-          value={language}
-          onChange={(event) => {
-            setLanguage(event.target.value as Language);
-            setSaved(false);
-          }}
-          hint={t("profile.languageHint")}
-          error={fieldErrors.preferred_language ?? null}
-        >
-          <option value="en">{t("search.language.en")}</option>
-          <option value="hi">{t("search.language.hi")}</option>
-        </Select>
         <div className="flex items-center gap-3">
           <Button type="submit" loading={saving} disabled={saving || !dirty}>
             {saving ? t("common.saving") : t("common.save")}
