@@ -4,7 +4,7 @@
 
 CyberCircle 2.0 is a defensive, educational student digital-safety application. It helps users examine suspicious messages and URL strings, understand deterministic warning indicators, learn cybersecurity fundamentals, and access educational safety guidance.
 
-> **Release status (2026-12-24):** Phases 1–5 and Feature 40 have been implemented. Agent A's latest integration report records 707 backend tests passing and a live Groq Safety Assistant request returning HTTP 200 with a real answer. These are agent-reported test results, not an independent security certification or proof of production readiness. See [docs/BUILD_STATUS.md](docs/BUILD_STATUS.md) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+> **Release status (2026-12-24):** Phases 1–5 and Feature 40 have been implemented. Agent A's latest integration report records 707 backend tests passing and a live Groq Safety Assistant request returning HTTP 200 with a real answer. These are agent-reported test results, not an independent security certification or proof of production readiness. See [docs/RELEASE_VERIFICATION_2026-12-24.md](docs/RELEASE_VERIFICATION_2026-12-24.md) for the dated release evidence, [docs/BUILD_STATUS.md](docs/BUILD_STATUS.md) for historical phase detail, and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for deployment requirements.
 
 ## Safety and architecture
 
