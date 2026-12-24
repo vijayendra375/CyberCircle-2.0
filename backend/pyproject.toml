@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cybercircle-backend"
 version = "0.1.0"
-description = "CyberCircle 2.0 backend — FastAPI, SQLAlchemy, SQLite, Alembic"
+description = "CyberCircle 2.0 backend — FastAPI, SQLAlchemy, PostgreSQL and SQLite, Alembic"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.168,<1",
@@ -17,6 +17,7 @@ dependencies = [
     "bcrypt>=5.1,<6",
     "httpx>=0.29,<1",
     "email-validator>=2.2",
+    "psycopg2-binary>=2.9.10,<3",
 ]
 
 [project.optional-dependencies]
