@@ -1,5 +1,7 @@
 """Auth request/response schemas."""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.core.security import normalize_email
@@ -73,7 +75,5 @@ class VerificationPending(BaseModel):
 
     email: str
     is_verified: bool = False
-    message: str = (
-        "Account created. A verification email has been queued for delivery. "
-        "Please verify your email before signing in."
-    )
+    delivery_status: Literal["sent", "unavailable", "failed", "unknown"] = "unknown"
+    message: str = "Account created. Verify your email before signing in."
