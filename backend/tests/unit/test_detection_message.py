@@ -510,6 +510,26 @@ def test_mixed_legitimate_and_suspicious_indicators():
     assert result.assessment.risk_level in {"medium", "high", "critical"}
 
 
+def test_safety_advice_does_not_negate_a_later_sentence():
+    """A safe reminder must not suppress a distinct suspicious instruction."""
+    text = (
+        "Never share your password with anyone. Click this link and enter "
+        "your password immediately or your account will be suspended."
+    )
+    result = analyze_message(text, "en")
+    password = next(
+        finding
+        for finding in result.findings
+        if finding.rule_id == "MSG.CREDENTIAL.PASSWORD_REQUEST"
+    )
+    assert password.weight > 0
+    assert password.params["contradicted_by_safety_context"] is False
+    safe_evidence = next(
+        evidence for evidence in result.evidences if evidence.snippet == "password"
+    )
+    assert safe_evidence.evidence_class == "contradictory_evidence"
+
+
 def test_do_not_contact_support_does_not_suppress_phishing_cues():
     """Isolation instructions are not safety advice and must not negate a scam."""
     text = (
