@@ -24,7 +24,13 @@ from app.db.base import Base
 from app.db.seed import seed_database
 from app.main import create_app
 from app.models.user import User
-from app.services.email import EmailSender, EmailSendResult
+from app.services.email import (
+    EmailSender,
+    EmailSendResult,
+    NoopEmailSender,
+    SmtpEmailSender,
+    build_email_sender,
+)
 from app.services.verification import generate_verification_token
 
 API = "/api/v1"
@@ -295,3 +301,146 @@ def test_resend_for_nonexistent_email_is_generic(tmp_path):
     assert resend.status_code == 202
     assert resend.json()["is_verified"] is False
     application.state.db.dispose()
+
+
+
+class FailingSender(EmailSender):
+    """Test sender that simulates a provider-side delivery failure."""
+
+    def send_verification_email(self, to_email: str, token: str) -> EmailSendResult:
+        return EmailSendResult(
+            sent=False,
+            provider="smtp",
+            message="SMTP delivery failed.",
+        )
+
+
+def test_registration_reports_unavailable_when_no_email_provider_exists(tmp_path):
+    db_path = os.path.join(str(tmp_path), "no-provider.db")
+    application = _app_with_db(db_path)
+    email = f"no-provider-{os.getpid()}@example.org"
+
+    with TestClient(application) as http:
+        response = http.post(
+            f"{API}/auth/register",
+            json={
+                "email": email,
+                "password": "NoProvider!2026",
+                "display_name": "No Provider",
+            },
+        )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["delivery_status"] == "unavailable"
+    assert "not configured" in body["message"].lower()
+    assert "queued" not in body["message"].lower()
+    application.state.db.dispose()
+
+
+def test_registration_reports_provider_failure_truthfully(tmp_path):
+    db_path = os.path.join(str(tmp_path), "provider-failed.db")
+    application = _app_with_db(db_path, FailingSender())
+    email = f"provider-failed-{os.getpid()}@example.org"
+
+    with TestClient(application) as http:
+        response = http.post(
+            f"{API}/auth/register",
+            json={
+                "email": email,
+                "password": "ProviderFailed!2026",
+                "display_name": "Provider Failed",
+            },
+        )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["delivery_status"] == "failed"
+    assert "could not accept" in body["message"].lower()
+    assert "queued" not in body["message"].lower()
+    application.state.db.dispose()
+
+
+def test_resend_response_does_not_disclose_verified_account_state(tmp_path):
+    db_path = os.path.join(str(tmp_path), "resend-generic.db")
+    application = _app_with_db(db_path)
+    email = f"verified-resend-{os.getpid()}@example.org"
+
+    with TestClient(application) as http:
+        register = http.post(
+            f"{API}/auth/register",
+            json={
+                "email": email,
+                "password": "VerifiedResend!2026",
+                "display_name": "Verified Resend",
+            },
+        )
+        assert register.status_code == 201
+
+    with application.state.db.session() as db:
+        user = db.scalar(select(User).where(User.email == email))
+        assert user is not None
+        user.is_verified = True
+        db.commit()
+
+    with TestClient(application) as http:
+        verified = http.post(f"{API}/auth/resend-verification", json={"email": email})
+        unknown = http.post(
+            f"{API}/auth/resend-verification",
+            json={"email": f"unknown-{os.getpid()}@example.org"},
+        )
+
+    assert verified.status_code == unknown.status_code == 202
+    assert verified.json()["is_verified"] is False
+    assert verified.json()["delivery_status"] == "unknown"
+    assert verified.json()["message"] == unknown.json()["message"]
+    application.state.db.dispose()
+
+
+def test_smtp_builder_rejects_partial_credentials_and_placeholder_sender():
+    assert isinstance(
+        build_email_sender(
+            smtp_host="smtp.gmail.com",
+            smtp_port=587,
+            smtp_user="student@gmail.com",
+            smtp_password="",
+            smtp_from="student@gmail.com",
+            smtp_use_tls=True,
+        ),
+        NoopEmailSender,
+    )
+    assert isinstance(
+        build_email_sender(
+            smtp_host="smtp.gmail.com",
+            smtp_port=587,
+            smtp_user="student@gmail.com",
+            smtp_password="app-password",
+            smtp_from="noreply@localhost",
+            smtp_use_tls=True,
+        ),
+        NoopEmailSender,
+    )
+
+
+def test_smtp_sender_handles_network_errors_without_leaking_token(monkeypatch):
+    import app.services.email as email_service
+
+    def raise_network_error(*args, **kwargs):
+        raise OSError("network details must not reach the response")
+
+    monkeypatch.setattr(email_service.smtplib, "SMTP", raise_network_error)
+    sender = SmtpEmailSender(
+        host="smtp.example.org",
+        port=587,
+        user="user",
+        password="password",
+        from_address="noreply@example.org",
+        use_tls=True,
+    )
+
+    result = sender.send_verification_email("student@example.org", "sensitive-token")
+
+    assert result.sent is False
+    assert result.provider == "smtp"
+    assert "sensitive-token" not in result.message
+    assert "network details" not in result.message
