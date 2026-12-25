@@ -1,5 +1,15 @@
 # BUILD STATUS — CyberCircle 2.0
 
+Last updated: 2026-12-25 — UAT-discovered detector regression investigation.
+The message safety-context guard previously treated any nearby generic negation
+(e.g. "Do not contact customer support") as a protective warning and could
+zero-weight unrelated phishing cues. A branch patch now requires generic
+negation to govern a credential-disclosure action, with a regression test for
+the observed phishing message. **Patch committed but automated tests have NOT
+yet been run; do not mark this defect fixed or deploy until the backend suite,
+detection evaluation and preview smoke test pass.**
+
+
 Honest, up-to-date record of progress. Updated whenever work lands or
 requirements change. **No feature is marked complete without test evidence**
 (AGENTS.md §11).
