@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -50,7 +51,7 @@ const authOk = {
   session_expires_at: "2027-01-01T00:00:00Z",
 };
 
-function renderWithAuth(page: React.ReactNode) {
+function renderWithAuth(page: ReactNode) {
   return render(
     <I18nProvider>
       <AuthProvider>{page}</AuthProvider>
