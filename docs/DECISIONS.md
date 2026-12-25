@@ -506,3 +506,20 @@ when content is flagged.
 (student-demo-03/05/06) are benign scam descriptions and pass screening, so
 existing approve flows continue to work. Reject path is unaffected (no
 screening).
+
+
+### D-025 — Registration is a pending state until email ownership is verified
+**Status:** proposed · 2026-12-25
+**Context:** The backend creates unverified accounts and intentionally returns a
+pending-verification response without a session. The frontend previously typed
+that response as an authenticated session and navigated to the dashboard.
+**Decision:** Keep registration and authentication as separate API states.
+Registration returns an explicit delivery status; verification alone creates a
+session. Resend responses remain generic so they do not disclose whether an
+address belongs to a verified or unverified account. SMTP failures and incomplete
+configuration are surfaced as unavailable/failed states without exposing
+credentials or raw transport errors.
+**Consequences:** The registration UI must show pending verification and provide
+a resend path. A successful SMTP handoff means provider acceptance, not guaranteed
+inbox delivery. This change requires backend/frontend regression tests and a
+deployed end-to-end verification before release.
