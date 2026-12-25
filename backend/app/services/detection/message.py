@@ -688,7 +688,24 @@ def _is_safety_marker(original: str, match: re.Match[str], window_start: int) ->
         after_start = match_abs_start + len(matched_text)
         # "Fraud alert: ..." / "Security tip: ..." is a lure header, not advice.
         return _TOPIC_HEADER_RE.match(original[after_start:]) is None
-    # Bare negation words are not sufficient. For example, "Do not contact\n    # customer support" is a suspicious isolation instruction, not safety\n    # education, and must not suppress a nearby password request. Only treat\n    # generic negation as protective when it governs a credential-disclosure\n    # action (e.g. "never share your OTP" / "will never ask for your password").\n    if re.match(\n        r"\\b(?:never|will\\s+not|won't|do\\s+not|don't|not\\s+ask)\\s+"\n        r"(?:(?:you|ever|for)\\s+){0,2}"\n        r"(?:ask(?:\\s+you)?(?:\\s+for)?|share|send|give|reveal|disclose|"\n        r"enter|provide|submit|tell|reply\\s+with)\\b",\n        original[match_abs_start : match_abs_start + 90],\n        re.IGNORECASE,\n    ) is not None:\n        return True\n    return False\n\n\ndef _safety_context(original: str, start: int, end: int) -> bool:
+    # Bare negation words are not sufficient. For example, "Do not contact
+    # customer support" is a suspicious isolation instruction, not safety
+    # education, and must not suppress a nearby password request. Only treat
+    # generic negation as protective when it governs a credential-disclosure
+    # action (e.g. "never share your OTP" / "will never ask for your password").
+    if re.match(
+        r"\b(?:never|will\s+not|won't|do\s+not|don't|not\s+ask)\s+"
+        r"(?:(?:you|ever|for)\s+){0,2}"
+        r"(?:ask(?:\s+you)?(?:\s+for)?|share|send|give|reveal|disclose|"
+        r"enter|provide|submit|tell|reply\s+with)\b",
+        original[match_abs_start : match_abs_start + 90],
+        re.IGNORECASE,
+    ) is not None:
+        return True
+    return False
+
+
+def _safety_context(original: str, start: int, end: int) -> bool:
     window_start = max(0, start - _SAFETY_WINDOW)
     window = original[window_start : end + _SAFETY_WINDOW]
     # Any genuine safety marker in the window negates the cue; an "avoid"
