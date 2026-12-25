@@ -99,6 +99,7 @@ export const en = {
   "auth.verification.success": "Email verified. Your session is ready.",
   "auth.verification.invalid": "That code is invalid or expired. Request a new email and try again.",
   "auth.verification.back": "Back to registration",
+  "auth.verification.resendTitle": "Didn't receive the email?",
 
   "dash.greeting": "Hello, {name}",
   "dash.title": "Your safety dashboard",
