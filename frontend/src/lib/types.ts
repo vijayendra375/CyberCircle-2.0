@@ -50,6 +50,13 @@ export interface AuthResponse {
   session_expires_at: string;
 }
 
+export interface VerificationPending {
+  email: string;
+  is_verified: false;
+  delivery_status: "sent" | "unavailable" | "failed" | "unknown";
+  message: string;
+}
+
 export interface LoginInput {
   email: string;
   password: string;
