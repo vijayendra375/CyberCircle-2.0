@@ -12,13 +12,14 @@ configured so delivery is an honest no-op.
 """
 
 import os
-import tempfile
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app import models  # noqa: E402,F401  (registers tables)
+import app.api.v1.auth as auth_api
+from app import models  # noqa: F401  (registers tables)
 from app.core.config import Settings
 from app.db.base import Base
 from app.db.seed import seed_database
@@ -31,8 +32,6 @@ from app.services.email import (
     SmtpEmailSender,
     build_email_sender,
 )
-from app.services.verification import generate_verification_token
-import app.api.v1.auth as auth_api
 
 _DEFAULT_GET_EMAIL_SENDER = auth_api._get_email_sender
 
@@ -95,7 +94,7 @@ def test_register_returns_pending_and_unverified_login_is_rejected(tmp_path):
     sender = RecordingSender()
     application = _app_with_db(db_path, sender)
 
-    unique = f"{os.getpid()}-{tempfile.NamedTemporaryFile().name[-6:]}"
+    unique = f"{os.getpid()}-{uuid.uuid4().hex[:6]}"
     email = f"reg-{unique}@example.org"
     password = "RegPass!2026"
 
