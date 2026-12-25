@@ -4,7 +4,7 @@
   "private": true,
   "description": "CyberCircle 2.0 web frontend — Next.js App Router, React, TypeScript, Tailwind CSS",
   "engines": {
-    "node": ">=20"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "next dev",
