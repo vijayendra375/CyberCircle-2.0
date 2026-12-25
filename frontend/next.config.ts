@@ -43,9 +43,28 @@ const securityHeaders = [
   },
 ];
 
+const configuredApiBase = process.env.NEXT_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "");
+const apiProxyEnabled = process.env.NEXT_PUBLIC_API_PROXY === "true";
+
+if (apiProxyEnabled && configuredApiBase) {
+  const apiUrl = new URL(configuredApiBase);
+  if (apiUrl.protocol !== "https:") {
+    throw new Error("NEXT_PUBLIC_API_BASE_URL must use HTTPS when API proxying is enabled.");
+  }
+}
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  async rewrites() {
+    if (!apiProxyEnabled || !configuredApiBase) return [];
+    return [
+      {
+        source: "/api/v1/:path*",
+        destination: `${configuredApiBase}/:path*`,
+      },
+    ];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
