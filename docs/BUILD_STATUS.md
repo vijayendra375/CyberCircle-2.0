@@ -9,12 +9,15 @@ fix/auth-verification-smtp: frontend registration no longer applies a session to
 a pending account; explicit verification/resend UI added; backend delivery status
 made truthful; SMTP network errors and incomplete settings handled; regression
 tests added but NOT YET RUN. This branch is not deployed. Production SMTP values
-have not been independently verified. Previous: 2026-12-24 (backend security & reliability hardening: AUTH-1/AUTH-2
+have not been independently verified.
+
+Previous: 2026-12-24 (backend security & reliability hardening: AUTH-1/AUTH-2
 fixed — concurrent duplicate registration now returns generic 422 without a
 traceback, canonical NFKC email normalization blocks fullwidth duplicate
 accounts; final pass fixed DET-1 safety-context false negatives, CC-002 dummy
 hash timing, AUTH-3 >72-byte password 500; full backend suite 693 passed, Ruff
 check/format clean on touched files; stale bare-domain privacy note corrected).
+
 Previous: 2026-12-20 (frontend
 remediation & hardening pass, Agent B: CC-004/CC-005 fixed, Phase 4/5 frontend
 status synchronised with live E2E evidence, Feature 40 frontend delivered
