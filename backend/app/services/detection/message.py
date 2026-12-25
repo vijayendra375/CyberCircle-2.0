@@ -693,16 +693,14 @@ def _is_safety_marker(original: str, match: re.Match[str], window_start: int) ->
     # education, and must not suppress a nearby password request. Only treat
     # generic negation as protective when it governs a credential-disclosure
     # action (e.g. "never share your OTP" / "will never ask for your password").
-    if re.match(
+    return re.match(
         r"\b(?:never|will\s+not|won't|do\s+not|don't|not\s+ask)\s+"
         r"(?:(?:you|ever|for)\s+){0,2}"
         r"(?:ask(?:\s+you)?(?:\s+for)?|share|send|give|reveal|disclose|"
         r"enter|provide|submit|tell|reply\s+with)\b",
         original[match_abs_start : match_abs_start + 90],
         re.IGNORECASE,
-    ) is not None:
-        return True
-    return False
+    ) is not None
 
 
 def _safety_context(original: str, start: int, end: int) -> bool:
