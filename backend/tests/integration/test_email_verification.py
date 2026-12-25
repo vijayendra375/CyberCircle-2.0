@@ -32,6 +32,9 @@ from app.services.email import (
     build_email_sender,
 )
 from app.services.verification import generate_verification_token
+import app.api.v1.auth as auth_api
+
+_DEFAULT_GET_EMAIL_SENDER = auth_api._get_email_sender
 
 API = "/api/v1"
 TEST_SECRET = "test-secret-key-not-for-production"
@@ -76,11 +79,14 @@ def _app_with_db(db_path: str, sender: EmailSender | None = None):
     application.state.db.dispose()
 
     application = create_app(_make_settings(f"sqlite:///{db_path}"))
-    if sender is not None:
-        # Wire the recording sender into the auth module.
-        import app.api.v1.auth as auth_api
-
-        auth_api._get_email_sender = lambda settings: sender
+    # Reset this module-level seam on every app build. Without restoring the
+    # default, a sender injected by an earlier test leaks into later tests
+    # that explicitly exercise the no-provider configuration.
+    auth_api._get_email_sender = (
+        (lambda settings: sender)
+        if sender is not None
+        else _DEFAULT_GET_EMAIL_SENDER
+    )
     return application
 
 
