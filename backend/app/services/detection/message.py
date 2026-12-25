@@ -855,11 +855,9 @@ def _analyze_text(
             has_contradictory = True
             severity = "info"
             weight = 0
-            evidence_class = "contradictory_evidence"
         else:
             severity = rule.severity
             weight = rule.weight
-            evidence_class = "direct_observation"
 
         findings.append(
             Finding(
