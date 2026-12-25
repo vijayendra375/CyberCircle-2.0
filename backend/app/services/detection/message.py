@@ -716,9 +716,9 @@ def _safety_context(original: str, start: int, end: int) -> bool:
         # separate instruction later in the message. Without this boundary,
         # "Never share your password. Click here and enter your password"
         # could inherit the first sentence's safe context.
-        if marker_end <= start and re.search(r"[.!?;\\n]", original[marker_end:start]):
+        if marker_end <= start and re.search(r"[.!?;\n]", original[marker_end:start]):
             continue
-        if marker_start >= end and re.search(r"[.!?;\\n]", original[end:marker_start]):
+        if marker_start >= end and re.search(r"[.!?;\n]", original[end:marker_start]):
             continue
         if _is_safety_marker(original, match, window_start):
             return True
