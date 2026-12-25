@@ -4,7 +4,12 @@ Honest, up-to-date record of progress. Updated whenever work lands or
 requirements change. **No feature is marked complete without test evidence**
 (AGENTS.md §11).
 
-Last updated: 2026-12-24 (backend security & reliability hardening: AUTH-1/AUTH-2
+Last updated: 2026-12-25 (auth/email verification patch prepared on branch
+fix/auth-verification-smtp: frontend registration no longer applies a session to
+a pending account; explicit verification/resend UI added; backend delivery status
+made truthful; SMTP network errors and incomplete settings handled; regression
+tests added but NOT YET RUN. This branch is not deployed. Production SMTP values
+have not been independently verified. Previous: 2026-12-24 (backend security & reliability hardening: AUTH-1/AUTH-2
 fixed — concurrent duplicate registration now returns generic 422 without a
 traceback, canonical NFKC email normalization blocks fullwidth duplicate
 accounts; final pass fixed DET-1 safety-context false negatives, CC-002 dummy
