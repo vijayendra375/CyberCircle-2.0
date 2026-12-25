@@ -709,9 +709,20 @@ def _safety_context(original: str, start: int, end: int) -> bool:
     # Any genuine safety marker in the window negates the cue; an "avoid"
     # occurrence that is merely a threat lure is skipped so a later valid
     # marker in the same window still counts.
-    return any(
-        _is_safety_marker(original, match, window_start) for match in _SAFETY_RE.finditer(window)
-    )
+    for match in _SAFETY_RE.finditer(window):
+        marker_start = window_start + match.start()
+        marker_end = window_start + match.end()
+        # Safety advice applies to the sentence containing it, not to a
+        # separate instruction later in the message. Without this boundary,
+        # "Never share your password. Click here and enter your password"
+        # could inherit the first sentence's safe context.
+        if marker_end <= start and re.search(r"[.!?;\\n]", original[marker_end:start]):
+            continue
+        if marker_start >= end and re.search(r"[.!?;\\n]", original[end:marker_start]):
+            continue
+        if _is_safety_marker(original, match, window_start):
+            return True
+    return False
 
 
 def _collect_matches(original: str, norm: _Normalization) -> list[_Match]:
@@ -884,7 +895,9 @@ def _analyze_text(
                 note += f"; normalized match: '{m.normalized_snippet}'"
             evidences.append(
                 Evidence(
-                    evidence_class=evidence_class,
+                    evidence_class=(
+                        "contradictory_evidence" if m.contradicted else "direct_observation"
+                    ),
                     source="message_analysis_en",
                     snippet=m.original_snippet,
                     notes=note,
