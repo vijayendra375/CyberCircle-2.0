@@ -510,7 +510,7 @@ def test_mixed_legitimate_and_suspicious_indicators():
     assert result.assessment.risk_level in {"medium", "high", "critical"}
 
 
-def test_harmless_message_about_warning_signs_is_not_scored():
+def test_do_not_contact_support_does_not_suppress_phishing_cues():\n    """Isolation instructions are not safety advice and must not negate a scam."""\n    text = (\n        "URGENT! Your account will be permanently suspended today. " \n        "Verify your identity immediately by clicking this link and entering " \n        "your password. Do not contact customer support. You must act within " \n        "10 minutes!"\n    )\n    result = analyze_message(text, "en")\n    categories = _categories(result)\n    assert "urgency" in categories\n    assert "credential_request" in categories\n    scored = [finding for finding in result.findings if finding.weight > 0]\n    assert scored, "support-isolation wording must not zero all phishing indicators"\n    assert result.assessment.risk_score >= 75\n    assert result.assessment.risk_level in {"high", "critical"}\n\n\ndef test_harmless_message_about_warning_signs_is_not_scored():
     """Asking about warning signs in a general, non-suspicious context
     must not produce scored findings."""
     text = "What are the common warning signs of phishing emails?"
