@@ -7,11 +7,13 @@ const fetchMock = vi.fn();
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
+  vi.stubEnv("NEXT_PUBLIC_API_PROXY", "false");
   setCsrfToken(null);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   setCsrfToken(null);
 });
 
