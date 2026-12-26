@@ -494,7 +494,7 @@ _SAFETY_RE = re.compile(
     r"do\s+not\s+share|(?P<avoid>avoid)|(?P<beware>beware)|"
     r"(?P<protect>protect\w*)|(?P<warn>warn(?:ing|s)?(?!\s+signs?\b))|"
     r"(?P<topic>phishing|scam\w*|fraud\w*|criminal\w*|advisory|"
-    r"security\s+tip\w*))\b",
+    r"security\s+tip\w*)|(?P<official_channel>only\s+in\s+the\s+official\s+app))\b",
     re.IGNORECASE,
 )
 
@@ -664,6 +664,10 @@ def _is_safety_marker(original: str, match: re.Match[str], window_start: int) ->
     after = original[match_abs_start + len(matched_text) : match_abs_start + len(matched_text) + 5]
     if after.lstrip().startswith("?"):
         return False
+    if match.group("official_channel") is not None:
+        # "Verify your account only in the official app" is a safe-channel
+        # instruction, not a request to disclose credentials to a sender.
+        return True
     if match.group("avoid") is not None:
         # "Avoid X" only counts when X is the risky action ("avoid sharing
         # your password"). "To avoid suspension, verify your account" uses
