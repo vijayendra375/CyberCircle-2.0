@@ -202,3 +202,35 @@ Fill this in after the actual deployment:
 | Safety Assistant live/fallback | NOT VERIFIED | |
 | Backup/restore plan | NOT VERIFIED | |
 | Public release approval | NOT VERIFIED | |
+
+## Vercel preview/production isolation (required)
+
+For `VERCEL_ENV=preview`, the backend fails closed unless it has a separate
+`PREVIEW_DATABASE_URL`, `PREVIEW_SECRET_KEY` (at least 32 characters), and
+`PREVIEW_CORS_ORIGINS`. The preview database must be separately provisioned
+and isolated, not merely a different alias for the production database.
+
+Preview uses only `PREVIEW_DATABASE_URL`, `PREVIEW_SECRET_KEY`, and
+`PREVIEW_CORS_ORIGINS`, even if the legacy shared `ENVIRONMENT=production`
+variable remains. Preview SMTP and Groq credentials are selected from
+`PREVIEW_SMTP_*` and `PREVIEW_GROQ_API_KEY`; if they are unset, those
+integrations are disabled rather than falling back to production credentials.
+Preview cookies remain Secure.
+
+For `VERCEL_ENV=preview`, frontend builds require
+`NEXT_PUBLIC_API_PROXY=true` and a `NEXT_PUBLIC_API_BASE_URL` pointing to the
+matching preview backend. A preview build pointing to
+`cybercircle-backend.vercel.app` is rejected. Production continues to use its
+production backend URL.
+
+These code checks prevent accidental cross-environment fallback; they do not
+provision a preview database or prove data isolation. Before using preview:
+
+1. Provision a separate preview database and preview-only SMTP credentials if
+   inbox verification is required there.
+2. Assign preview variables to the preview target only; keep production values
+   on production only.
+3. Verify preview backend `/api/v1/health` and `/api/v1/health/deep`.
+4. Register a synthetic preview account and verify it cannot appear in
+   production. Never copy real user data between environments.
+5. Confirm preview mail and Groq usage use preview-only credentials.

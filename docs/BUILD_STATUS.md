@@ -1,5 +1,35 @@
 # BUILD STATUS — CyberCircle 2.0
 
+## Release hardening checkpoint — 2026-12-26
+
+**Branch:** `gate1/release-hardening-2026-12-26`
+**Commit:** `5e03f41fcd6caa4377c92e95859946fc4cc3f7a5`
+**PR:** [#8](https://github.com/vijayendra375/CyberCircle-2.0/pull/8), open/draft/unmerged.
+
+### Verified on this commit
+- GitHub Actions run `51963853766`: frontend and backend jobs **PASS**.
+- Frontend: 158 tests / 20 files; ESLint, TypeScript and Next.js production build passed.
+- Backend: 766 pytest tests passed (11 warnings); Ruff passed.
+- Academy whole-message evidence-selection regression fixed; full backend CI passed afterward.
+
+### Deployment verification — BLOCKED
+- Vercel frontend preview failed at `next.config.ts`: its preview API base resolves to the production backend. The guard correctly rejects this unsafe configuration; do not bypass it.
+- Vercel backend preview build reached `READY`, but `/api/v1/health` returned HTTP 500 `FUNCTION_INVOCATION_FAILED`. Root cause is not established; build success is not runtime success.
+- A separately provisioned preview database, preview-only signing secret and preview CORS origins are not yet verified.
+- Live signup → inbox verification → login → scan → logout has not been verified against a healthy isolated preview. SMTP delivery and backup restoration remain unverified.
+
+### Remaining production blockers
+1. Provision isolated preview PostgreSQL and preview-only credentials; configure the matching frontend preview API URL.
+2. Diagnose the backend preview runtime 500 and pass health/deep-health checks.
+3. Run synthetic-account auth and scan E2E, including actual inbox verification; confirm preview data cannot appear in production.
+4. Replace process-local rate-limit and login-lockout state with shared durable controls before multi-instance/serverless production.
+5. Review CSP report-only findings before considering enforcement.
+6. Complete backup restore drill, held-out detector benchmark and operational review.
+
+**Release decision:** CI is green, but this is **not production-ready**. PR #8 remains draft/unmerged; no production deployment or production database change was performed.
+
+---
+
 Last updated: 2026-12-25 — UAT-discovered detector regression investigation.
 The message safety-context guard previously treated any nearby generic negation
 (e.g. "Do not contact customer support") as a protective warning and could
@@ -497,3 +527,93 @@ Academy backend work).
   build green, docs updated, demo data seeded. No commit/push/deploy.
 - **2026-12-19** — Prompt 1 complete: repository initialized, six docs +
   AGENTS.md + README + config templates created.
+---
+
+## Gate 1 release-hardening work — 2026-12-26 (local branch; NOT RELEASED)
+
+**Base:** `819eb2a3942cc418ec5524496cc4aa16877ddc3f` (`main`)
+**Working branch:** `gate1/release-hardening-2026-12-26`
+**Status:** local review branch; no commit, push, merge, production deployment,
+Vercel environment mutation or database mutation.
+
+### Implemented locally
+
+- Added `tldextract` with `TLDExtract(suffix_list_urls=())` for bundled offline
+  Public Suffix List parsing; removed label-length suffix heuristics.
+- Expanded curated official-domain mappings and conservative brand-token
+  normalisation for `rn`/`m`, `0`/`o`, and `1`/`l`; detect brand tokens in
+  non-leading subdomain labels.
+- Added IP-literal + authentication-path detection.
+- Added message archetypes for guaranteed investment returns, UPI/QR refund
+  instructions, remote-access apps paired with financial instructions, and
+  family/workplace emergency payment requests. Expanded private-image coercion.
+- Improved per-clause negation for comma/semicolon boundaries and added narrow
+  safety handling for QR scans, collect-request approval and remote-app install.
+- Message scans analyse up to ten embedded HTTP(S)/`www.` links as strings only;
+  no URL is fetched, resolved, visited or executed. Evidence omits query/fragment.
+  Phone-number-like signals are informational, redacted and do not affect score.
+- `/health` and `/health/deep` return validated commit SHA metadata when present.
+- Preview backend config requires separate DB, signing secret and CORS origins;
+  preview SMTP/Groq never fall back to production credentials.
+- Preview frontend builds require an HTTPS preview backend and reject the known
+  production backend hostname.
+- Playwright web-server commands now support Windows and Linux.
+- Updated `.env.example`, deployment guidance and decisions D-031/D-032.
+
+### Local verification evidence
+
+Environment: Vercel sandbox, Python 3.14, isolated synthetic SQLite E2E database.
+
+- Backend full suite: **764 passed**, 11 deprecation warnings.
+- Post-final-change focused backend suite: **243 passed**, 1 deprecation warning.
+- Backend Ruff: passed.
+- Frontend Vitest: **158 passed** (20 files).
+- Frontend ESLint: passed; TypeScript: passed; production build: passed.
+- Preview build with HTTPS non-production backend: passed.
+- Preview build targeting production backend: rejected as intended.
+- Preview build targeting HTTP: rejected as intended.
+- Playwright smoke journey: **12 passed** across desktop and mobile Chromium,
+  against the isolated local synthetic database. Covered login, logout, message
+  scan, URL scan, dashboard and compare flows.
+- `git diff --check`: passed.
+
+Playwright evidence is local sandbox evidence, not production/live-phone
+verification. Backend tests used Python 3.14; CI should also verify this branch
+on the repository's configured CI Python version.
+
+### Remaining Gate 1 blockers / NOT VERIFIED
+
+1. No commit has been created or pushed; the exact diff must be reviewed first
+   under `AGENTS.md`.
+2. Vercel environment variables have not been changed. A separately provisioned
+   preview database and preview-only secrets/SMTP configuration are required.
+   Preview code intentionally fails closed until DB/secret/CORS values exist.
+3. Real SMTP delivery to a controlled inbox has not been verified. Existing
+   tests cover pending registration and mocked/configuration failure paths,
+   not real inbox delivery.
+4. Production signup, email verification, login, scan and logout have not been
+   exercised against a newly deployed, isolated release candidate.
+5. Vercel `build-rate-limit` status-check failures remain unresolved. They are
+   external build-capacity/quota failures, not proven source compilation errors.
+6. Production frontend/backend remain on older, mismatched deployment SHAs.
+   No deployment was attempted.
+7. Independent held-out detection benchmark (150+ scam and 150+ genuine per
+   message/URL category) is not established or measured.
+
+**Gate 1 status: INCOMPLETE.** Code hardening and local verification progressed;
+deployment, preview provisioning, real inbox verification and production journey
+remain blocked. Do not certify or score Gate 1 as passed.
+
+
+## Release checkpoint — 2026-12-26 (supersedes earlier Gate 1 checkpoint)
+
+- Release branch: `gate1/release-hardening-2026-12-26`.
+- Reviewed release commit at checkpoint: `1681ed9913d5690889f4d834d8d3d201a5cc8e57`.
+- PR #8 is open as a draft against `main`; it is not merged.
+- GitHub Actions run `51964494981` completed successfully: backend tests/lint and frontend checks/build both passed. This is CI evidence for this commit, not live-service verification.
+- A separate free-tier Supabase preview project was provisioned in `ap-south-1` and reached `ACTIVE_HEALTHY`. Its database password/connection credential has not been configured in Vercel; no production database credentials were reused.
+- Vercel release preview is still blocked: backend runtime requires `PREVIEW_DATABASE_URL`, `PREVIEW_SECRET_KEY`, and `PREVIEW_CORS_ORIGINS`; frontend preview refuses to target the production backend. These fail-closed guards are intentional.
+- The Vercel frontend preview status check failed; backend preview deployment built but its health invocation failed due to missing preview configuration.
+- Live SMTP delivery, signup/verification/login/scan/logout against the isolated preview, shared rate-limit state, backup restore drill, and held-out detection benchmark remain NOT VERIFIED.
+
+**Current verdict: release code CI-green; deployed preview and production readiness NOT VERIFIED.** Do not merge or claim production-ready until the isolated preview is configured and the live journey is tested.

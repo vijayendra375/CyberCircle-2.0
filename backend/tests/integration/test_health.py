@@ -11,7 +11,7 @@ def test_health_returns_ok_without_sensitive_fields(anon):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert set(body) == {"status", "version", "time"}
+    assert set(body) == {"status", "version", "commit_sha", "time"}
     lowered = response.text.lower()
     for forbidden in ("secret", "password", "database_url", "api_key"):
         assert forbidden not in lowered
@@ -115,3 +115,20 @@ def test_production_mode_hides_docs_and_enables_hsts(settings):
             )
     finally:
         application.state.db.dispose()
+
+
+def test_health_reports_valid_platform_commit_sha(anon, monkeypatch):
+    sha = "abcdef1234567890abcdef1234567890abcdef12"
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", sha)
+    response = anon.get(f"{API}/health")
+    assert response.status_code == 200
+    assert response.json()["commit_sha"] == sha
+
+
+def test_health_does_not_reflect_invalid_commit_metadata(anon, monkeypatch):
+    monkeypatch.setenv("VERCEL_GIT_COMMIT_SHA", "not-a-commit-or-secret")
+    monkeypatch.delenv("GIT_COMMIT_SHA", raising=False)
+    monkeypatch.delenv("SOURCE_VERSION", raising=False)
+    response = anon.get(f"{API}/health")
+    assert response.status_code == 200
+    assert response.json()["commit_sha"] is None

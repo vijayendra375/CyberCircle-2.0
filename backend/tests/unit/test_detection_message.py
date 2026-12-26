@@ -844,3 +844,67 @@ def test_judge_scam_archetype_rules_do_not_flag_benign_controls(text):
     result = analyze_message(text, "en")
     scored = [finding for finding in result.findings if finding.weight > 0]
     assert not scored, f"benign control unexpectedly scored: {[f.rule_id for f in scored]}"
+
+
+@pytest.mark.parametrize("message,expected_rule", [
+    ("Guaranteed returns from this crypto investment. Deposit today.", "MSG.PAYMENT.GUARANTEED_INVESTMENT_RETURN"),
+    ("Scan the QR code to receive your refund.", "MSG.PAYMENT.UPI_QR_REFUND_TRAP"),
+    ("Install AnyDesk and open your bank app so I can help with the UPI payment.", "MSG.OTHER.REMOTE_ACCESS_FINANCIAL_CONTROL"),
+    ("I am your boss using a new number. This is an emergency; transfer the money now.", "MSG.IMPERSONATION.FAMILY_BOSS_EMERGENCY_PAYMENT"),
+])
+def test_priority_scam_archetypes_are_detected(message, expected_rule):
+    result = analyze_message(message)
+    assert expected_rule in {finding.rule_id for finding in result.findings}
+
+
+def test_embedded_suspicious_url_is_analysed_without_fetching():
+    message = "Your account is locked. Verify here: https://paypa1-support.example/login"
+    result = analyze_message(message)
+    assert any(f.rule_id.startswith("MSG.EMBEDDED_URL.") for f in result.findings)
+    assert any(e.source == "embedded_url_analysis" for e in result.evidences)
+
+
+def test_embedded_legitimate_url_does_not_add_link_risk():
+    result = analyze_message("Read the help page at https://www.google.com/")
+    assert not any(f.rule_id.startswith("MSG.EMBEDDED_URL.") for f in result.findings)
+
+
+def test_negation_scope_stops_at_clause_boundary():
+    result = analyze_message("Never share your password, click this link and enter your password now.")
+    assert any(f.weight > 0 for f in result.findings)
+
+
+def test_phone_contact_signal_is_extracted_without_retaining_the_number():
+    result = analyze_message("Call me on +91 98765 43210 if you need help.")
+    phone_findings = [f for f in result.findings if f.rule_id.startswith("MSG.CONTACT.PHONE_NUMBER.")]
+    assert phone_findings
+    assert all(f.weight == 0 and f.severity == "info" for f in phone_findings)
+    phone_evidence = [e for e in result.evidences if e.source == "contact_signal_extraction"]
+    assert phone_evidence
+    assert all("98765" not in (e.snippet or "") for e in phone_evidence)
+
+
+@pytest.mark.parametrize("message", [
+    "Investment returns are not guaranteed; do not deposit money based on a promise.",
+    "Never scan this QR code to receive a refund; contact your bank through its official app.",
+    "Never enter your UPI PIN to receive a refund.",
+])
+def test_safety_warnings_about_investment_and_upi_do_not_score(message):
+    result = analyze_message(message)
+    assert result.assessment.risk_score == 0
+
+
+def test_embedded_url_evidence_omits_query_and_fragment_secrets():
+    result = analyze_message("Check this link https://paypa1-support.example/login?token=private123#session")
+    link_evidence = [e for e in result.evidences if e.source == "embedded_url_analysis"]
+    assert link_evidence
+    assert all("private123" not in (e.snippet or "") for e in link_evidence)
+    assert all("session" not in (e.snippet or "") for e in link_evidence)
+
+
+def test_embedded_link_source_span_maps_back_to_original_message():
+    url = "https://paypa1-support.example/login"
+    message = f"   Please check {url}, then continue."
+    result = analyze_message(message)
+    finding = next(f for f in result.findings if f.rule_id.startswith("MSG.EMBEDDED_URL."))
+    assert finding.params["source_span"] == [message.index(url), message.index(url) + len(url)]

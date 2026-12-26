@@ -71,3 +71,50 @@ def test_development_keeps_the_insecure_cookie_flag(tmp_path, monkeypatch):
         session_cookie_secure=False,
     )
     assert settings.session_cookie_secure is False
+
+def test_vercel_preview_requires_isolated_database_secret_and_cors(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    monkeypatch.delenv("PREVIEW_DATABASE_URL", raising=False)
+    monkeypatch.delenv("PREVIEW_SECRET_KEY", raising=False)
+    monkeypatch.delenv("PREVIEW_CORS_ORIGINS", raising=False)
+    with pytest.raises(ValidationError, match="PREVIEW_DATABASE_URL"):
+        Settings()
+
+
+def test_vercel_preview_uses_isolated_data_and_never_inherits_prod_secrets(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://production.example/app")
+    monkeypatch.setenv("SECRET_KEY", "production-secret-" + "p" * 40)
+    monkeypatch.setenv("SMTP_HOST", "production-smtp.example")
+    monkeypatch.setenv("SMTP_PASSWORD", "production-mail-password")
+    monkeypatch.setenv("GROQ_API_KEY", "production-groq-key")
+    monkeypatch.setenv("PREVIEW_DATABASE_URL", "postgresql://preview.example/app")
+    monkeypatch.setenv("PREVIEW_SECRET_KEY", "preview-secret-" + "v" * 40)
+    monkeypatch.setenv("PREVIEW_CORS_ORIGINS", "https://preview.cybercircle.example")
+    monkeypatch.delenv("PREVIEW_SMTP_HOST", raising=False)
+    monkeypatch.delenv("PREVIEW_SMTP_PASSWORD", raising=False)
+    monkeypatch.delenv("PREVIEW_GROQ_API_KEY", raising=False)
+
+    settings = Settings()
+    assert settings.environment == "preview"
+    assert settings.database_url == "postgresql://preview.example/app"
+    assert settings.secret_key.startswith("preview-secret-")
+    assert settings.cors_origins == "https://preview.cybercircle.example"
+    assert settings.smtp_host == ""
+    assert settings.smtp_password == ""
+    assert settings.groq_api_key == ""
+    assert settings.session_cookie_secure is True
+
+
+def test_vercel_preview_rejects_same_database_url(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://same.example/app")
+    monkeypatch.setenv("PREVIEW_DATABASE_URL", "postgresql://same.example/app")
+    monkeypatch.setenv("PREVIEW_SECRET_KEY", "preview-secret-" + "v" * 40)
+    monkeypatch.setenv("PREVIEW_CORS_ORIGINS", "https://preview.cybercircle.example")
+    with pytest.raises(ValidationError, match="must not equal DATABASE_URL"):
+        Settings()

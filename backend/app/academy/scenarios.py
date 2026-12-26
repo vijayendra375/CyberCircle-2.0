@@ -176,21 +176,31 @@ def check_scenario(
                 evidence.snippet
             )
 
+    # Selecting the complete scenario text is an explicit "whole message" mark.
+    # It must cover every engine finding, including embedded-URL findings whose
+    # evidence snippet is a normalized hostname rather than a contiguous slice
+    # of the original message. Partial selections still require evidence overlap.
+    whole_text_marked = any(_normalize(phrase) == _normalize(text) for phrase in phrases)
+
     caught: list[str] = []
     wrong_flags: list[str] = []
     for phrase in phrases:
-        matched = any(
+        matched = whole_text_marked or any(
             _overlaps(phrase, snippet)
             for rule_id, snippets in evidence_by_rule.items()
             for snippet in snippets
         )
         (caught if matched else wrong_flags).append(phrase)
 
-    marked_rule_ids = {
-        rule_id
-        for rule_id, snippets in evidence_by_rule.items()
-        if any(_overlaps(phrase, snippet) for phrase in phrases for snippet in snippets)
-    }
+    marked_rule_ids = (
+        {finding.rule_id for finding in result.findings}
+        if whole_text_marked
+        else {
+            rule_id
+            for rule_id, snippets in evidence_by_rule.items()
+            if any(_overlaps(phrase, snippet) for phrase in phrases for snippet in snippets)
+        }
+    )
     missed = [
         {
             "rule_id": finding.rule_id,
