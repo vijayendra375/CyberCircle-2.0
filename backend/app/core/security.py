@@ -161,7 +161,7 @@ def client_key_from_request(headers, remote_host: str | None, trust_proxy: bool)
     """Resolve the client identifier for login-attempt tracking.
 
     X-Forwarded-For is honoured ONLY when the operator has declared a
-    trusted proxy (``TRUSTED_PROXY=true``); otherwise the direct peer
+    trusted proxy (``TRUST_PROXY=true``); otherwise the direct peer
     address is used, so an attacker cannot bypass per-client limits by
     spoofing the header. Never blindly trust forwarded IP headers.
     """
