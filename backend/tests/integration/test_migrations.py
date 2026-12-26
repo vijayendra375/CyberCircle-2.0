@@ -136,3 +136,55 @@ def test_initial_migration_is_reversible_and_reappliable(tmp_path, monkeypatch):
         if engine is not None:
             engine.dispose()
         get_settings.cache_clear()
+
+
+def test_email_verification_migration_backfills_existing_users(tmp_path, monkeypatch):
+    """Existing PostgreSQL/SQLite rows receive a valid unverified state."""
+    db_path = tmp_path / "existing-users.db"
+    url = f"sqlite:///{db_path.as_posix()}"
+    monkeypatch.setenv("DATABASE_URL", url)
+    get_settings.cache_clear()
+    engine = None
+    try:
+        config = _alembic_config()
+        # Stop immediately before the email-verification migration.
+        command.upgrade(config, "a1b2c3d4e5f6")
+        engine = sa.create_engine(url)
+        with engine.begin() as connection:
+            connection.execute(
+                sa.text(
+                    """
+                    INSERT INTO users
+                        (id, email, display_name, role, preferred_language,
+                         password_hash, is_active, created_at, updated_at)
+                    VALUES
+                        (1, 'legacy@example.test', 'Legacy User', 'student', 'en',
+                         'not-a-real-password-hash', 1,
+                         '2026-01-01 00:00:00.000000+00:00',
+                         '2026-01-01 00:00:00.000000+00:00')
+                    """
+                )
+            )
+        engine.dispose()
+        engine = None
+
+        command.upgrade(config, "head")
+        engine = sa.create_engine(url)
+        with engine.connect() as connection:
+            row = connection.execute(
+                sa.text(
+                    "SELECT is_verified, verification_token_hash, "
+                    "verification_token_expires_at FROM users WHERE id = 1"
+                )
+            ).one()
+        assert tuple(row) == (False, None, None)
+
+        is_verified_column = next(
+            column for column in sa.inspect(engine).get_columns("users")
+            if column["name"] == "is_verified"
+        )
+        assert is_verified_column["default"] is None
+    finally:
+        if engine is not None:
+            engine.dispose()
+        get_settings.cache_clear()
