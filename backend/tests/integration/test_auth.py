@@ -275,7 +275,7 @@ def test_login_normalizes_fullwidth_email_to_existing_account(anon):
 
 def test_register_concurrent_duplicate_returns_generic_202(anon, app, monkeypatch):
     """A concurrent insert landing between pre-check and flush hits the unique
-    constraint; it must map to the same generic 422 (never a 500 traceback)."""
+    constraint; it must map to the same generic 202 (never a 500 traceback)."""
     import app.api.v1.auth as auth_api
 
     race_email = "race.condition@example.org"
