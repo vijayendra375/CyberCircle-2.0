@@ -35,6 +35,7 @@ import type {
 } from "./types";
 
 export const DEFAULT_API_BASE = "http://localhost:8000/api/v1";
+export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
 export function apiBaseUrl(): string {
   // On Vercel, route browser requests through the frontend origin. This keeps
@@ -118,6 +119,7 @@ interface RequestOptions {
   method?: string;
   body?: unknown;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 const NETWORK_ERROR: ApiErrorPayload = {
@@ -165,6 +167,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   let response: Response;
+  const timeoutSignal = AbortSignal.timeout(options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
+  const requestSignal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
   try {
     response = await fetch(`${apiBaseUrl()}${path}`, {
       method,
@@ -172,9 +176,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       cache: "no-store",
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-      signal: options.signal,
+      signal: requestSignal,
     });
   } catch (error) {
+    if (options.signal?.aborted) throw error;
+    if (error instanceof Error && error.name === "TimeoutError") throw new ApiError(0, { ...NETWORK_ERROR, code: "timeout.error", message: "The request timed out. Please try again." });
     if (error instanceof Error && error.name === "AbortError") throw error;
     throw new ApiError(0, NETWORK_ERROR);
   }
@@ -188,7 +194,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   try {
-    return (await response.json()) as T;
+    const payload: unknown = await response.json();
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new ApiError(response.status, MALFORMED_RESPONSE);
+    return payload as T;
   } catch {
     // Never leak JSON parse errors (SyntaxError) to the UI.
     throw new ApiError(response.status, MALFORMED_RESPONSE);
@@ -197,15 +205,19 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
 async function downloadBlob(path: string, signal?: AbortSignal): Promise<Blob> {
   let response: Response;
+  const timeoutSignal = AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS);
+  const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
   try {
     response = await fetch(`${apiBaseUrl()}${path}`, {
       method: "GET",
       credentials: "include",
       cache: "no-store",
       headers: { Accept: "application/json" },
-      signal,
+      signal: requestSignal,
     });
   } catch (error) {
+    if (signal?.aborted) throw error;
+    if (error instanceof Error && error.name === "TimeoutError") throw new ApiError(0, { ...NETWORK_ERROR, code: "timeout.error", message: "The download timed out. Please try again." });
     if (error instanceof Error && error.name === "AbortError") throw error;
     throw new ApiError(0, NETWORK_ERROR);
   }

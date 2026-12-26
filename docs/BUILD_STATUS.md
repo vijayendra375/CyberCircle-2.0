@@ -497,3 +497,10 @@ Academy backend work).
   build green, docs updated, demo data seeded. No commit/push/deploy.
 - **2026-12-19** — Prompt 1 complete: repository initialized, six docs +
   AGENTS.md + README + config templates created.
+
+## 2026-12-26 — Problems 7–9 hardening patch (verification pending)
+
+- **Problem 7:** align binary suspicious classification with the dataset contract (`risk_score >= 25`), report F1, and expose separate message/URL confusion matrices. Ambiguous samples remain excluded. Metrics are synthetic-fixture regression indicators only.
+- **Problem 8:** add mobile document-overflow, 24×24 CSS-pixel button/form-control target, and keyboard-focus reachability checks alongside axe scans. Automated checks do not constitute a complete WCAG audit; manual assistive-technology review remains outstanding.
+- **Problem 9:** add a 15-second default timeout for JSON and blob requests, preserve caller cancellation, surface a distinct timeout error, and reject primitive/array success payloads before TypeScript casting. This is a structural guard, not complete runtime validation of every endpoint schema.
+- **Verification:** patch prepared for review. No tests or CI results are claimed until the exact changes execute in GitHub Actions.

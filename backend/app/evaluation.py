@@ -32,6 +32,7 @@ DATA_DIR = Path(__file__).resolve().parents[1] / "tests" / "data"
 
 RECALL_GUARD = 0.99
 FPR_GUARD = 0.10
+POSITIVE_SCORE_THRESHOLD = 25
 
 
 @dataclass(slots=True)
@@ -66,7 +67,7 @@ class EvaluationReport:
     def add(self, outcome: SampleOutcome) -> None:
         self.outcomes.append(outcome)
         expected_positive = outcome.bucket == "suspicious"
-        observed_positive = outcome.risk_score > 0
+        observed_positive = outcome.risk_score >= POSITIVE_SCORE_THRESHOLD
         if expected_positive and observed_positive:
             self.true_positive += 1
         elif not expected_positive and outcome.bucket == "legitimate" and observed_positive:
@@ -99,6 +100,24 @@ class EvaluationReport:
     def fpr(self) -> float:
         negatives = self.false_positive + self.true_negative
         return self.false_positive / negatives if negatives else 0.0
+
+    @property
+    def f1(self) -> float:
+        denominator = 2 * self.true_positive + self.false_positive + self.false_negative
+        return 2 * self.true_positive / denominator if denominator else 1.0
+
+    def confusion_for(self, kind: str) -> dict[str, int]:
+        tp = fp = tn = fn = 0
+        for item in self.outcomes:
+            if item.kind != kind or item.bucket == "ambiguous":
+                continue
+            expected_positive = item.bucket == "suspicious"
+            observed_positive = item.risk_score >= POSITIVE_SCORE_THRESHOLD
+            if expected_positive and observed_positive: tp += 1
+            elif expected_positive: fn += 1
+            elif observed_positive: fp += 1
+            else: tn += 1
+        return {"tp": tp, "fp": fp, "tn": tn, "fn": fn}
 
     @property
     def guards_pass(self) -> bool:
@@ -191,7 +210,7 @@ def format_report(report: EvaluationReport) -> str:
     )
     lines.append("")
     lines.append("Binary confusion matrix (suspicious=+, legitimate=-;")
-    lines.append("ambiguous excluded; observed + means risk_score > 0):")
+    lines.append(f"ambiguous excluded; observed + means risk_score >= {POSITIVE_SCORE_THRESHOLD}):")
     lines.append("")
     lines.append("                 Predicted +   Predicted -")
     lines.append(f"Expected +        {report.true_positive:<12} {report.false_negative:<12}")
@@ -199,7 +218,13 @@ def format_report(report: EvaluationReport) -> str:
     lines.append("")
     lines.append(f"Recall:    {report.recall:.3f}  (guard >= {RECALL_GUARD})")
     lines.append(f"Precision: {report.precision:.3f}")
+    lines.append(f"F1:        {report.f1:.3f}")
     lines.append(f"FPR:       {report.fpr:.3f}  (guard <= {FPR_GUARD})")
+    lines.append("")
+    lines.append("Per-kind confusion matrices (ambiguous excluded):")
+    for kind, label in (("message", "Messages"), ("url", "URLs")):
+        matrix = report.confusion_for(kind)
+        lines.append(f"  {label:<8} TP={matrix['tp']} FP={matrix['fp']} TN={matrix['tn']} FN={matrix['fn']}")
     lines.append("")
     lines.append("Per-category recall (suspicious samples):")
     for category in sorted(report.category_recall):

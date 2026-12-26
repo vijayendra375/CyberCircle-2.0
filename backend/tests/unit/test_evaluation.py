@@ -10,6 +10,8 @@ docstring and report text say so explicitly).
 from app.evaluation import (
     FPR_GUARD,
     RECALL_GUARD,
+    EvaluationReport,
+    SampleOutcome,
     build_report,
     format_report,
 )
@@ -73,3 +75,34 @@ def test_report_text_is_honest_and_complete():
     assert "Per-category recall" in text
     assert "Guards:" in text
     assert "ALL GUARDS PASS" in text
+
+
+def _sample(sample_id: str, kind: str, bucket: str, score: int) -> SampleOutcome:
+    return SampleOutcome(sample_id, kind, bucket, set(), set(), score, "low", 0.5)
+
+
+def test_binary_classification_uses_documented_score_boundary():
+    report = EvaluationReport()
+    report.add(_sample("24", "message", "suspicious", 24))
+    report.add(_sample("25", "message", "suspicious", 25))
+    report.add(_sample("clean", "message", "legitimate", 0))
+    assert (report.true_positive, report.false_negative) == (1, 1)
+    assert (report.true_negative, report.false_positive) == (1, 0)
+
+
+def test_f1_and_per_kind_confusion_matrices():
+    report = EvaluationReport()
+    report.add(_sample("m+", "message", "suspicious", 25))
+    report.add(_sample("m-", "message", "legitimate", 0))
+    report.add(_sample("u-fn", "url", "suspicious", 24))
+    report.add(_sample("u-fp", "url", "legitimate", 25))
+    assert report.f1 == 0.5
+    assert report.confusion_for("message") == {"tp": 1, "fp": 0, "tn": 1, "fn": 0}
+    assert report.confusion_for("url") == {"tp": 0, "fp": 1, "tn": 0, "fn": 1}
+
+
+def test_formatted_report_discloses_threshold_f1_and_kind_matrices():
+    output = format_report(build_report())
+    assert "risk_score >= 25" in output
+    assert "F1:" in output
+    assert "Messages" in output and "URLs" in output

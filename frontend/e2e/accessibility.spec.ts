@@ -95,3 +95,29 @@ test.describe("accessibility: unauthenticated pages", () => {
     });
   }
 });
+
+test.describe("mobile layout and keyboard accessibility", () => {
+  for (const route of ["/", "/scan/message", "/scan/url", "/academy", "/profile"]) {
+    test(`mobile document has no horizontal overflow on ${route}`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== "mobile-chromium", "mobile viewport regression");
+      await page.goto(route);
+      const dimensions = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
+      expect(dimensions.scroll, `document overflow on ${route}`).toBeLessThanOrEqual(dimensions.client + 1);
+    });
+  }
+  test("mobile buttons and form controls meet 24px minimum target dimensions", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile-chromium", "mobile viewport regression");
+    await page.goto("/scan/message");
+    const undersized = await page.locator("button, input, select, textarea, [role=button]").evaluateAll((elements) => elements.filter((element) => {
+      const rect = element.getBoundingClientRect(); const style = getComputedStyle(element);
+      return style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0 && (rect.width < 24 || rect.height < 24);
+    }).map((element) => ({ tag: element.tagName.toLowerCase(), width: Math.round(element.getBoundingClientRect().width), height: Math.round(element.getBoundingClientRect().height) })));
+    expect(undersized).toEqual([]);
+  });
+  test("keyboard Tab reaches a visible interactive element", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile-chromium", "mobile viewport regression");
+    await page.goto("/scan/message"); await page.keyboard.press("Tab");
+    const visibleFocus = await page.evaluate(() => { const element = document.activeElement; if (!(element instanceof HTMLElement) || element === document.body) return false; const rect = element.getBoundingClientRect(); return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== "hidden"; });
+    expect(visibleFocus).toBe(true);
+  });
+});

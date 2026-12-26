@@ -145,6 +145,19 @@ describe("API client", () => {
     expect((error as ApiError).message).toMatch(/could not reach/i);
   });
 
+  it("rejects primitive JSON success payloads instead of trusting a TypeScript cast", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse("unexpected"));
+    const error = await api.auth.me().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).code).toBe("malformed.response");
+  });
+
+  it("passes a bounded timeout signal to fetch", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({}));
+    await api.auth.me();
+    expect(lastCall().init.signal).toBeInstanceOf(AbortSignal);
+  });
+
   it("rethrows AbortError untouched so aborted requests stay silent", async () => {
     const abort = new Error("aborted");
     abort.name = "AbortError";
