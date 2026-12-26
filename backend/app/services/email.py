@@ -38,6 +38,10 @@ class EmailSender(Protocol):
     Implementations must not log or return the raw verification token.
     """
 
+    def send_password_reset_email(self, to_email: str, token: str) -> EmailSendResult:
+        """Send a password reset token without exposing it."""
+        ...
+
     def send_verification_email(self, to_email: str, token: str) -> EmailSendResult:
         """Send a verification email to ``to_email`` containing ``token``.
 
@@ -56,6 +60,9 @@ class NoopEmailSender:
     """
 
     provider = "none"
+
+    def send_password_reset_email(self, to_email: str, token: str) -> EmailSendResult:
+        return EmailSendResult(sent=False, provider="none", message="No email provider is configured.")
 
     def send_verification_email(self, to_email: str, token: str) -> EmailSendResult:
         return EmailSendResult(
@@ -97,6 +104,27 @@ class SmtpEmailSender:
         self._from_address = from_address
         self._use_tls = use_tls
         self._timeout_s = timeout_s
+
+    def send_password_reset_email(self, to_email: str, token: str) -> EmailSendResult:
+        message = EmailMessage()
+        message["From"] = self._from_address
+        message["To"] = to_email
+        message["Subject"] = "Reset your CyberCircle password"
+        message.set_content(
+            "Use this one-time token on the CyberCircle password reset page: "
+            + token
+            + "\n\nIt expires in one hour and can be used once. Ignore this email if you did not request it."
+        )
+        try:
+            with smtplib.SMTP(self._host, self._port, timeout=self._timeout_s) as server:
+                if self._use_tls:
+                    server.starttls(context=ssl.create_default_context())
+                if self._user and self._password:
+                    server.login(self._user, self._password)
+                server.send_message(message)
+        except (smtplib.SMTPException, OSError, TimeoutError):
+            return EmailSendResult(sent=False, provider="smtp", message="SMTP delivery failed.")
+        return EmailSendResult(sent=True, provider="smtp", message="SMTP accepted the reset email.")
 
     def send_verification_email(self, to_email: str, token: str) -> EmailSendResult:
         """Send a verification email containing ``token`` to ``to_email``.

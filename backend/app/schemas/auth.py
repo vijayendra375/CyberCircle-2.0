@@ -77,3 +77,16 @@ class VerificationPending(BaseModel):
     is_verified: bool = False
     delivery_status: Literal["sent", "unavailable", "failed", "unknown"] = "unknown"
     message: str = "Account created. Verify your email before signing in."
+
+
+class PasswordResetRequest(_EmailPayload):
+    """Request a password-reset email without revealing account existence."""
+
+
+class PasswordResetComplete(BaseModel):
+    token: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class PasswordResetAccepted(BaseModel):
+    message: str

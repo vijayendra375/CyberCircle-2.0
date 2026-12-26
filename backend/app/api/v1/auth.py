@@ -8,7 +8,7 @@ they complete the single-use, time-bound verification challenge.
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Request, Response
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -45,6 +45,9 @@ from app.schemas.auth import (
     UserOut,
     VerificationPending,
     VerifyEmailRequest,
+    PasswordResetRequest,
+    PasswordResetComplete,
+    PasswordResetAccepted,
 )
 from app.services.audit import record_audit
 from app.services.email import build_email_sender, send_verification_email
@@ -418,6 +421,43 @@ def resend_verification(
             "message will be sent when email delivery is available."
         ),
     )
+
+
+@router.post("/password-reset/request", response_model=PasswordResetAccepted, status_code=202)
+def request_password_reset(payload: PasswordResetRequest, request: Request, db: Session = Depends(get_db)) -> PasswordResetAccepted:
+    """Send a reset token when eligible; always return the same public response."""
+    email = normalize_email(payload.email)
+    user = db.scalar(select(User).where(User.email == email).with_for_update())
+    if user is not None and user.is_active and user.is_verified:
+        token = generate_verification_token(ttl_hours=1)
+        user.password_reset_token_hash = token.token_hash
+        user.password_reset_token_expires_at = token.expires_at
+        record_audit(db, "auth.password_reset.request", user_id=user.id)
+        db.commit()
+        result = _get_email_sender(request.app.state.settings).send_password_reset_email(email, token.raw)
+        record_audit(db, "auth.password_reset.delivery", user_id=user.id,
+                     detail={"delivery_attempted": result.sent, "provider": result.provider}, commit=True)
+    return PasswordResetAccepted(message="If an eligible account exists for this address, password reset instructions will be sent.")
+
+
+@router.post("/password-reset/complete", response_model=PasswordResetAccepted)
+def complete_password_reset(payload: PasswordResetComplete, db: Session = Depends(get_db)) -> PasswordResetAccepted:
+    """Consume one unexpired token, change the password and revoke every session."""
+    problems = password_problems(payload.password)
+    if problems:
+        raise ValidationFailed("Password does not meet the requirements.",
+            details=[{"field": "password", "issue": item} for item in problems])
+    token_hash = hash_verification_token(payload.token)
+    user = db.scalar(select(User).where(User.password_reset_token_hash == token_hash).with_for_update())
+    if user is None or not user.is_active or is_token_expired(user.password_reset_token_expires_at):
+        raise AuthError("Invalid or expired password reset token.")
+    user.password_hash = hash_password(payload.password)
+    user.password_reset_token_hash = None
+    user.password_reset_token_expires_at = None
+    db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    record_audit(db, "auth.password_reset.complete", user_id=user.id)
+    db.commit()
+    return PasswordResetAccepted(message="Password updated. Please sign in again.")
 
 
 @router.post("/logout", status_code=204)

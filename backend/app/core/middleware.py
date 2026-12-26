@@ -36,6 +36,8 @@ _CSRF_EXEMPT_SUFFIXES = (
     "/auth/register",
     "/auth/verify-email",
     "/auth/resend-verification",
+    "/auth/password-reset/request",
+    "/auth/password-reset/complete",
 )
 
 # Client-supplied request ids are untrusted: only echo one that is a safe
@@ -101,7 +103,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 def _route_class(path: str) -> str | None:
     if path.endswith(
-        ("/auth/login", "/auth/register", "/auth/verify-email", "/auth/resend-verification")
+        ("/auth/login", "/auth/register", "/auth/verify-email", "/auth/resend-verification", "/auth/password-reset/request", "/auth/password-reset/complete")
     ):
         return "auth"
     if "/scans" in path or "/compare" in path:
