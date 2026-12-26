@@ -931,6 +931,41 @@ def _detect_obfuscation(
     return fired
 
 
+_CREDENTIAL_RULE_IDS = {
+    "MSG.CREDENTIAL.PASSWORD_REQUEST",
+    "MSG.CREDENTIAL.OTP_REQUEST",
+    "MSG.CREDENTIAL.FINANCIAL_DETAILS",
+    "MSG.CREDENTIAL.VERIFY_CREDENTIALS",
+}
+_CREDENTIAL_REQUEST_ACTION_RE = re.compile(
+    r"\\b(?:send|share|reply|text|forward|tell|provide|give|read(?:\\s+out)?|"
+    r"enter|submit|confirm|verify|disclose|reveal|type|upload)\\b",
+    re.IGNORECASE,
+)
+_CREDENTIAL_REQUEST_QUESTION_RE = re.compile(
+    r"\\b(?:what(?:'s|\\s+is)|tell\\s+me|can\\s+you|could\\s+you|"
+    r"please\\s+(?:send|share|provide|reply))\\b",
+    re.IGNORECASE,
+)
+
+
+def _has_credential_request_context(text: str, span: tuple[int, int]) -> bool:
+    """Distinguish a request for a secret from a neutral transaction notice.
+
+    The matched credential is not scored as phishing merely because an
+    authentic OTP notification, bank alert, or security explanation mentions
+    the term. Nearby solicitation/action language is required for a scored
+    credential-request finding. Explicit safety-context negation is handled
+    separately by the existing contradiction guard.
+    """
+    start, end = span
+    window = text[max(0, start - 70):min(len(text), end + 70)]
+    return bool(
+        _CREDENTIAL_REQUEST_ACTION_RE.search(window)
+        or _CREDENTIAL_REQUEST_QUESTION_RE.search(window)
+    )
+
+
 def _analyze_text(
     text: str,
 ) -> tuple[list[Finding], list[Evidence], dict[str, int], bool, bool]:
@@ -966,8 +1001,19 @@ def _analyze_text(
                 break
 
         contradicted = all(m.contradicted for m in unique)
+        context_only = (
+            rule.rule_id in _CREDENTIAL_RULE_IDS
+            and not contradicted
+            and not any(_has_credential_request_context(text, m.original_span) for m in unique)
+        )
         if contradicted:
             has_contradictory = True
+            severity = "info"
+            weight = 0
+        elif context_only:
+            # Transactional OTPs, bank notifications and neutral mentions are
+            # not credential-harvesting requests. Keep the observation visible
+            # without assigning phishing risk absent solicitation context.
             severity = "info"
             weight = 0
         else:
@@ -985,7 +1031,7 @@ def _analyze_text(
                 params={
                     "match_count": len(unique),
                     "language": "en",
-                    "contradicted_by_safety_context": contradicted,
+                    "contradicted_by_safety_context": contradicted,\n                    "context_only_no_request": context_only,
                 },
             )
         )
@@ -1003,6 +1049,13 @@ def _analyze_text(
                     "negation/security-education context, so this is likely a "
                     "legitimate warning mentioning these words, not an attack. "
                     "Score weight set to 0 and shown as contradictory evidence."
+                )
+            elif context_only:
+                note += (
+                    "; CONTEXT ONLY: credential terminology is present, but no "
+                    "nearby request or solicitation action was detected. It is "
+                    "shown for awareness with zero risk weight; this is not proof "
+                    "that the sender or message is safe."
                 )
             elif m.normalized_snippet.casefold() != m.original_snippet.casefold():
                 note += f"; normalized match: '{m.normalized_snippet}'"
