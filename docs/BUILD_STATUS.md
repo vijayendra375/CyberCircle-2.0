@@ -540,3 +540,5 @@ CI #58 isolated the final missed suspicious URL fixture: `url-susp-09` (`http://
 - Added a dedicated GitHub Actions E2E job that creates an isolated SQLite database, applies Alembic migrations, seeds only the repository's fictional demo accounts/data, installs Playwright Chromium, and runs the desktop/mobile Playwright suites.
 - Made the Playwright backend startup command platform-aware so the same config uses the Windows virtualenv path locally and the POSIX virtualenv path in Linux CI.
 - This gate is newly wired and must pass in GitHub Actions before it is considered verified. It does not validate production email delivery, live Groq availability, Supabase backup restoration, production CSP reports, or real production deployment alignment.
+
+- Pinned the GitHub-maintained checkout, setup-python and setup-node actions to the exact commit SHAs resolved from their official v4/v5 tags, reducing mutable-tag supply-chain exposure.
