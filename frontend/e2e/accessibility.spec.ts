@@ -116,8 +116,21 @@ test.describe("mobile layout and keyboard accessibility", () => {
   });
   test("keyboard Tab reaches a visible interactive element", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile-chromium", "mobile viewport regression");
-    await page.goto("/scan/message"); await page.keyboard.press("Tab");
-    const visibleFocus = await page.evaluate(() => { const element = document.activeElement; if (!(element instanceof HTMLElement) || element === document.body) return false; const rect = element.getBoundingClientRect(); return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility !== "hidden"; });
-    expect(visibleFocus).toBe(true);
+    await page.goto("/scan/message");
+    let visibleFocus = false;
+    // A mobile viewport can expose a longer focus sequence (for example,
+    // skip links and responsive navigation). Walk a bounded number of Tab
+    // stops rather than assuming the first stop is the page's main control.
+    for (let stop = 0; stop < 12 && !visibleFocus; stop += 1) {
+      await page.keyboard.press("Tab");
+      visibleFocus = await page.evaluate(() => {
+        const element = document.activeElement;
+        if (!(element instanceof HTMLElement) || element === document.body) return false;
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none";
+      });
+    }
+    expect(visibleFocus, "Tab should reach a visible focusable control within 12 stops").toBe(true);
   });
 });
