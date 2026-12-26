@@ -2,40 +2,64 @@
 
 **Spot the warning signs. Understand the risk. Stay safer online.**
 
-CyberCircle 2.0 is a defensive, educational student digital-safety application. It helps users examine suspicious messages and URL strings, understand deterministic warning indicators, learn cybersecurity fundamentals, and access educational safety guidance.
+CyberCircle 2.0 is an educational digital-safety application that helps students examine suspicious messages and URL strings, understand the warning signs, and learn safer online habits.
 
-> **Release status (2026-12-24):** Phases 1–5 and Feature 40 have been implemented. Agent A's latest integration report records 707 backend tests passing and a live Groq Safety Assistant request returning HTTP 200 with a real answer. These are agent-reported test results, not an independent security certification or proof of production readiness. See [docs/RELEASE_VERIFICATION_2026-12-24.md](docs/RELEASE_VERIFICATION_2026-12-24.md) for the dated release evidence, [docs/BUILD_STATUS.md](docs/BUILD_STATUS.md) for historical phase detail, and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for deployment requirements.
+<sub><a href="https://cybercircle-frontend.vercel.app">Open the live application</a> · <a href="https://cybercircle-backend.vercel.app">Backend service</a> · <a href="https://github.com/vijayendra375/CyberCircle-2.0">Source repository</a></sub>
 
-## Safety and architecture
+## Project status — 26 December 2026
 
-- Defensive and educational only; not an offensive security tool.
-- Message and URL analysis uses deterministic rules. Submitted URLs are never automatically visited, fetched, resolved, or executed.
-- Groq is the configured optional AI provider. AI explains evidence or provides educational guidance; it must not change deterministic scores, findings, permissions, or authorization decisions.
-- Context is redacted before external AI requests; strict response validation and deterministic fallback are used.
-- English-only interface.
-- Demo examples and reserved `.example` domains are synthetic. Do not enter real passwords, OTPs, private messages, or sensitive student information.
+The currently observed production deployments are READY and run commit `969b1a1` from `phase-1-integration`. Judge-hardening work is being reviewed separately in [PR #2](https://github.com/vijayendra375/CyberCircle-2.0/pull/2); the full source publication is in [PR #3](https://github.com/vijayendra375/CyberCircle-2.0/pull/3). Those changes are not part of production until reviewed, merged and deployed.
 
-## Main capabilities
+A historical release report recorded 707 backend tests passing and a successful live Groq Safety Assistant request. Those are dated, agent-reported results—not an independent security certification or proof that every production user journey works. The current hardening PR has its own CI run and must pass before merge. See [release verification](docs/RELEASE_VERIFICATION_2026-12-24.md), [build status](docs/BUILD_STATUS.md), and [deployment guide](docs/DEPLOYMENT.md).
 
-- Account sessions, dashboard, activity timeline, profile, search and privacy controls.
-- Deterministic message scanning and URL-string analysis, comparisons, evidence and explainable risk scoring.
-- Optional Groq-backed explanations and the Safety Assistant (Feature 40).
-- Cyber Academy lessons, quizzes and scenario challenges.
-- Community reports, verified-alert feed, role-enforced moderation and threat-intelligence status.
+## What it does
 
-Feature availability and known limitations are recorded in [docs/BUILD_STATUS.md](docs/BUILD_STATUS.md). External reputation lookup is not configured; threat-feed content may be synthetic/sample; SMTP delivery has not been live-verified; rate limiting and AI quotas are in-memory/single-process; no independent penetration test has been performed.
+- **Message analysis:** deterministic rules identify wording patterns such as urgency, authority impersonation, credential requests, payment pressure and selected scam archetypes.
+- **URL analysis:** parses URL strings for suspicious structure, brand lookalikes, Unicode homographs and known shorteners. The detector never visits, fetches, resolves or probes submitted URLs.
+- **Explainable results:** findings expose rule IDs, evidence and limitations. Optional AI explains existing evidence; it does not set scores or make authentication/authorization decisions.
+- **Learning:** Cyber Academy lessons, quizzes and scenario challenges teach practical digital-safety concepts.
+- **Student safety tools:** account sessions, privacy controls, activity history, community reports and moderation features.
 
-## Tech stack
+## Important safety and accuracy limits
 
-- Frontend: Next.js 16 App Router, React 19, TypeScript, Tailwind CSS v4.
-- Backend: FastAPI, Pydantic, SQLAlchemy, Alembic.
-- Database: SQLite in the current demonstration configuration.
-- AI: optional Groq API, server-side only.
-- Tests: Pytest, Vitest, Playwright, Ruff and ESLint.
+- A **low risk score is not proof that a message or URL is safe or legitimate**. It means the current rules found few indicators.
+- Heuristic findings are warning signs, not a verified attribution of a sender, bank, website or person.
+- External domain-reputation lookup is not configured. A well-formed URL can still be malicious.
+- The optional AI provider in the current code is **Groq**, not NVIDIA. If no valid provider key/model is configured, deterministic explanations remain available.
+- The product is English-only.
+- Demo examples and reserved `.example` domains are synthetic. Do not submit real passwords, OTPs, private messages or sensitive student information.
+- SMTP delivery, the complete live signup → verification → login → scan journey, and independent penetration testing have not been independently verified in this review.
+- Rate-limit and AI-quota counters are process-local. Multi-instance deployments need shared, durable storage before those controls can be treated as global.
+
+## Architecture
+
+```text
+Browser
+  └── Next.js 16 / React 19 / TypeScript
+        └── FastAPI backend
+              ├── Deterministic message and URL detection
+              ├── Session, CSRF and authorization controls
+              ├── SQLAlchemy + Alembic persistence
+              └── Optional Groq explanations / Safety Assistant
+```
+
+The AI layer is downstream of deterministic detection. Submitted URLs are treated as untrusted strings and are never fetched by the detection engine.
+
+## Technology
+
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS v4 |
+| Backend | FastAPI, Pydantic, SQLAlchemy, Alembic |
+| Database | SQLAlchemy/Alembic; local default is SQLite |
+| Optional AI | Groq API, server-side only |
+| Quality | Pytest, Vitest, Playwright, Ruff, ESLint, TypeScript |
+
+**Deployment note:** the local default database is SQLite. Before claiming production persistence, verify that the deployed `DATABASE_URL` points to a persistent managed database and that migrations, backups and access controls are configured. Do not assume that the local default is suitable for a multi-instance serverless deployment.
 
 ## Run locally (Windows PowerShell)
 
-Prerequisites: Python version supported by the backend dependencies, Node.js 20+, and Git. From the repository root:
+Prerequisites: Git, Node.js 20+, and a Python version supported by the backend dependencies. From the repository root:
 
 ### Backend
 
@@ -44,13 +68,13 @@ cd backend
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 Copy-Item ..\.env.example .env
-# Set a unique SECRET_KEY and optional GROQ_API_KEY / GROQ_MODEL in backend\.env.
+# Set a unique SECRET_KEY. GROQ_API_KEY and GROQ_MODEL are optional.
 .\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m app.db.seed
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-### Frontend (new PowerShell window)
+### Frontend (open a second PowerShell window)
 
 ```powershell
 cd frontend
@@ -60,14 +84,14 @@ npm.cmd run dev
 
 Open http://localhost:3000. The backend API defaults to http://127.0.0.1:8000/api/v1. Configure `CORS_ORIGINS` and `NEXT_PUBLIC_API_BASE_URL` as needed for local development.
 
-Never commit `.env`, API keys, private credentials, local database files, backups, or real user data. `.env.example` is a template only; verify it contains placeholders before publishing.
+Never commit `.env`, API keys, private credentials, local database files, backups or real user data. `.env.example` must contain placeholders only.
 
-## Tests
+## Tests and release evidence
 
 Backend (from `backend/`):
 
 ```powershell
-.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m ruff check app tests
 .\.venv\Scripts\python.exe -m pytest
 ```
 
@@ -80,21 +104,25 @@ npm.cmd run test
 npm.cmd run build
 ```
 
-See [docs/TESTING_STRATEGY.md](docs/TESTING_STRATEGY.md) for the wider test approach.
+- [Testing strategy](docs/TESTING_STRATEGY.md)
+- [Detection evaluation protocol](docs/DETECTION_EVALUATION_PROTOCOL.md)
+- [Scoring methodology](docs/SCORING.md)
+- [Release verification](docs/RELEASE_VERIFICATION_2026-12-24.md)
 
-## Deployment
+The evaluation protocol requires a separate holdout set, benign controls, per-archetype precision/recall and disclosed sample counts. A passing unit-test suite is not a real-world accuracy benchmark.
 
-Read [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before deploying. Important: the current backend uses SQLite and in-memory rate-limit/AI-quota state. A host must provide persistent storage mounted at the configured database path, and the app should run as a single backend process unless those state mechanisms are redesigned. Cross-origin session-cookie behaviour must be tested with the actual production domains; prefer same-origin routing or a carefully verified same-site arrangement.
+## Deployment and security
 
-Production requires a strong unique `SECRET_KEY`, HTTPS, correct CORS/API origins, secure cookies, server-side Groq credentials (if enabled), database migrations and backups. Never expose provider keys through `NEXT_PUBLIC_*` variables.
+Read [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before deploying. Production requires HTTPS, a strong unique server-side `SECRET_KEY`, correct CORS/API origins, secure session cookies, verified email configuration, database migrations and backups. Never expose provider keys through `NEXT_PUBLIC_*` variables.
 
-## Documentation
+The current code uses process-local rate-limit and AI-quota state. Use a shared durable store before scaling to multiple serverless instances. Test the real production signup, email verification, login, scanning and mobile flows in an isolated test account before describing the deployment as end-to-end verified.
+
+## Further documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Feature specifications](docs/FEATURE_SPECIFICATIONS.md)
 - [Security standard](docs/SECURITY_STANDARD.md)
-- [Build status and evidence](docs/BUILD_STATUS.md)
-- [Scoring methodology](docs/SCORING.md)
+- [Build status](docs/BUILD_STATUS.md)
 - [Deployment guide](docs/DEPLOYMENT.md)
 - [Backup and restore](docs/BACKUP_RESTORE.md)
 - [Cyber Academy](docs/ACADEMY.md)

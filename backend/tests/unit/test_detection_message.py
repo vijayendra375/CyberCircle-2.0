@@ -759,3 +759,62 @@ def test_rule_registry_is_consistent():
         assert rule.severity in {"info", "low", "medium", "high"}
         assert rule.weight > 0
         assert rule.limitations
+
+
+# --------------------------------------------------------------------------- #
+# Judge-requested scam archetype regressions (defensive indicators only).
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize(
+    "text,expected_rule",
+    [
+        (
+            "SBI KYC update required today. Click this link to keep your account active.",
+            "MSG.URGENCY.BANK_KYC_PRESSURE",
+        ),
+        (
+            "Your electricity connection will be disconnected today unless you pay using this UPI ID.",
+            "MSG.URGENCY.UTILITY_DISCONNECTION_PAYMENT",
+        ),
+        (
+            "This is my new number. Please transfer the money to this UPI ID now.",
+            "MSG.IMPERSONATION.NEW_NUMBER_PAYMENT",
+        ),
+        (
+            "Work from home job: pay a registration fee to unlock tasks and start earning.",
+            "MSG.PAYMENT.JOB_UPFRONT_FEE",
+        ),
+        (
+            "This is a digital arrest notice. Stay on this call and transfer money to settle the case.",
+            "MSG.URGENCY.DIGITAL_ARREST_PRESSURE",
+        ),
+        (
+            "I will share your private images unless you pay me.",
+            "MSG.OTHER.PRIVATE_IMAGE_BLACKMAIL",
+        ),
+    ],
+)
+def test_judge_scam_archetypes_are_not_missed(text, expected_rule):
+    result = analyze_message(text, "en")
+    rule_ids = {finding.rule_id for finding in result.findings}
+    assert expected_rule in rule_ids, f"missing {expected_rule}; found {sorted(rule_ids)}"
+    assert result.assessment.risk_score >= 25
+    assert result.assessment.risk_level in {"medium", "high", "critical"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The bank published a KYC guide for customers.",
+        "Your electricity bill is ready to view in the official provider app.",
+        "I got a new phone number; please call me tomorrow.",
+        "The school posted a job opening for the library assistant.",
+        "The police department shared a public digital-safety notice.",
+        "A school lesson explains why digital-arrest claims are scams.",
+        "An online safety lesson explains how to report threats involving private images.",
+    ],
+)
+def test_judge_scam_archetype_rules_do_not_flag_benign_controls(text):
+    result = analyze_message(text, "en")
+    scored = [finding for finding in result.findings if finding.weight > 0]
+    assert not scored, f"benign control unexpectedly scored: {[f.rule_id for f in scored]}"

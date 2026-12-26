@@ -400,6 +400,42 @@ def _check_lookalike_domain(
     return evidences
 
 
+
+def _check_brand_token_in_suspicious_label(
+    url: str, domain: str, normalized: str, is_punycode: bool, scheme: str
+) -> list[Evidence]:
+    """Detect a known brand token combined with a lure term in the true host label.
+
+    This catches domains such as sbi-kyc-update.example without treating an
+    ordinary official domain such as sbi.co.in as a lookalike.
+    """
+    registrable = _extract_registrable_domain(domain)
+    label = registrable.split(".")[0].lower()
+    tokens = set(re.split(r"[-_]+", label))
+    lure_terms = {
+        "kyc", "verify", "verification", "update", "login", "secure",
+        "account", "support", "otp", "payment", "refund", "claim", "wallet",
+    }
+    matched_brands = sorted(tokens.intersection(KNOWN_BRANDS))
+    matched_lures = sorted(tokens.intersection(lure_terms))
+    if not matched_brands or not matched_lures:
+        return []
+    brand = matched_brands[0]
+    lure = matched_lures[0]
+    return [Evidence(
+        evidence_class="heuristic_indicator",
+        source="lookalike_detection",
+        snippet=f"Registrable domain label: {label}",
+        notes=(
+            f"Registrable domain label '{label}' contains known brand token "
+            f"'{brand}' alongside lure term '{lure}'. This may be brand impersonation; "
+            "verify the domain through the organization's official app or website."
+        ),
+        finding_rule_id="URL.LOOKALIKE.BRAND_TOKEN_WITH_LURE",
+    )]
+
+
+
 def _check_homograph(
     url: str, domain: str, normalized: str, is_punycode: bool, scheme: str
 ) -> list[Evidence]:
@@ -595,11 +631,21 @@ URL_RULES: list[UrlRule] = [
         title="Brand name in subdomain",
         description="Known brand appears as a leading/trailing label of a different registrable domain",
         severity="medium",
-        weight=20,
+        weight=25,
         check=_check_lookalike_domain,
         limitations="Legitimate brand subdomains (mail.google.com) and brand domains "
                     "(google.com, google.co.uk) are excluded; novel brand-like domains "
                     "not in the local list are not detected.",
+    ),
+    UrlRule(
+        rule_id="URL.LOOKALIKE.BRAND_TOKEN_WITH_LURE",
+        category="lookalike_domain",
+        title="Brand token combined with account lure",
+        description="A known brand token appears in the registrable domain alongside a KYC, login, verification or payment lure term.",
+        severity="high",
+        weight=30,
+        check=_check_brand_token_in_suspicious_label,
+        limitations="This local token heuristic can flag unrelated domains that happen to use the same words. It does not verify ownership or reputation.",
     ),
     # Homograph
     UrlRule(
@@ -729,9 +775,9 @@ def analyze_url(url: str) -> DetectionResult:
     # Build explanation
     if not findings:
         explanation = (
-            "No structural suspicious indicators detected in this URL. The URL "
-            "appears to be well-formed. Note: reputation data is not available "
-            "in this demonstration."
+            "No structural suspicious indicators were detected by the current rules. "
+            "A well-formed URL can still be malicious. Reputation data is unavailable, "
+            "so verify the domain independently before opening it."
         )
     else:
         categories = sorted(set(f.category for f in findings))

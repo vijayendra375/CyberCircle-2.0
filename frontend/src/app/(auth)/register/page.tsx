@@ -84,7 +84,7 @@ export default function RegisterPage() {
             <p className="mt-1 break-all text-sm text-slate-600">{pending.email}</p>
           </div>
           <Alert
-            tone={pending.delivery_status === "sent" ? "success" : "warning"}
+            tone={pending.delivery_status === "sent" ? "success" : pending.delivery_status === "unknown" ? "info" : "warning"}
             className="mb-4"
           >
             {pending.message}

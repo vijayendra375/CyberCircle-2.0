@@ -412,3 +412,37 @@ def test_rule_registry_is_consistent():
         assert rule.severity in {"info", "low", "medium", "high"}
         assert rule.weight > 0
         assert rule.limitations, "every rule documents its false-positive notes"
+
+# --------------------------------------------------------------------------- #
+# Judge-requested brand-token URL regressions.
+# --------------------------------------------------------------------------- #
+
+def test_bank_brand_kyc_lure_domain_is_detected():
+    result = analyze_url("https://sbi-kyc-update.xyz/login")
+    rule_ids = {finding.rule_id for finding in result.findings}
+    assert "URL.LOOKALIKE.BRAND_TOKEN_WITH_LURE" in rule_ids
+    assert result.assessment.risk_score >= 30
+    assert result.assessment.risk_level in {"medium", "high", "critical"}
+
+
+def test_brand_prefix_host_is_at_least_medium_risk():
+    result = analyze_url("https://google.com.secure-login.ru")
+    rule_ids = {finding.rule_id for finding in result.findings}
+    assert "URL.LOOKALIKE.BRAND_IN_SUBDOMAIN" in rule_ids
+    assert result.assessment.risk_score >= 25
+    assert result.assessment.risk_level in {"medium", "high", "critical"}
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://sbi.co.in/",
+        "https://mail.google.com/",
+        "https://google.co.uk/",
+    ],
+)
+def test_official_brand_domains_are_not_flagged_by_brand_token_rule(url):
+    result = analyze_url(url)
+    assert "URL.LOOKALIKE.BRAND_TOKEN_WITH_LURE" not in {
+        finding.rule_id for finding in result.findings
+    }

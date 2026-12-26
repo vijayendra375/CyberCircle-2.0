@@ -187,6 +187,35 @@ _CONTEXT_UNFAMILIAR_WEBSITE = (
     r"\b(?:open|go\s+to|navigate\s+to)\s+(?:this|that|the)\s+(?:unfamiliar|external|unofficial|suspicious|strange|unknown)\s+(?:website|link|site|page|url)\b",
 )
 
+
+# Scam archetypes: require combinations materially more suspicious than
+# isolated words. These remain indicators, not proof of sender identity.
+_BANK_KYC_PRESSURE = (
+    r"\b(?:sbi|state\s+bank\s+of\s+india|icici|hdfc|axis|kotak)\b.{0,80}\b(?:re-?kyc|kyc)\b.{0,80}\b(?:update|verify|verification|link|click|blocked|suspend|freeze|today|immediately)\b",
+    r"\b(?:re-?kyc|kyc)\b.{0,80}\b(?:update|verify|link|click|blocked|suspend|freeze|today|immediately)\b.{0,60}\b(?:account|bank|sbi|icici|hdfc)\b",
+)
+_UTILITY_DISCONNECTION_PAYMENT = (
+    r"\b(?:electricity|power|utility)\b.{0,80}\b(?:disconnect(?:ed|ion)?|cut\s+off|shut\s+off)\b.{0,100}\b(?:pay|payment|upi|transfer)\b",
+    r"\b(?:pay|payment|upi|transfer)\b.{0,100}\b(?:electricity|power|utility)\b.{0,80}\b(?:disconnect(?:ed|ion)?|cut\s+off|shut\s+off)\b",
+)
+_NEW_NUMBER_PAYMENT = (
+    r"\b(?:new|changed)\s+(?:phone\s+)?number\b.{0,80}\b(?:send|transfer|pay|upi|money)\b",
+)
+_JOB_UPFRONT_PAYMENT = (
+    r"\b(?:job|work\s+from\s+home|part[- ]time|tasks?)\b.{0,80}\b(?:deposit|registration\s+fee|recharge|pay\s+to\s+start|unlock\s+tasks|activation\s+fee)\b",
+    r"\b(?:deposit|registration\s+fee|recharge|pay\s+to\s+start|unlock\s+tasks|activation\s+fee)\b.{0,80}\b(?:job|work\s+from\s+home|part[- ]time|tasks?)\b",
+)
+_DIGITAL_ARREST_PRESSURE = (
+    r"\bdigital\s+arrest\b.{0,100}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b",
+    r"\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b.{0,100}\bdigital\s+arrest\b",
+    r"\b(?:police|cbi|court|customs|law\s+enforcement)\b.{0,80}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b",
+    r"\b(?:transfer|send\s+money|pay|settle)\b.{0,80}\b(?:police|cbi|court|customs|law\s+enforcement)\b",
+)
+_PRIVATE_IMAGE_BLACKMAIL = (
+    r"\b(?:share|publish|expose|leak|release)\b.{0,80}\b(?:your\s+)?(?:private|personal)\s+(?:images?|photos?)\b",
+    r"\b(?:blackmail|extort)\w*\b.{0,80}\b(?:money|pay|transfer|private\s+(?:images?|photos?))\b",
+)
+
 # Message rules registry (feature 6-11). Weights documented in docs/SCORING.md.
 MESSAGE_RULES: list[Rule] = [
     # Impersonation
@@ -383,6 +412,67 @@ MESSAGE_RULES: list[Rule] = [
         weight=16,
         patterns=_CONTEXT_UNFAMILIAR_WEBSITE,
         limitations="Only flags the framing (unfamiliar/external/this website); does not identify a confirmed malicious site. Official websites named by brand are not flagged.",
+    ),
+
+    Rule(
+        rule_id="MSG.URGENCY.BANK_KYC_PRESSURE",
+        category="urgency",
+        title="Bank-brand KYC action pressure",
+        description="A bank brand is paired with a KYC action or account-pressure language. This may indicate a spoofed banking request.",
+        severity="high",
+        weight=25,
+        patterns=_BANK_KYC_PRESSURE,
+        limitations="Banks can legitimately request KYC updates. Do not use message wording to authenticate a sender; verify in the bank's official app or a known contact channel.",
+    ),
+    Rule(
+        rule_id="MSG.URGENCY.UTILITY_DISCONNECTION_PAYMENT",
+        category="urgency",
+        title="Utility disconnection tied to payment demand",
+        description="A power or utility disconnection threat is paired with a payment instruction.",
+        severity="high",
+        weight=25,
+        patterns=_UTILITY_DISCONNECTION_PAYMENT,
+        limitations="Genuine overdue-bill notices exist. Verify bills in the provider's official app or website rather than using payment details in an unexpected message.",
+    ),
+    Rule(
+        rule_id="MSG.IMPERSONATION.NEW_NUMBER_PAYMENT",
+        category="impersonation",
+        title="New-number identity claim with money request",
+        description="A sender presents a new or changed phone number and asks for a transfer or payment.",
+        severity="high",
+        weight=30,
+        patterns=_NEW_NUMBER_PAYMENT,
+        limitations="People legitimately change phone numbers. Confirm the request with the person using a previously known contact method.",
+    ),
+    Rule(
+        rule_id="MSG.PAYMENT.JOB_UPFRONT_FEE",
+        category="payment_pressure",
+        title="Job or task offer requires upfront payment",
+        description="A job, work-from-home or task offer is paired with a deposit, recharge or registration payment.",
+        severity="high",
+        weight=30,
+        patterns=_JOB_UPFRONT_PAYMENT,
+        limitations="Some legitimate training or employment arrangements have fees, but unexpected pay-to-work requests are a strong warning sign. Verify the employer independently.",
+    ),
+    Rule(
+        rule_id="MSG.URGENCY.DIGITAL_ARREST_PRESSURE",
+        category="urgency",
+        title="Digital-arrest or authority pressure",
+        description="A message invokes a digital-arrest claim or pairs law-enforcement authority with a demand for money or continued call contact.",
+        severity="high",
+        weight=35,
+        patterns=_DIGITAL_ARREST_PRESSURE,
+        limitations="This detects wording, not a verified authority or legal status. Government agencies do not establish guilt or settle cases through an unexpected payment demand.",
+    ),
+    Rule(
+        rule_id="MSG.OTHER.PRIVATE_IMAGE_BLACKMAIL",
+        category="other",
+        title="Threat to share private images",
+        description="A message threatens to expose private images or uses that threat for blackmail.",
+        severity="high",
+        weight=35,
+        patterns=_PRIVATE_IMAGE_BLACKMAIL,
+        limitations="The detector identifies coercive wording only. Preserve the message and seek help from a trusted adult or appropriate support service; do not pay or engage with the sender.",
     ),
 ]
 
@@ -1032,8 +1122,9 @@ def analyze_message(text: str, language: str = "en") -> DetectionResult:
             )
         else:
             explanation = (
-                "No suspicious indicators detected in this message. The message "
-                "appears to be legitimate based on the analysis rules."
+                "No suspicious indicators were detected by the current rules. "
+                "This is not proof that the message is safe. Verify unexpected "
+                "requests through an official app or a previously known contact method."
             )
     else:
         categories = sorted(set(f.category for f in scored))

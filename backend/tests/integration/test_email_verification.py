@@ -5,7 +5,7 @@ duplicate email, valid verification, expired token, reused token, invalid
 token, resend rate limiting, verified-user login, verification across backend
 restarts, and the honest pending state when no email provider is configured.
 
-Registration returns HTTP 201 with is_verified=false and no session; a user
+Registration returns HTTP 202 with is_verified=false and no session; a user
 cannot access protected functionality until the single-use token is verified.
 Tokens are delivered via a pluggable EmailSender; by default no provider is
 configured so delivery is an honest no-op.
@@ -21,7 +21,7 @@ from app.core.config import Settings
 from app.db.base import Base
 from app.db.seed import seed_database
 from app.main import create_app
-from app.models.user import User
+from app.models.user import AuditLog, User
 from app.services.email import (
     EmailSender,
     EmailSendResult,
@@ -102,12 +102,18 @@ def test_register_returns_pending_and_unverified_login_is_rejected(tmp_path):
             f"{API}/auth/register",
             json={"email": email, "password": password, "display_name": "Reg User"},
         )
-    assert reg.status_code == 201, reg.text
+    assert reg.status_code == 202, reg.text
     body = reg.json()
     assert body["is_verified"] is False
+    assert body["delivery_status"] == "unknown"
+    assert "eligible" in body["message"].lower()
     assert "user" not in body  # no session for unverified accounts
     assert sender.calls == 1  # verification email queued
     assert sender.last_to == email
+    with application.state.db.session() as db:
+        delivery = db.scalar(select(AuditLog).where(AuditLog.action == "auth.verification_delivery"))
+        assert delivery is not None
+        assert delivery.detail == {"delivery_attempted": True, "provider": "test"}
 
     # Unverified login is rejected with a generic error.
     with TestClient(application) as http:
@@ -121,7 +127,7 @@ def test_register_returns_pending_and_unverified_login_is_rejected(tmp_path):
     application.state.db.dispose()
 
 
-def test_duplicate_email_is_generic_422(tmp_path):
+def test_duplicate_email_is_generic_202(tmp_path):
     db_path = os.path.join(str(tmp_path), "dup.db")
     sender = RecordingSender()
     application = _app_with_db(db_path, sender)
@@ -134,15 +140,15 @@ def test_duplicate_email_is_generic_422(tmp_path):
             f"{API}/auth/register",
             json={"email": email, "password": password, "display_name": "Dup User"},
         )
-        assert first.status_code == 201
-
         # Duplicate registration (same canonical email).
         second = http.post(
             f"{API}/auth/register",
             json={"email": email.upper(), "password": password, "display_name": "Dup User 2"},
         )
-    assert second.status_code == 422
-    assert second.json()["error"]["code"] == "validation.failed"
+    assert first.status_code == second.status_code == 202
+    assert first.json() == second.json()
+    assert sender.calls == 1  # duplicate does not trigger a second email
+    assert "set-cookie" not in first.headers
     assert "set-cookie" not in second.headers
     application.state.db.dispose()
 
@@ -160,7 +166,7 @@ def test_valid_verification_then_login(tmp_path):
             f"{API}/auth/register",
             json={"email": email, "password": password, "display_name": "Ver User"},
         )
-        assert reg.status_code == 201
+        assert reg.status_code == 202
 
         # Capture the verification token delivered to the sender.
         token = sender.last_token
@@ -193,7 +199,7 @@ def test_expired_token_is_rejected(tmp_path):
             f"{API}/auth/register",
             json={"email": email, "password": password, "display_name": "Exp User"},
         )
-        assert reg.status_code == 201
+        assert reg.status_code == 202
         token = sender.last_token
 
     # Force expiry by mutating the stored row directly.
@@ -235,7 +241,7 @@ def test_resend_verification(tmp_path):
             f"{API}/auth/register",
             json={"email": email, "password": password, "display_name": "Resend User"},
         )
-        assert reg.status_code == 201
+        assert reg.status_code == 202
         first_token = sender.last_token
 
         # Resend (no provider configured -> still honest pending state).
@@ -273,7 +279,7 @@ def test_verified_user_can_login_after_restart(tmp_path):
             f"{API}/auth/register",
             json={"email": email, "password": password, "display_name": "Rs User"},
         )
-        assert reg.status_code == 201
+        assert reg.status_code == 202
         token = sender.last_token
 
         verify = http.post(f"{API}/auth/verify-email", json={"token": token})
@@ -334,11 +340,14 @@ def test_registration_reports_unavailable_when_no_email_provider_exists(tmp_path
             },
         )
 
-    assert response.status_code == 201
+    assert response.status_code == 202
     body = response.json()
-    assert body["delivery_status"] == "unavailable"
-    assert "not configured" in body["message"].lower()
-    assert "queued" not in body["message"].lower()
+    assert body["delivery_status"] == "unknown"
+    assert "eligible" in body["message"].lower()
+    with application.state.db.session() as db:
+        delivery = db.scalar(select(AuditLog).where(AuditLog.action == "auth.verification_delivery"))
+        assert delivery is not None
+        assert delivery.detail == {"delivery_attempted": False, "provider": "none"}
     application.state.db.dispose()
 
 
@@ -357,11 +366,14 @@ def test_registration_reports_provider_failure_truthfully(tmp_path):
             },
         )
 
-    assert response.status_code == 201
+    assert response.status_code == 202
     body = response.json()
-    assert body["delivery_status"] == "failed"
-    assert "could not accept" in body["message"].lower()
-    assert "queued" not in body["message"].lower()
+    assert body["delivery_status"] == "unknown"
+    assert "eligible" in body["message"].lower()
+    with application.state.db.session() as db:
+        delivery = db.scalar(select(AuditLog).where(AuditLog.action == "auth.verification_delivery"))
+        assert delivery is not None
+        assert delivery.detail == {"delivery_attempted": False, "provider": "smtp"}
     application.state.db.dispose()
 
 
@@ -379,7 +391,7 @@ def test_resend_response_does_not_disclose_verified_account_state(tmp_path):
                 "display_name": "Verified Resend",
             },
         )
-        assert register.status_code == 201
+        assert register.status_code == 202
 
     with application.state.db.session() as db:
         user = db.scalar(select(User).where(User.email == email))
