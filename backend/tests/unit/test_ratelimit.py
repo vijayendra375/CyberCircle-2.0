@@ -142,3 +142,26 @@ def test_persistent_login_global_client_threshold_spans_accounts():
         assert persistent_login_is_blocked(database, "new-account", "same-client") is True
     finally:
         database.dispose()
+
+
+
+def test_persistent_ai_quota_reservation_rolls_back_when_either_cap_is_reached():
+    from app.core.ratelimit import persistent_ai_quota_check
+    from app.db.base import Database
+    from app.models.security import RateLimitBucket
+
+    database = Database("sqlite://")
+    RateLimitBucket.__table__.create(database.engine)
+    try:
+        with database.session() as session:
+            assert persistent_ai_quota_check(session, 101, 2, 1) == (True, True)
+        with database.session() as session:
+            # User 101 is capped. The failed reservation must not consume
+            # the global daily slot for another user.
+            assert persistent_ai_quota_check(session, 101, 2, 1) == (True, False)
+        with database.session() as session:
+            assert persistent_ai_quota_check(session, 202, 2, 1) == (True, True)
+        with database.session() as session:
+            assert persistent_ai_quota_check(session, 303, 2, 1) == (False, True)
+    finally:
+        database.dispose()
