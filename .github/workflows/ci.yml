@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, phase-1-integration]
   push:
-    branches: [main, phase-1-integration, fix/auth-verification-smtp]
+    branches: [main, phase-1-integration, fix/auth-verification-smtp, gate1/release-hardening-2026-12-26]
 
 permissions:
   contents: read
