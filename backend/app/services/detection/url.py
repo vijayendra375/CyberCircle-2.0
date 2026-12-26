@@ -306,6 +306,35 @@ def _check_long_path(
     return evidences
 
 
+def _check_downloadable_package(
+    url: str, domain: str, normalized: str, is_punycode: bool, scheme: str
+) -> list[Evidence]:
+    """Flag direct links to installable packages/executables as a caution signal.
+
+    This does not assert malware. A legitimate publisher may host installers;
+    users should prefer verified app stores and the publisher's official site.
+    """
+    parsed = urllib.parse.urlparse(url)
+    path = urllib.parse.unquote(parsed.path).lower()
+    risky_suffixes = (
+        ".apk", ".xapk", ".apks", ".exe", ".msi", ".dmg", ".pkg",
+        ".scr", ".jar", ".bat", ".cmd", ".ps1", ".deb", ".rpm",
+    )
+    if path.endswith(risky_suffixes):
+        return [Evidence(
+            evidence_class="heuristic_indicator",
+            source="url_structure_analysis",
+            snippet=f"Download path ends with {path.rsplit('.', 1)[-1]}",
+            notes=(
+                "Direct installable-package or executable download detected. "
+                "This is a caution indicator, not a malware verdict. Prefer "
+                "official app stores or a publisher-verified download page."
+            ),
+            finding_rule_id="URL.DOWNLOAD.INSTALLABLE_PACKAGE",
+        )]
+    return []
+
+
 def _check_hex_decimal_ip(
     url: str, domain: str, normalized: str, is_punycode: bool, scheme: str
 ) -> list[Evidence]:
@@ -613,6 +642,17 @@ URL_RULES: list[UrlRule] = [
         weight=5,
         check=_check_punycode,
         limitations="Legitimate international domains use punycode; verify the decoded form.",
+    ),
+    # Direct executable / app-package downloads
+    UrlRule(
+        rule_id="URL.DOWNLOAD.INSTALLABLE_PACKAGE",
+        category="download_link",
+        title="Direct app or executable download",
+        description="URL path points directly to an installable package or executable file.",
+        severity="medium",
+        weight=15,
+        check=_check_downloadable_package,
+        limitations="Legitimate publishers distribute installers too; this is a caution signal, not a malware determination.",
     ),
     # Lookalike
     UrlRule(

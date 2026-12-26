@@ -133,6 +133,32 @@ def test_ip_check_uses_domain_not_url():
 
 
 # --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://downloads.example/app-release.apk",
+        "https://cdn.example/tools/setup.exe",
+        "https://example.org/packages/client.dmg",
+    ],
+)
+def test_installable_download_links_are_cautioned_not_declared_malware(url):
+    result = analyze_url(url)
+    findings = [f for f in result.findings if f.rule_id == "URL.DOWNLOAD.INSTALLABLE_PACKAGE"]
+    assert findings
+    assert findings[0].severity == "medium"
+    assert findings[0].weight == 15
+    evidence = next(
+        ev for ev in result.evidences
+        if ev.finding_rule_id == "URL.DOWNLOAD.INSTALLABLE_PACKAGE"
+    )
+    assert "not a malware" in evidence.notes.lower()
+
+
+def test_ordinary_web_pages_are_not_installable_downloads():
+    result = analyze_url("https://example.org/downloads/mobile-app")
+    assert "URL.DOWNLOAD.INSTALLABLE_PACKAGE" not in {f.rule_id for f in result.findings}
+
+
 # Lookalike / typosquatting
 # --------------------------------------------------------------------------- #
 
@@ -405,7 +431,7 @@ def test_rule_registry_is_consistent():
     ids = [rule.rule_id for rule in URL_RULES]
     assert len(ids) == len(set(ids))
     valid_categories = {
-        "url_structure", "lookalike_domain", "homograph", "shortener",
+        "url_structure", "lookalike_domain", "homograph", "shortener", "download_link",
     }
     for rule in URL_RULES:
         assert rule.category in valid_categories
