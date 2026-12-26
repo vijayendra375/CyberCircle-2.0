@@ -38,7 +38,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: ".venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000",
+      command: `${process.platform === "win32" ? ".venv\\\\Scripts\\\\python.exe" : ".venv/bin/python"} -m uvicorn app.main:app --host 127.0.0.1 --port 8000`,
       cwd: "../backend",
       url: `${apiURL}/health`,
       reuseExistingServer: true,
