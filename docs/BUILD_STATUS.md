@@ -527,3 +527,10 @@ CI #58 isolated the final missed suspicious URL fixture: `url-susp-09` (`http://
 - Backend test suite passed: 738 tests. Frontend ESLint, TypeScript, unit tests and production build passed.
 - Ruff found four E701 style violations in the new per-kind confusion-matrix loop in `backend/app/evaluation.py`. Expanded the one-line conditional statements into standard multi-line blocks; no scoring, thresholds, or runtime behavior changed.
 - CI must rerun on the formatting-only correction before this branch is considered green. Production remains unchanged.
+
+
+## 2026-12-26 — CI regression-gate hardening
+
+- Updated `.github/workflows/ci.yml` on `phase-1-integration` to run the documented `python -m app.evaluation` synthetic detection evaluation after backend tests. Its existing recall and false-positive guards now participate in CI instead of relying on a developer to remember the command.
+- Added explicit 20-minute job timeouts and removed the obsolete `fix/auth-verification-smtp` push trigger; CI now targets the maintained `main` and `phase-1-integration` branches and pull requests into either.
+- This is a CI wiring change, not evidence that the evaluation currently passes. GitHub Actions must execute the new workflow on the resulting commit. It does not fix the distributed rate limiter, durable AI quotas, database role design, CSP, backups, monitoring, branch divergence or production alignment.
