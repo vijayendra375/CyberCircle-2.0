@@ -195,3 +195,30 @@ def persistent_login_success(database, account_hash: str, client_key: str) -> No
                 ]
             )
         ).delete(synchronize_session=False)
+
+
+
+def persistent_ai_quota_check(
+    session, user_id: int, daily_limit: int, user_hourly_limit: int
+) -> tuple[bool, bool]:
+    """Atomically reserve global-daily and per-user-hourly AI call slots.
+
+    A savepoint ensures a denied request consumes neither quota. PostgreSQL
+    serializes concurrent upserts across all application instances.
+    """
+    savepoint = session.begin_nested()
+    try:
+        daily_allowed, _ = persistent_hit(
+            session, "ai:daily", daily_limit, window_seconds=86400
+        )
+        user_allowed, _ = persistent_hit(
+            session, f"ai:user:{user_id}", user_hourly_limit, window_seconds=3600
+        )
+        if daily_allowed and user_allowed:
+            savepoint.commit()
+            return True, True
+        savepoint.rollback()
+        return daily_allowed, user_allowed
+    except Exception:
+        savepoint.rollback()
+        raise
