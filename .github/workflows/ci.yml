@@ -61,3 +61,47 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+
+  e2e:
+    name: End-to-end browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      DATABASE_URL: sqlite:///./e2e.db
+      ENVIRONMENT: test
+      SECRET_KEY: test-secret-key-not-for-production
+      E2E_BASE_URL: http://localhost:3000
+      E2E_API_URL: http://127.0.0.1:8000/api/v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Create isolated backend environment
+        working-directory: backend
+        run: |
+          python -m venv .venv
+          ./.venv/bin/python -m pip install --upgrade pip
+          ./.venv/bin/python -m pip install -e ".[dev]"
+      - name: Apply migrations to isolated SQLite database
+        working-directory: backend
+        run: ./.venv/bin/python -m alembic upgrade head
+      - name: Seed fictional demo accounts and data
+        working-directory: backend
+        run: ./.venv/bin/python -m app.db.seed
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Install Playwright Chromium and system dependencies
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Run desktop and mobile end-to-end suites
+        working-directory: frontend
+        run: npm run e2e
