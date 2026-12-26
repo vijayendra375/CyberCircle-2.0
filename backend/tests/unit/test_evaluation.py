@@ -41,8 +41,12 @@ def test_confusion_matrix_is_coherent():
 
 def test_guards_hold_on_current_engine():
     report = build_report()
-    assert report.recall >= RECALL_GUARD, f"recall {report.recall:.3f}"
-    assert report.fpr <= FPR_GUARD, f"FPR {report.fpr:.3f}"
+    assert report.recall >= RECALL_GUARD, (
+        f"recall {report.recall:.3f} below {RECALL_GUARD:.3f}.\n{format_report(report)}"
+    )
+    assert report.fpr <= FPR_GUARD, (
+        f"FPR {report.fpr:.3f} above {FPR_GUARD:.3f}.\n{format_report(report)}"
+    )
     assert report.guards_pass
 
 
@@ -74,7 +78,8 @@ def test_report_text_is_honest_and_complete():
     assert "Predicted +" in text and "Predicted -" in text
     assert "Per-category recall" in text
     assert "Guards:" in text
-    assert "ALL GUARDS PASS" in text
+    expected_guard_text = "ALL GUARDS PASS" if report.guards_pass else "GUARD FAILURE"
+    assert expected_guard_text in text
 
 
 def _sample(sample_id: str, kind: str, bucket: str, score: int) -> SampleOutcome:

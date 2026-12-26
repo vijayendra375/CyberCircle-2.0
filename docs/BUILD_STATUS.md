@@ -147,8 +147,7 @@ superseded (2026-12-24):** current redaction in
 `app/services/safety_assistant/utils.py` strips scheme URLs, emails, phone
 numbers, password/OTP cues and bare domains (including subdomains) before the
 provider context is built; regression coverage is in
-`tests/unit/test_privacy_boundary.py` and `tests/unit/test_safety_assistant.py`
-(`test_build_redacted_context_strips_bare_domains`,
+`tests/unit/test_privacy_boundary.py` and `tests/unit/test_safety_assistant.py`(`test_build_redacted_context_strips_bare_domains`,
 `test_build_redacted_context_strips_bare_domain_with_subdomain`). Residual
 limitation: redaction is pattern-based, so arbitrary names or other personal
 data typed into free-form prose are minimised/truncated but not enumerated;
@@ -298,7 +297,6 @@ control characters and no U+FFFD. A regression test
   tested).
 
 ## Test evidence (commands actually run, 2026-12-19 — Agent A re-verification)
-
 Supersedes the 2026-12-20 snapshot below it (296 backend / 35 Vitest / 11
 e2e at Phase 2 delivery; counts have since grown with M4–M8 + Sprint 2 +
 Academy backend work).
@@ -447,8 +445,7 @@ Academy backend work).
   (not weakened, not skipped). The existing `cybercircle.db` SHA-256 was
   verified unchanged before/after all integration testing
   (`8BCBABA3…1BD9`).
-- **2026-12-20 (Agent B, frontend remediation & hardening)** — CC-004 fixed:
-  stale "Soon" navigation badges removed from Community/Threats/Moderation
+- **2026-12-20 (Agent B, frontend remediation & hardening)** — CC-004 fixed:  stale "Soon" navigation badges removed from Community/Threats/Moderation
   (all three are implemented and E2E-tested); stale "(coming soon)"/"Phase 2/3/
   4/5" UI copy corrected; search lesson results now link to live Academy
   lessons and alert results link to the Community radar; README and this file
@@ -504,3 +501,10 @@ Academy backend work).
 - **Problem 8:** add mobile document-overflow, 24×24 CSS-pixel button/form-control target, and keyboard-focus reachability checks alongside axe scans. Automated checks do not constitute a complete WCAG audit; manual assistive-technology review remains outstanding.
 - **Problem 9:** add a 15-second default timeout for JSON and blob requests, preserve caller cancellation, surface a distinct timeout error, and reject primitive/array success payloads before TypeScript casting. This is a structural guard, not complete runtime validation of every endpoint schema.
 - **Verification:** patch prepared for review. No tests or CI results are claimed until the exact changes execute in GitHub Actions.
+
+## 2026-12-26 — CI diagnostic follow-up
+
+- CI run `51929420206` recorded 736 backend tests passing and two failures in the synthetic detection evaluation tests. The frontend checks passed.
+- The recall regression was 0.792 against the configured 0.99 guard. The guard and dataset labels are intentionally unchanged.
+- The evaluation guard assertion now includes the full formatted report on failure, exposing under-threshold sample IDs and scores. The report-format test now checks the truthful guard state rather than assuming every run passes.
+- This is diagnostic instrumentation only; it does not fix the detector regression. Do not deploy until the detector issue and all release gates are verified.
