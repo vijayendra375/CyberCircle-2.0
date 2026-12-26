@@ -195,8 +195,8 @@ _BANK_KYC_PRESSURE = (
     r"\b(?:re-?kyc|kyc)\b.{0,80}\b(?:update|verify|link|click|blocked|suspend|freeze|today|immediately)\b.{0,60}\b(?:account|bank|sbi|icici|hdfc)\b",
 )
 _UTILITY_DISCONNECTION_PAYMENT = (
-    r"\b(?:electricity|power|utility)\b.{0,80}\b(?:disconnect(?:ion)?|cut\s+off|shut\s+off)\b.{0,100}\b(?:pay|payment|upi|transfer)\b",
-    r"\b(?:pay|payment|upi|transfer)\b.{0,100}\b(?:electricity|power|utility)\b.{0,80}\b(?:disconnect(?:ion)?|cut\s+off|shut\s+off)\b",
+    r"\b(?:electricity|power|utility)\b.{0,80}\b(?:disconnect(?:ed|ion)?|cut\s+off|shut\s+off)\b.{0,100}\b(?:pay|payment|upi|transfer)\b",
+    r"\b(?:pay|payment|upi|transfer)\b.{0,100}\b(?:electricity|power|utility)\b.{0,80}\b(?:disconnect(?:ed|ion)?|cut\s+off|shut\s+off)\b",
 )
 _NEW_NUMBER_PAYMENT = (
     r"\b(?:new|changed)\s+(?:phone\s+)?number\b.{0,80}\b(?:send|transfer|pay|upi|money)\b",
