@@ -75,3 +75,41 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+
+  browser-smoke:
+    name: Playwright browser smoke tests
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: sqlite:///./cybercircle-ci.db
+      ENVIRONMENT: test
+      SECRET_KEY: ci-only-test-secret-not-for-production-123456789
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Create backend virtual environment and install dependencies
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/pip install -e "backend[dev]"
+      - name: Apply migrations and seed synthetic E2E accounts
+        working-directory: backend
+        run: |
+          .venv/bin/python -m alembic upgrade head
+          .venv/bin/python -m app.db.seed
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Install Chromium for Playwright
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Run authenticated browser smoke suite
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_DEMO_MODE: "true"
+        run: npm run e2e -- e2e/smoke.spec.ts --project=chromium
