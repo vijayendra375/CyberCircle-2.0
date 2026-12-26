@@ -542,3 +542,11 @@ CI #58 isolated the final missed suspicious URL fixture: `url-susp-09` (`http://
 - This gate is newly wired and must pass in GitHub Actions before it is considered verified. It does not validate production email delivery, live Groq availability, Supabase backup restoration, production CSP reports, or real production deployment alignment.
 
 - Pinned the GitHub-maintained checkout, setup-python and setup-node actions to the exact commit SHAs resolved from their official v4/v5 tags, reducing mutable-tag supply-chain exposure.
+
+
+## 2026-12-26 — E2E failure diagnostics
+
+- The first GitHub Actions browser run completed with **68 passed, 3 failed, 17 skipped**. The two community-alert lifecycle failures share one API assertion; the mobile keyboard-focus check failed independently.
+- Updated the community E2E helper to include HTTP status and a bounded response-body excerpt on failure. This is diagnostic instrumentation, not a claim that the endpoint defect is fixed.
+- Updated the mobile keyboard test to traverse up to 12 Tab stops before failing, while still requiring a visible, non-hidden focus target. This avoids assuming the first stop is the only valid focus stop; the rerun must verify the change.
+- Backend tests/evaluation/Ruff and frontend lint/typecheck/unit/build passed in the same run. E2E remains a release gate until a full rerun succeeds.
