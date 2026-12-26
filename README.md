@@ -8,7 +8,7 @@ CyberCircle 2.0 is an educational digital-safety application that helps students
 
 ## Project status — 26 December 2026
 
-The currently observed production deployments are READY and run commit `969b1a1` from `phase-1-integration`. Judge-hardening work is being reviewed separately in [PR #2](https://github.com/vijayendra375/CyberCircle-2.0/pull/2); the full source publication is in [PR #3](https://github.com/vijayendra375/CyberCircle-2.0/pull/3). Those changes are not part of production until reviewed, merged and deployed.
+The frontend and backend production aliases were redeployed successfully on 26 December 2026. Both were confirmed READY and pointed to commit `13aa86477570987b728861580e9d45915e5f970e` on `main`. This is deployment-state evidence, not proof that every user journey or external integration works. Subsequent changes are not production until reviewed, merged and deployed.
 
 A historical release report recorded 707 backend tests passing and a successful live Groq Safety Assistant request. Those are dated, agent-reported results—not an independent security certification or proof that every production user journey works. The current hardening PR has its own CI run and must pass before merge. See [release verification](docs/RELEASE_VERIFICATION_2026-12-24.md), [build status](docs/BUILD_STATUS.md), and [deployment guide](docs/DEPLOYMENT.md).
 
