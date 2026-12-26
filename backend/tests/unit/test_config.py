@@ -10,11 +10,10 @@ from pydantic import ValidationError
 
 
 def test_development_allows_the_default_secret_key(tmp_path, monkeypatch):
-    # Hermetic: no project .env in scope, no inherited SECRET_KEY variable.
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("SECRET_KEY", raising=False)
     settings = Settings(environment="development")
-    assert settings.secret_key  # unchanged default; local dev unbroken
+    assert settings.secret_key
 
 
 def test_test_environment_allows_its_own_secret():
@@ -25,13 +24,10 @@ def test_test_environment_allows_its_own_secret():
 
 
 def test_production_rejects_the_default_secret_key(tmp_path, monkeypatch):
-    # Hermetic: the project .env (which may define SECRET_KEY) must not leak
-    # into this test — we are verifying the shipped DEFAULT is refused.
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("SECRET_KEY", raising=False)
     with pytest.raises(ValidationError) as excinfo:
         Settings(environment="production")
-    # The message must be actionable but never disclose the key value.
     message = str(excinfo.value)
     assert "SECRET_KEY" in message
     assert "insecure-development-key-change-me" not in message
@@ -53,8 +49,6 @@ def test_production_accepts_a_strong_unique_secret():
 
 
 def test_production_forces_the_secure_cookie_flag(tmp_path, monkeypatch):
-    """H3: the session cookie is Secure in production even if the operator
-    forgot to set SESSION_COOKIE_SECURE (localhost dev stays insecure)."""
     monkeypatch.chdir(tmp_path)
     settings = Settings(
         environment="production",
@@ -71,6 +65,7 @@ def test_development_keeps_the_insecure_cookie_flag(tmp_path, monkeypatch):
         session_cookie_secure=False,
     )
     assert settings.session_cookie_secure is False
+
 
 def test_vercel_preview_requires_isolated_database_secret_and_cors(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
@@ -116,14 +111,43 @@ def test_vercel_preview_rejects_same_database_url(tmp_path, monkeypatch):
     monkeypatch.setenv("PREVIEW_DATABASE_URL", "postgresql://same.example/app")
     monkeypatch.setenv("PREVIEW_SECRET_KEY", "preview-secret-" + "v" * 40)
     monkeypatch.setenv("PREVIEW_CORS_ORIGINS", "https://preview.cybercircle.example")
-    with pytest.raises(ValidationError, match="must not equal DATABASE_URL"):
+    with pytest.raises(ValidationError, match="different database"):
+        Settings()
+
+
+def test_vercel_preview_rejects_same_database_with_different_credentials_and_driver(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql://production_user:production_password@db.example:5432/cybercircle",
+    )
+    monkeypatch.setenv(
+        "PREVIEW_DATABASE_URL",
+        "postgresql+psycopg2://preview_user:other_password@DB.EXAMPLE:5432/cybercircle?sslmode=require",
+    )
+    monkeypatch.setenv("PREVIEW_SECRET_KEY", "preview-secret-" + "v" * 40)
+    monkeypatch.setenv("PREVIEW_CORS_ORIGINS", "https://preview.cybercircle.example")
+    with pytest.raises(ValidationError, match="different database"):
+        Settings()
+
+
+def test_vercel_preview_rejects_malformed_database_url(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://production.example/app")
+    monkeypatch.setenv("PREVIEW_DATABASE_URL", "not a valid database URL")
+    monkeypatch.setenv("PREVIEW_SECRET_KEY", "preview-secret-" + "v" * 40)
+    monkeypatch.setenv("PREVIEW_CORS_ORIGINS", "https://preview.cybercircle.example")
+    with pytest.raises(ValidationError, match="valid SQLAlchemy URLs"):
         Settings()
 
 
 def test_vercel_production_enforces_production_mode_without_environment_override(
     tmp_path, monkeypatch
 ):
-    """Vercel's platform env must activate production guards by itself."""
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("ENVIRONMENT", raising=False)
     monkeypatch.delenv("VERCEL_ENV", raising=False)
