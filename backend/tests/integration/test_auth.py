@@ -30,7 +30,7 @@ def _register_and_verify(anon, app, email, password, display_name):
         f"{API}/auth/register",
         json={"email": email, "password": password, "display_name": display_name},
     )
-    assert reg.status_code == 201, reg.text
+    assert reg.status_code == 202, reg.text
     with app.state.db.session() as db:
         user = db.scalar(select(User).where(User.email == email))
         assert user is not None
@@ -58,7 +58,7 @@ def test_register_creates_student_account_and_secure_session(anon, app):
     # Registration creates an unverified account; verification is required
     # before a session can be established.
     reg = anon.post(f"{API}/auth/register", json=NEW_USER)
-    assert reg.status_code == 201
+    assert reg.status_code == 202
     body = reg.json()
     assert body["is_verified"] is False
     assert "user" not in body  # no session issued for unverified accounts
@@ -128,7 +128,7 @@ def test_register_cannot_self_assign_a_role_or_bypass_password_policy(anon, app)
         "password_hash": "chosen-by-attacker",
     }
     response = anon.post(f"{API}/auth/register", json=payload)
-    assert response.status_code == 201
+    assert response.status_code == 202
     body = response.json()
     assert body["is_verified"] is False
 
@@ -208,34 +208,30 @@ def test_register_rejects_duplicate_email_case_insensitively(anon, app):
         f"{API}/auth/register",
         json={**NEW_USER, "email": STUDENT_EMAIL.upper()},
     )
-    assert response.status_code == 422
-    assert response.json()["error"]["code"] == "validation.failed"
+    assert response.status_code == 202
+    assert response.json()["delivery_status"] == "unknown"
     assert "set-cookie" not in response.headers
     with app.state.db.session() as db:
         assert db.scalar(select(func.count(User.id))) == 3
 
 
 def test_register_duplicate_email_is_generic_no_oracle(anon, app):
-    """Duplicate registration returns the same generic 422 whether or not
-    the email exists — no account-existence oracle (CC-003)."""
-    # Existing email → 422 generic (was 409 specific before fix).
+    """Existing and new addresses receive the same public response contract."""
     existing = anon.post(
         f"{API}/auth/register",
         json={**NEW_USER, "email": STUDENT_EMAIL.upper()},
     )
-    assert existing.status_code == 422
-    assert existing.json()["error"]["code"] == "validation.failed"
-
-    # Nonexistent email → 201 created (new account, not blocked).
     new_email = "brand.new.person@example.org"
-    nonexistent = anon.post(
+    new_address = anon.post(
         f"{API}/auth/register",
         json={**NEW_USER, "email": new_email},
     )
-    assert nonexistent.status_code == 201
-
-    # Both responses avoid revealing which email existed.
-    assert existing.json()["error"]["code"] == "validation.failed"
+    assert existing.status_code == new_address.status_code == 202
+    for field in ("is_verified", "delivery_status", "message"):
+        assert existing.json()[field] == new_address.json()[field]
+    assert existing.json()["delivery_status"] == "unknown"
+    assert "set-cookie" not in existing.headers
+    assert "set-cookie" not in new_address.headers
 
     # Cleanup: only the seeded accounts plus our new one exist.
     with app.state.db.session() as db:
@@ -256,10 +252,9 @@ def test_register_rejects_fullwidth_confusable_duplicate_email(anon, app):
         f"{API}/auth/register",
         json={**NEW_USER, "email": confusable},
     )
-    assert response.status_code == 422
-    error = response.json()["error"]
-    assert error["code"] == "validation.failed"
-    assert error["details"] == [{"field": "email", "issue": "Invalid registration."}]
+    assert response.status_code == 202
+    assert response.json()["delivery_status"] == "unknown"
+    assert response.json()["email"] == STUDENT_EMAIL
     assert "set-cookie" not in response.headers
     with app.state.db.session() as db:
         assert db.scalar(select(func.count(User.id))) == 3
@@ -278,7 +273,7 @@ def test_login_normalizes_fullwidth_email_to_existing_account(anon):
     assert response.json()["user"]["email"] == STUDENT_EMAIL
 
 
-def test_register_concurrent_duplicate_returns_generic_422(anon, app, monkeypatch):
+def test_register_concurrent_duplicate_returns_generic_202(anon, app, monkeypatch):
     """A concurrent insert landing between pre-check and flush hits the unique
     constraint; it must map to the same generic 422 (never a 500 traceback)."""
     import app.api.v1.auth as auth_api
@@ -308,13 +303,10 @@ def test_register_concurrent_duplicate_returns_generic_422(anon, app, monkeypatc
         json={**NEW_USER, "email": race_email},
     )
     assert injected["done"] is True
-    assert response.status_code == 422
-    error = response.json()["error"]
-    assert error["code"] == "validation.failed"
-    assert error["message"] == (
-        "Registration could not be completed. Please check your information and try again."
-    )
-    assert error["details"] == [{"field": "email", "issue": "Invalid registration."}]
+    assert response.status_code == 202
+    assert response.json()["email"] == race_email
+    assert response.json()["delivery_status"] == "unknown"
+    assert "eligible" in response.json()["message"].lower()
     assert "set-cookie" not in response.headers
     with app.state.db.session() as db:
         winners = db.scalars(select(User).where(User.email == race_email)).all()
