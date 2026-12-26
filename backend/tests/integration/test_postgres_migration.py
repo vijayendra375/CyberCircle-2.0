@@ -1,6 +1,7 @@
 """PostgreSQL-only migration regression; enabled in CI with a disposable service DB."""
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
 from app.core.config import get_settings
+from app.core.ratelimit import persistent_hit
 
 POSTGRES_TEST_URL = os.getenv("POSTGRES_TEST_URL")
 
@@ -58,6 +60,21 @@ def test_populated_postgres_user_table_upgrades_to_email_verification(monkeypatc
             if item["name"] == "is_verified"
         )
         assert column["default"] is None
+
+        # The same database key must be serialized across independent
+        # connections: exactly the configured number of concurrent requests
+        # are admitted, not one limit per worker/process.
+        from sqlalchemy.orm import Session
+
+        def attempt() -> bool:
+            with Session(engine) as session:
+                allowed, _ = persistent_hit(session, "postgres-concurrency-test", 10)
+                session.commit()
+                return allowed
+
+        with ThreadPoolExecutor(max_workers=16) as executor:
+            admitted = list(executor.map(lambda _: attempt(), range(32)))
+        assert sum(admitted) == 10
     finally:
         if engine is not None:
             engine.dispose()
