@@ -523,3 +523,10 @@ credentials or raw transport errors.
 a resend path. A successful SMTP handoff means provider acceptance, not guaranteed
 inbox delivery. This change requires backend/frontend regression tests and a
 deployed end-to-end verification before release.
+
+
+### D-026 — Single-signal URL structural findings use a medium caution threshold
+**Status:** accepted · 2026-12-26
+**Context:** The synthetic URL regression corpus labels standalone shortener, IP-literal, suspicious-TLD and excessive-subdomain examples as suspicious and requires a score of at least 25. The rules emitted their expected categories, but individual weights (10–15) left five fixtures below the binary evaluation threshold. This produced 0.792 recall despite 100% expected-category coverage.
+**Decision:** Raise the four corresponding URL rule weights to 25 and classify suspicious-TLD and excessive-subdomain findings as medium caution. This is a verification warning, not a maliciousness verdict: rule limitations remain in finding text, reputation remains unavailable, and URLs are never fetched or resolved. Add a dataset-driven assertion that every suspicious URL fixture reaches the medium caution threshold. Keep the 0.99 recall and 0.10 false-positive guards unchanged.
+**Consequences:** These single-signal URLs now produce a medium caution score. Some legitimate shorteners, IP-hosted services, uncommon-TLD sites or deeply nested domains may also merit user verification; the UI must continue to explain that these signals are not proof of maliciousness. Synthetic corpus success is a regression check, not a real-world accuracy estimate.

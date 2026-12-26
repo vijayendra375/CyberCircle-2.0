@@ -540,7 +540,7 @@ URL_RULES: list[UrlRule] = [
         title="IP literal as host",
         description="URL uses an IP address instead of a domain name",
         severity="medium",
-        weight=15,
+        weight=25,
         check=_check_ip_literal,
         limitations="Some legitimate services use IP addresses (internal tools, APIs).",
     ),
@@ -549,8 +549,8 @@ URL_RULES: list[UrlRule] = [
         category="url_structure",
         title="Excessive subdomain depth",
         description="URL has 5+ domain labels, potentially hiding the true registrable domain",
-        severity="low",
-        weight=10,
+        severity="medium",
+        weight=25,
         check=_check_excessive_subdomains,
         limitations="Large organizations may have deep subdomain structures.",
     ),
@@ -559,8 +559,8 @@ URL_RULES: list[UrlRule] = [
         category="url_structure",
         title="Suspicious TLD",
         description="URL uses a TLD commonly associated with abuse",
-        severity="low",
-        weight=10,
+        severity="medium",
+        weight=25,
         check=_check_suspicious_tld,
         limitations="Many legitimate sites use these TLDs; not definitive alone.",
     ),
@@ -590,7 +590,7 @@ URL_RULES: list[UrlRule] = [
         title="Decimal-encoded IP address",
         description="Hostname is a large decimal number representing an IP address",
         severity="medium",
-        weight=15,
+        weight=25,
         check=_check_hex_decimal_ip,
         limitations="Uncommon but possible in obfuscation.",
     ),
@@ -687,12 +687,18 @@ URL_RULES: list[UrlRule] = [
         title="Known URL shortener",
         description="URL uses a known shortening service; true destination unknown",
         severity="medium",
-        weight=15,
+        weight=25,
         check=_check_shortener,
         limitations="Shorteners are widely used legitimately; destination cannot be verified without expanding.",
     ),
 ]
 
+
+# Risk calibration note: a single structural anomaly is a caution signal, not a
+# claim that a destination is malicious. These weights intentionally reach the
+# medium-warning threshold so users are prompted to verify shorteners, IP hosts,
+# high-abuse TLDs and unusually deep subdomains. Per-rule limitations remain
+# visible; risk level is not a verdict and reputation is not available.
 
 # --------------------------------------------------------------------------- #
 # Public API

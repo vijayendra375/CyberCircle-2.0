@@ -293,3 +293,17 @@ future weight calibration must be a documented, tested decision.
 Category expectations are informational; mismatches are printed as warnings
 (the engine's rule set does not map 1:1 onto corpus categories, e.g. a
 lookalike domain may also trigger structure rules).
+
+
+## 6. M3 URL fixture caution calibration (2026-12-26)
+
+The M3 labelled URL fixtures include standalone shortener, IP-literal,
+suspicious-TLD, hexadecimal-IP and excessive-subdomain cases. Their expected
+contract is a medium caution score (>=25), not a claim that the URL is
+confirmed malicious. The corresponding structural rule weights are therefore
+25. This is deliberately a *caution* threshold: each finding retains its
+limitations text, legitimate services can share these characteristics, and
+reputation is unavailable. The app must tell users to verify independently;
+it must not describe these indicators as proof or automatically open/fetch a
+submitted URL. The synthetic regression guard does not establish real-world
+accuracy.

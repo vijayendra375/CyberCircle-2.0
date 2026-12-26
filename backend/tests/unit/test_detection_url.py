@@ -54,6 +54,10 @@ def test_url_samples(sample):
         assert expected <= detected, (
             f"{sample['id']}: expected {expected}, detected {detected}"
         )
+        assert result.assessment.risk_score >= 25, (
+            f"{sample['id']}: expected at least a medium caution score; "
+            f"got {result.assessment.risk_score} ({result.assessment.risk_level})"
+        )
     else:  # ambiguous
         assert result.assessment.risk_level in {"low", "medium"}
         # Reputation lookup is unconfigured in Phase 2 → confidence capped.

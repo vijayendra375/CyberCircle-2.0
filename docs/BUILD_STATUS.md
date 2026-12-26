@@ -508,3 +508,11 @@ Academy backend work).
 - The recall regression was 0.792 against the configured 0.99 guard. The guard and dataset labels are intentionally unchanged.
 - The evaluation guard assertion now includes the full formatted report on failure, exposing under-threshold sample IDs and scores. The report-format test now checks the truthful guard state rather than assuming every run passes.
 - This is diagnostic instrumentation only; it does not fix the detector regression. Do not deploy until the detector issue and all release gates are verified.
+
+
+## 2026-12-26 — URL risk-score calibration follow-up
+
+- CI run #57 isolated the regression: all expected URL categories were detected, but five single-signal fixtures scored below the `risk_score >= 25` classification threshold (shortener, IP literal, suspicious TLD, hexadecimal IP and excessive subdomains). Message fixtures were 14/14; legitimate URL false positives were 0/6.
+- Adjusted the four corresponding structural rule weights to the medium caution threshold (25); suspicious-TLD and excessive-subdomain findings now explicitly use medium severity. This is a verification warning, not proof of maliciousness. Rule limitations remain visible; no reputation lookup or URL fetching was introduced.
+- Strengthened the URL fixture test so each suspicious sample must meet the existing score threshold. The 0.99 recall / 0.10 FPR evaluation guards were not weakened.
+- Pending: GitHub Actions must validate this patch. Broader corpus testing and independent real-world accuracy assessment remain outstanding.
