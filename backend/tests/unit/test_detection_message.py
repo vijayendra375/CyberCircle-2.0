@@ -810,6 +810,7 @@ def test_judge_scam_archetypes_are_not_missed(text, expected_rule):
         "I got a new phone number; please call me tomorrow.",
         "The school posted a job opening for the library assistant.",
         "The police department shared a public digital-safety notice.",
+        "A school lesson explains why digital-arrest claims are scams.",
         "An online safety lesson explains how to report threats involving private images.",
     ],
 )
