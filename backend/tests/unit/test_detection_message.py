@@ -473,7 +473,7 @@ def test_mixed_warning_and_threat_keeps_scored_and_contradicted_evidence_apart()
     assert verify.params["contradicted_by_safety_context"] is False
     assert urgency.params["contradicted_by_safety_context"] is False
     assert result.assessment.risk_score > 0
-    assert result.assessment.risk_level in {"medium", "high"}
+    assert result.assessment.risk_level in {"high", "critical"}
 
 
 def test_quoted_suspicious_content_is_still_detected():
