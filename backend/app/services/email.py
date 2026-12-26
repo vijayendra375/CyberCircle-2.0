@@ -12,6 +12,7 @@ is ever claimed.
 from __future__ import annotations
 
 import smtplib
+import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
 from typing import Protocol
@@ -118,7 +119,7 @@ class SmtpEmailSender:
         try:
             with smtplib.SMTP(self._host, self._port, timeout=self._timeout_s) as server:
                 if self._use_tls:
-                    server.starttls()
+                    server.starttls(context=ssl.create_default_context())
                 if self._user and self._password:
                     server.login(self._user, self._password)
                 server.send_message(message)
@@ -151,7 +152,7 @@ def build_email_sender(
     """Build the configured email sender.
 
     Returns an :class:`SmtpEmailSender` when ``smtp_host`` is set, otherwise
-    :class:`NoopEmailSender` (honest unavailable state, no fake delivery).
+    :class:`NoopEmailSender`` (honest unavailable state, no fake delivery).
     """
     if not smtp_host or not smtp_host.strip():
         return NoopEmailSender()
