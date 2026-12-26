@@ -1,0 +1,64 @@
+"""PostgreSQL-only migration regression; enabled in CI with a disposable service DB."""
+
+import os
+from pathlib import Path
+
+import pytest
+import sqlalchemy as sa
+from alembic import command
+from alembic.config import Config
+from app.core.config import get_settings
+
+POSTGRES_TEST_URL = os.getenv("POSTGRES_TEST_URL")
+
+
+@pytest.mark.skipif(not POSTGRES_TEST_URL, reason="POSTGRES_TEST_URL is only set in CI")
+def test_populated_postgres_user_table_upgrades_to_email_verification(monkeypatch):
+    """A legacy PostgreSQL user row must be backfilled as unverified."""
+    url = POSTGRES_TEST_URL
+    assert url is not None
+    monkeypatch.setenv("DATABASE_URL", url)
+    get_settings.cache_clear()
+    backend_root = Path(__file__).resolve().parents[2]
+    config = Config(str(backend_root / "alembic.ini"))
+    config.set_main_option("script_location", str(backend_root / "alembic"))
+    engine = None
+    try:
+        command.upgrade(config, "a1b2c3d4e5f6")
+        engine = sa.create_engine(url)
+        with engine.begin() as connection:
+            connection.execute(
+                sa.text(
+                    """
+                    INSERT INTO users
+                        (id, email, display_name, role, preferred_language,
+                         password_hash, is_active, created_at, updated_at)
+                    VALUES
+                        (1, 'legacy-postgres@example.test', 'Legacy User',
+                         'student', 'en', 'not-a-real-password-hash', true,
+                         now(), now())
+                    """
+                )
+            )
+        engine.dispose()
+        engine = None
+
+        command.upgrade(config, "head")
+        engine = sa.create_engine(url)
+        with engine.connect() as connection:
+            row = connection.execute(
+                sa.text(
+                    "SELECT is_verified, verification_token_hash, "
+                    "verification_token_expires_at FROM users WHERE id = 1"
+                )
+            ).one()
+        assert tuple(row) == (False, None, None)
+        column = next(
+            item for item in sa.inspect(engine).get_columns("users")
+            if item["name"] == "is_verified"
+        )
+        assert column["default"] is None
+    finally:
+        if engine is not None:
+            engine.dispose()
+        get_settings.cache_clear()
