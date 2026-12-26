@@ -24,6 +24,11 @@ def upgrade() -> None:
         sa.Column("hit_count", sa.Integer(), nullable=False),
         sa.Column("blocked_until", sa.DateTime(timezone=True), nullable=True),
     )
+    op.create_index(
+        "ix_rate_limit_buckets_window_started_at",
+        "rate_limit_buckets",
+        ["window_started_at"],
+    )
 
 
 def downgrade() -> None:
