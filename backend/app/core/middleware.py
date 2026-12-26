@@ -15,13 +15,20 @@ import uuid
 
 from fastapi import Request
 from sqlalchemy import select
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
 
+from app.core.ratelimit import persistent_hit
 from app.core.security import hash_token
 from app.models.user import UserSession
 
 logger = logging.getLogger("cybercircle.request")
+
+
+def _persistent_rate_limit(database, key: str, limit: int) -> tuple[bool, float]:
+    with database.session() as session:
+        return persistent_hit(session, key, limit)
 
 _UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 _CSRF_EXEMPT_SUFFIXES = (
@@ -151,7 +158,24 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             settings.trust_proxy,
         )
         client_key = hashlib.sha256(client.encode("utf-8")).hexdigest()[:16]
-        allowed, retry_after = request.app.state.limiter.hit(f"{route_class}:{client_key}", limit)
+        limiter_key = f"{route_class}:{client_key}"
+        try:
+            if settings.is_production:
+                # Vercel functions do not share process memory. Production
+                # counters therefore use one atomic database upsert.
+                allowed, retry_after = await run_in_threadpool(
+                    _persistent_rate_limit, request.app.state.db, limiter_key, limit
+                )
+            else:
+                allowed, retry_after = request.app.state.limiter.hit(limiter_key, limit)
+        except Exception:
+            logger.exception("persistent_rate_limit_unavailable")
+            return _error_response(
+                503,
+                "security_control_unavailable",
+                "A required security control is temporarily unavailable. Please retry.",
+                getattr(request.state, "request_id", None),
+            )
         if not allowed:
             response = _error_response(
                 429,
