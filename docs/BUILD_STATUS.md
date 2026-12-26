@@ -521,3 +521,9 @@ Academy backend work).
 ## 2026-12-26 — Hexadecimal IP threshold correction
 
 CI #58 isolated the final missed suspicious URL fixture: `url-susp-09` (`http://0xc0a80101/admin`) had the expected `url_structure` finding but its rule weight was 15, below the medium caution threshold. Aligned HEX_IP weight to 25 (matching DECIMAL_IP). The 0.99 recall and 0.10 false-positive gates remain unchanged. Awaiting CI validation; no production deployment.
+
+## 2026-12-26 — CI #59 lint-only follow-up
+
+- Backend test suite passed: 738 tests. Frontend ESLint, TypeScript, unit tests and production build passed.
+- Ruff found four E701 style violations in the new per-kind confusion-matrix loop in `backend/app/evaluation.py`. Expanded the one-line conditional statements into standard multi-line blocks; no scoring, thresholds, or runtime behavior changed.
+- CI must rerun on the formatting-only correction before this branch is considered green. Production remains unchanged.

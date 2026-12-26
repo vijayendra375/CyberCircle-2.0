@@ -113,10 +113,14 @@ class EvaluationReport:
                 continue
             expected_positive = item.bucket == "suspicious"
             observed_positive = item.risk_score >= POSITIVE_SCORE_THRESHOLD
-            if expected_positive and observed_positive: tp += 1
-            elif expected_positive: fn += 1
-            elif observed_positive: fp += 1
-            else: tn += 1
+            if expected_positive and observed_positive:
+                tp += 1
+            elif expected_positive:
+                fn += 1
+            elif observed_positive:
+                fp += 1
+            else:
+                tn += 1
         return {"tp": tp, "fp": fp, "tn": tn, "fn": fn}
 
     @property
