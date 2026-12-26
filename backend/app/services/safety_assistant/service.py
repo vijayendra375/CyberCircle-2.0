@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from sqlalchemy.orm import Session
+
 from app.services.ai.assistant import AssistantExplainer
 from app.services.ai.groq import (
     AiCallOutcome,
@@ -56,6 +58,8 @@ class SafetyAssistant:
         *,
         question: str,
         topic: str | None,
+        db: Session | None = None,
+        user_id: int = 0,
     ) -> SafetyAssistantResult:
         """Produce a safety-assistant answer for the given question."""
         if not question or not question.strip():
@@ -92,7 +96,8 @@ class SafetyAssistant:
                 ),
             )
 
-        # Apply reliability guards (circuit breaker + quota caps).
+        # Apply reliability guards. Production PostgreSQL quotas are shared
+        # across Vercel instances; in-memory caps remain for isolated tests.
         from app.ai.reliability import get_breaker, get_caps
 
         breaker = get_breaker()
@@ -107,11 +112,25 @@ class SafetyAssistant:
                 ),
             )
 
-        caps = get_caps(
-            daily_limit=self._daily_limit or float("inf"),
-            user_hourly_limit=self._user_hourly_limit or float("inf"),
-        )
-        if caps.daily_exceeded:
+        persistent_quota = db is not None and db.get_bind().dialect.name == "postgresql"
+        if persistent_quota:
+            from app.core.ratelimit import persistent_ai_quota_check
+
+            daily_allowed, user_allowed = persistent_ai_quota_check(
+                db,
+                user_id,
+                self._daily_limit or 200,
+                self._user_hourly_limit or 20,
+            )
+        else:
+            caps = get_caps(
+                daily_limit=self._daily_limit or float("inf"),
+                user_hourly_limit=self._user_hourly_limit or float("inf"),
+            )
+            daily_allowed = not caps.daily_exceeded
+            user_allowed = not caps.user_hourly_exceeded_map(0)
+
+        if not daily_allowed:
             return SafetyAssistantResult(
                 answer=self._deterministic_fallback(topic_key),
                 topic=topic_key,
@@ -121,8 +140,7 @@ class SafetyAssistant:
                     "again tomorrow, or speak with a trusted adult."
                 ),
             )
-        user_hourly = caps.user_hourly_exceeded_map
-        if user_hourly(0):  # 0 = anonymous; no user accounts in Feature 40
+        if not user_allowed:
             return SafetyAssistantResult(
                 answer=self._deterministic_fallback(topic_key),
                 topic=topic_key,
@@ -136,7 +154,8 @@ class SafetyAssistant:
         # Call Groq with the redacted context (assistant-specific client:
         # the feature-25 explainer is typed for scan-findings contexts and
         # its schema/prompt do not fit Q&A).
-        caps.record_call(0)
+        if not persistent_quota:
+            caps.record_call(0)
         outcome: AiCallOutcome = self._explainer.answer_question(context)
 
         if isinstance(outcome, AiExplanationOk):
