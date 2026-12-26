@@ -510,6 +510,21 @@ def test_mixed_legitimate_and_suspicious_indicators():
     assert result.assessment.risk_level in {"medium", "high", "critical"}
 
 
+def test_official_app_phrase_does_not_excuse_link_or_password_request():
+    """Scam instructions stay scored even when they claim to use an official app."""
+    text = (
+        "Click this link and enter your password to verify your account "
+        "only in the official app."
+    )
+    result = analyze_message(text, "en")
+    by_rule = {finding.rule_id: finding for finding in result.findings}
+    assert by_rule["MSG.CREDENTIAL.PASSWORD_REQUEST"].weight > 0
+    assert by_rule["MSG.CREDENTIAL.VERIFY_CREDENTIALS"].weight > 0
+    assert by_rule["MSG.CREDENTIAL.PASSWORD_REQUEST"].params[
+        "contradicted_by_safety_context"
+    ] is False
+
+
 def test_safety_advice_does_not_negate_a_later_sentence():
     """A safe reminder must not suppress a distinct suspicious instruction."""
     text = (
