@@ -47,7 +47,7 @@ jobs:
         run: python -m pytest
       - name: Test populated-user migration against PostgreSQL
         env:
-          POSTGRES_TEST_URL: postgresql://postgres:postgres@localhost:5432/cybercircle_test
+          POSTGRES_TEST_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/cybercircle_test
         run: python -m pytest tests/integration/test_postgres_migration.py
       - name: Verify PostgreSQL backup and restore round-trip
         env:
