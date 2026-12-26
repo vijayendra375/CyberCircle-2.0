@@ -122,10 +122,8 @@ def explain_scan(
             ),
         )
 
-    # 4. Reliability guards (H2): circuit breaker + quota caps. While the
-    #    breaker is open or a cap is reached, NO external call is made;
-    #    both map to ai_status=failed with an honest message (the enum is
-    #    not renamed — see DECISIONS.md).
+    # 4. Reliability guards (H2): the circuit breaker is process-local,
+    # while production quota reservations are atomic and database-backed.
     from app.ai.reliability import get_breaker, get_caps
 
     breaker = get_breaker()
@@ -141,8 +139,33 @@ def explain_scan(
                 "deterministic explanation is unaffected."
             ),
         )
-    caps = get_caps(daily_limit=daily_limit, user_hourly_limit=user_hourly_limit)
-    if caps.daily_exceeded:
+
+    # Build the validated, redacted context before reserving quota so a local
+    # context-validation failure does not consume a provider-call slot.
+    try:
+        context = build_explanation_context(scan)
+    except ValueError as exc:
+        return ExplainResult(
+            scan_id=scan.id,
+            explanation=deterministic,
+            ai_explanation=None,
+            ai_status=AiStatus.failed,
+            message=f"Explanation context could not be built: {exc}",
+        )
+
+    persistent_quota = db.get_bind().dialect.name == "postgresql"
+    if persistent_quota:
+        from app.core.ratelimit import persistent_ai_quota_check
+
+        daily_allowed, user_allowed = persistent_ai_quota_check(
+            db, user.id, daily_limit, user_hourly_limit
+        )
+    else:
+        caps = get_caps(daily_limit=daily_limit, user_hourly_limit=user_hourly_limit)
+        daily_allowed = not caps.daily_exceeded
+        user_allowed = not caps.user_hourly_exceeded_map(user.id)
+
+    if not daily_allowed:
         return ExplainResult(
             scan_id=scan.id,
             explanation=deterministic,
@@ -153,8 +176,7 @@ def explain_scan(
                 "deterministic explanation is unaffected; try again later."
             ),
         )
-    user_hourly = caps.user_hourly_exceeded_map
-    if user_hourly(user.id):
+    if not user_allowed:
         return ExplainResult(
             scan_id=scan.id,
             explanation=deterministic,
@@ -178,7 +200,8 @@ def explain_scan(
             message=f"Explanation context could not be built: {exc}",
         )
 
-    caps.record_call(user.id)  # quota counts attempts (a request may have been sent)
+    if not persistent_quota:
+        caps.record_call(user.id)  # quota counts attempts sent to the provider
     outcome: AiCallOutcome = explainer.explain(context)
 
     if isinstance(outcome, AiExplanationOk):
