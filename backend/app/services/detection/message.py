@@ -494,7 +494,7 @@ _SAFETY_RE = re.compile(
     r"do\s+not\s+share|(?P<avoid>avoid)|(?P<beware>beware)|"
     r"(?P<protect>protect\w*)|(?P<warn>warn(?:ing|s)?(?!\s+signs?\b))|"
     r"(?P<topic>phishing|scam\w*|fraud\w*|criminal\w*|advisory|"
-    r"security\s+tip\w*))\b",
+    r"security\s+tip\w*)|(?P<official_channel>only\s+in\s+the\s+official\s+app))\b",
     re.IGNORECASE,
 )
 
@@ -664,6 +664,31 @@ def _is_safety_marker(original: str, match: re.Match[str], window_start: int) ->
     after = original[match_abs_start + len(matched_text) : match_abs_start + len(matched_text) + 5]
     if after.lstrip().startswith("?"):
         return False
+    if match.group("official_channel") is not None:
+        # A trusted-channel reminder is useful evidence only when the same
+        # sentence does not also direct the reader to click a link or disclose
+        # credentials. Attackers can append "official app" as camouflage.
+        sentence_start = max(
+            original.rfind(".", 0, match_abs_start),
+            original.rfind("!", 0, match_abs_start),
+            original.rfind("?", 0, match_abs_start),
+            original.rfind("\n", 0, match_abs_start),
+        ) + 1
+        sentence_end_candidates = [
+            position
+            for marker in (".", "!", "?", "\n")
+            if (position := original.find(marker, match_abs_start)) >= 0
+        ]
+        sentence_end = min(sentence_end_candidates, default=len(original))
+        sentence = original[sentence_start:sentence_end]
+        credential_or_link_action = re.search(
+            r"\b(?:click|tap|open|follow|visit)\b.{0,60}\b(?:link|url|website|page)\b"
+            r"|\b(?:enter|share|send|give|reveal|disclose|provide|submit)\b"
+            r".{0,40}\b(?:password|passcode|otp|pin|verification\s+code|credentials?)\b",
+            sentence,
+            re.IGNORECASE,
+        )
+        return credential_or_link_action is None
     if match.group("avoid") is not None:
         # "Avoid X" only counts when X is the risky action ("avoid sharing
         # your password"). "To avoid suspension, verify your account" uses
@@ -688,7 +713,19 @@ def _is_safety_marker(original: str, match: re.Match[str], window_start: int) ->
         after_start = match_abs_start + len(matched_text)
         # "Fraud alert: ..." / "Security tip: ..." is a lure header, not advice.
         return _TOPIC_HEADER_RE.match(original[after_start:]) is None
-    return True
+    # Bare negation words are not sufficient. For example, "Do not contact
+    # customer support" is a suspicious isolation instruction, not safety
+    # education, and must not suppress a nearby password request. Only treat
+    # generic negation as protective when it governs a credential-disclosure
+    # action (e.g. "never share your OTP" / "will never ask for your password").
+    return re.match(
+        r"\b(?:never|will\s+not|won't|do\s+not|don't|not\s+ask)\s+"
+        r"(?:(?:you|ever|for)\s+){0,2}"
+        r"(?:ask(?:\s+you)?(?:\s+for)?|share|send|give|reveal|disclose|"
+        r"enter|provide|submit|tell|reply\s+with)\b",
+        original[match_abs_start : match_abs_start + 90],
+        re.IGNORECASE,
+    ) is not None
 
 
 def _safety_context(original: str, start: int, end: int) -> bool:
@@ -697,9 +734,20 @@ def _safety_context(original: str, start: int, end: int) -> bool:
     # Any genuine safety marker in the window negates the cue; an "avoid"
     # occurrence that is merely a threat lure is skipped so a later valid
     # marker in the same window still counts.
-    return any(
-        _is_safety_marker(original, match, window_start) for match in _SAFETY_RE.finditer(window)
-    )
+    for match in _SAFETY_RE.finditer(window):
+        marker_start = window_start + match.start()
+        marker_end = window_start + match.end()
+        # Safety advice applies to the sentence containing it, not to a
+        # separate instruction later in the message. Without this boundary,
+        # "Never share your password. Click here and enter your password"
+        # could inherit the first sentence's safe context.
+        if marker_end <= start and re.search(r"[.!?;\n]", original[marker_end:start]):
+            continue
+        if marker_start >= end and re.search(r"[.!?;\n]", original[end:marker_start]):
+            continue
+        if _is_safety_marker(original, match, window_start):
+            return True
+    return False
 
 
 def _collect_matches(original: str, norm: _Normalization) -> list[_Match]:
@@ -832,11 +880,9 @@ def _analyze_text(
             has_contradictory = True
             severity = "info"
             weight = 0
-            evidence_class = "contradictory_evidence"
         else:
             severity = rule.severity
             weight = rule.weight
-            evidence_class = "direct_observation"
 
         findings.append(
             Finding(
@@ -872,7 +918,9 @@ def _analyze_text(
                 note += f"; normalized match: '{m.normalized_snippet}'"
             evidences.append(
                 Evidence(
-                    evidence_class=evidence_class,
+                    evidence_class=(
+                        "contradictory_evidence" if m.contradicted else "direct_observation"
+                    ),
                     source="message_analysis_en",
                     snippet=m.original_snippet,
                     notes=note,

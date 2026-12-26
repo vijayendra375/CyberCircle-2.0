@@ -27,7 +27,7 @@ import hashlib
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -422,7 +422,18 @@ def moderate_report(
     is handled by returning the already-existing alert (idempotent) rather
     than a 500 error.
     """
-    # Lock the report row to serialize concurrent moderation decisions.
+    # Acquire a write lock before reading the current state. PostgreSQL's
+    # SELECT FOR UPDATE below serializes competing decisions; SQLite ignores
+    # FOR UPDATE, so this no-op UPDATE is also required to acquire SQLite's
+    # database write lock before the read/check/mutate sequence. The status
+    # value is unchanged; this is a locking operation, not a state transition.
+    lock_result = db.execute(
+        update(CommunityReport)
+        .where(CommunityReport.id == report_id)
+        .values(status=CommunityReport.status)
+    )
+    if lock_result.rowcount == 0:
+        raise NotFoundError("Report not found.")
     row = db.execute(
         select(CommunityReport).where(CommunityReport.id == report_id).with_for_update()
     ).scalar_one_or_none()

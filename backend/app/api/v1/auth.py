@@ -167,24 +167,42 @@ def register(
     # Attempt delivery. When no provider is configured this is a no-op and
     # the account remains pending verification; the response is honest
     # about delivery status and never contains the raw token.
-    _send_result = send_verification_email(
+    send_result = send_verification_email(
         _get_email_sender(settings), email, token.raw
     )
     record_audit(
         db,
-        "auth.verification_queued",
+        "auth.verification_delivery",
         user_id=user.id,
-        detail={"delivery_attempted": _send_result.sent, "provider": _send_result.provider},
+        detail={"delivery_attempted": send_result.sent, "provider": send_result.provider},
         commit=True,
     )
 
+    delivery_status = (
+        "sent" if send_result.sent
+        else "unavailable" if send_result.provider == "none"
+        else "failed"
+    )
+    if delivery_status == "sent":
+        message = (
+            "Your account was created and the email provider accepted a verification "
+            "message. Check your inbox and spam folder before signing in."
+        )
+    elif delivery_status == "unavailable":
+        message = (
+            "Your account was created, but email delivery is not configured yet. "
+            "You cannot sign in until your email is verified. Please try resending later."
+        )
+    else:
+        message = (
+            "Your account was created, but the email provider could not accept the "
+            "verification message. Please try resending later."
+        )
     return VerificationPending(
         email=email,
         is_verified=False,
-        message=(
-            "Account created. A verification email has been queued for delivery. "
-            "Please verify your email before signing in."
-        ),
+        delivery_status=delivery_status,
+        message=message,
     )
 
 
@@ -346,14 +364,14 @@ def resend_verification(
             user_id=user.id,
             commit=True,
         )
-        _send_result = send_verification_email(
+        send_result = send_verification_email(
             _get_email_sender(settings), email, token.raw
         )
         record_audit(
             db,
-            "auth.verification_queued",
+            "auth.verification_delivery",
             user_id=user.id,
-            detail={"delivery_attempted": _send_result.sent, "provider": _send_result.provider},
+            detail={"delivery_attempted": send_result.sent, "provider": send_result.provider},
             commit=True,
         )
 
@@ -361,10 +379,13 @@ def resend_verification(
     # verified, or whether a token was (re)generated.
     return VerificationPending(
         email=email,
-        is_verified=user.is_verified if user else False,
+        # Keep this response identical for existing, verified and unknown
+        # addresses. In particular, never expose account verification state.
+        is_verified=False,
+        delivery_status="unknown",
         message=(
-            "If an unverified account exists for this address, a new "
-            "verification email has been queued for delivery."
+            "If an unverified account exists for this address, a new verification "
+            "message will be sent when email delivery is available."
         ),
     )
 

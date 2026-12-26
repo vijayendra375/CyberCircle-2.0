@@ -31,11 +31,16 @@ import type {
   SearchResultType,
   UrlScanCreate,
   User,
+  VerificationPending,
 } from "./types";
 
 export const DEFAULT_API_BASE = "http://localhost:8000/api/v1";
 
 export function apiBaseUrl(): string {
+  // On Vercel, route browser requests through the frontend origin. This keeps
+  // session cookies first-party and avoids cross-origin browser/CORS failures.
+  if (process.env.NEXT_PUBLIC_API_PROXY === "true") return "/api/v1";
+
   const configured = process.env.NEXT_PUBLIC_API_BASE_URL;
   return (configured && configured.trim() ? configured.trim() : DEFAULT_API_BASE).replace(
     /\/+$/,
@@ -220,7 +225,14 @@ export const api = {
     login: (input: LoginInput) =>
       request<AuthResponse>("/auth/login", { method: "POST", body: input }),
     register: (input: RegisterInput) =>
-      request<AuthResponse>("/auth/register", { method: "POST", body: input }),
+      request<VerificationPending>("/auth/register", { method: "POST", body: input }),
+    verifyEmail: (token: string) =>
+      request<AuthResponse>("/auth/verify-email", { method: "POST", body: { token } }),
+    resendVerification: (email: string) =>
+      request<VerificationPending>("/auth/resend-verification", {
+        method: "POST",
+        body: { email },
+      }),
     logout: () => request<void>("/auth/logout", { method: "POST" }),
   },
   dashboard: {

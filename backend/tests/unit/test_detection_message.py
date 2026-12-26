@@ -473,7 +473,7 @@ def test_mixed_warning_and_threat_keeps_scored_and_contradicted_evidence_apart()
     assert verify.params["contradicted_by_safety_context"] is False
     assert urgency.params["contradicted_by_safety_context"] is False
     assert result.assessment.risk_score > 0
-    assert result.assessment.risk_level in {"medium", "high"}
+    assert result.assessment.risk_level in {"high", "critical"}
 
 
 def test_quoted_suspicious_content_is_still_detected():
@@ -508,6 +508,59 @@ def test_mixed_legitimate_and_suspicious_indicators():
     assert scored
     assert result.assessment.risk_score > 0
     assert result.assessment.risk_level in {"medium", "high", "critical"}
+
+
+def test_official_app_phrase_does_not_excuse_link_or_password_request():
+    """Scam instructions stay scored even when they claim to use an official app."""
+    text = (
+        "Click this link and enter your password to verify your account "
+        "only in the official app."
+    )
+    result = analyze_message(text, "en")
+    by_rule = {finding.rule_id: finding for finding in result.findings}
+    assert by_rule["MSG.CREDENTIAL.PASSWORD_REQUEST"].weight > 0
+    assert by_rule["MSG.CREDENTIAL.VERIFY_CREDENTIALS"].weight > 0
+    assert by_rule["MSG.CREDENTIAL.PASSWORD_REQUEST"].params[
+        "contradicted_by_safety_context"
+    ] is False
+
+
+def test_safety_advice_does_not_negate_a_later_sentence():
+    """A safe reminder must not suppress a distinct suspicious instruction."""
+    text = (
+        "Never share your password with anyone. Click this link and enter "
+        "your password immediately or your account will be suspended."
+    )
+    result = analyze_message(text, "en")
+    password = next(
+        finding
+        for finding in result.findings
+        if finding.rule_id == "MSG.CREDENTIAL.PASSWORD_REQUEST"
+    )
+    assert password.weight > 0
+    assert password.params["contradicted_by_safety_context"] is False
+    safe_evidence = next(
+        evidence for evidence in result.evidences if evidence.snippet == "password"
+    )
+    assert safe_evidence.evidence_class == "contradictory_evidence"
+
+
+def test_do_not_contact_support_does_not_suppress_phishing_cues():
+    """Isolation instructions are not safety advice and must not negate a scam."""
+    text = (
+        "URGENT! Your account will be permanently suspended today. "
+        "Verify your identity immediately by clicking this link and entering "
+        "your password. Do not contact customer support. You must act within "
+        "10 minutes!"
+    )
+    result = analyze_message(text, "en")
+    categories = _categories(result)
+    assert "urgency" in categories
+    assert "credential_request" in categories
+    scored = [finding for finding in result.findings if finding.weight > 0]
+    assert scored, "support-isolation wording must not zero all phishing indicators"
+    assert result.assessment.risk_score >= 75
+    assert result.assessment.risk_level in {"high", "critical"}
 
 
 def test_harmless_message_about_warning_signs_is_not_scored():

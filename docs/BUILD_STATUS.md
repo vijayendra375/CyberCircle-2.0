@@ -1,15 +1,33 @@
 # BUILD STATUS — CyberCircle 2.0
 
+Last updated: 2026-12-25 — UAT-discovered detector regression investigation.
+The message safety-context guard previously treated any nearby generic negation
+(e.g. "Do not contact customer support") as a protective warning and could
+zero-weight unrelated phishing cues. A branch patch now requires generic
+negation to govern a credential-disclosure action, with a regression test for
+the observed phishing message. **Patch committed but automated tests have NOT
+yet been run; do not mark this defect fixed or deploy until the backend suite,
+detection evaluation and preview smoke test pass.**
+
+
 Honest, up-to-date record of progress. Updated whenever work lands or
 requirements change. **No feature is marked complete without test evidence**
 (AGENTS.md §11).
 
-Last updated: 2026-12-24 (backend security & reliability hardening: AUTH-1/AUTH-2
+Last updated: 2026-12-25 (auth/email verification patch prepared on branch
+fix/auth-verification-smtp: frontend registration no longer applies a session to
+a pending account; explicit verification/resend UI added; backend delivery status
+made truthful; SMTP network errors and incomplete settings handled; regression
+tests added but NOT YET RUN. This branch is not deployed. Production SMTP values
+have not been independently verified.
+
+Previous: 2026-12-24 (backend security & reliability hardening: AUTH-1/AUTH-2
 fixed — concurrent duplicate registration now returns generic 422 without a
 traceback, canonical NFKC email normalization blocks fullwidth duplicate
 accounts; final pass fixed DET-1 safety-context false negatives, CC-002 dummy
 hash timing, AUTH-3 >72-byte password 500; full backend suite 693 passed, Ruff
 check/format clean on touched files; stale bare-domain privacy note corrected).
+
 Previous: 2026-12-20 (frontend
 remediation & hardening pass, Agent B: CC-004/CC-005 fixed, Phase 4/5 frontend
 status synchronised with live E2E evidence, Feature 40 frontend delivered

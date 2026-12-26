@@ -13,7 +13,13 @@ import {
 
 import { api, errorMessage, isApiError, setCsrfToken } from "@/lib/api";
 import { consumeIntentionalSignOut, markIntentionalSignOut } from "@/lib/session";
-import type { AuthResponse, LoginInput, RegisterInput, User } from "@/lib/types";
+import type {
+  AuthResponse,
+  LoginInput,
+  RegisterInput,
+  User,
+  VerificationPending,
+} from "@/lib/types";
 
 interface AuthContextValue {
   user: User | null;
@@ -26,7 +32,9 @@ interface AuthContextValue {
    */
   sessionError: string | null;
   login: (input: LoginInput) => Promise<User>;
-  register: (input: RegisterInput) => Promise<User>;
+  register: (input: RegisterInput) => Promise<VerificationPending>;
+  verifyEmail: (token: string) => Promise<User>;
+  resendVerification: (email: string) => Promise<VerificationPending>;
   logout: () => Promise<void>;
   /** Clears local auth state after the server revoked the session (privacy deletion). */
   clearSession: () => void;
@@ -132,12 +140,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const register = useCallback(
-    async (input: RegisterInput) => {
-      const auth = await api.auth.register(input);
+    async (input: RegisterInput) => api.auth.register(input),
+    [],
+  );
+
+  const verifyEmail = useCallback(
+    async (token: string) => {
+      const auth = await api.auth.verifyEmail(token);
       applyAuth(auth);
       return auth.user;
     },
     [applyAuth],
+  );
+
+  const resendVerification = useCallback(
+    async (email: string) => api.auth.resendVerification(email),
+    [],
   );
 
   const logout = useCallback(async () => {
@@ -169,6 +187,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionError,
       login,
       register,
+      verifyEmail,
+      resendVerification,
       logout,
       clearSession,
       updateUser,
@@ -180,6 +200,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionError,
       login,
       register,
+      verifyEmail,
+      resendVerification,
       logout,
       clearSession,
       updateUser,

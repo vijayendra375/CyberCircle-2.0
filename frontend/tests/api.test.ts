@@ -1,17 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, api, getCsrfToken, setCsrfToken } from "@/lib/api";
+import { ApiError, api, apiBaseUrl, getCsrfToken, setCsrfToken } from "@/lib/api";
 
 const fetchMock = vi.fn();
 
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
+  vi.stubEnv("NEXT_PUBLIC_API_PROXY", "false");
   setCsrfToken(null);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   setCsrfToken(null);
 });
 
@@ -40,6 +42,14 @@ function headersOf(init: RequestInit): Record<string, string> {
 }
 
 describe("API client", () => {
+  it("uses a same-origin API path when the deployment proxy is enabled", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_PROXY", "true");
+    expect(apiBaseUrl()).toBe("/api/v1");
+    fetchMock.mockResolvedValueOnce(jsonResponse({}));
+    await api.auth.me();
+    expect(lastCall().url).toBe("/api/v1/auth/me");
+  });
+
   it("attaches the in-memory CSRF token to unsafe requests only", async () => {
     setCsrfToken("csrf-token-1");
     fetchMock.mockResolvedValueOnce(

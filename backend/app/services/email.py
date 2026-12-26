@@ -122,7 +122,7 @@ class SmtpEmailSender:
                 if self._user and self._password:
                     server.login(self._user, self._password)
                 server.send_message(message)
-        except smtplib.SMTPException:
+        except (smtplib.SMTPException, OSError, TimeoutError):
             return EmailSendResult(
                 sent=False,
                 provider="smtp",
@@ -135,7 +135,7 @@ class SmtpEmailSender:
         return EmailSendResult(
             sent=True,
             provider="smtp",
-            message="Verification email queued for delivery.",
+            message="The SMTP server accepted the verification email for delivery.",
         )
 
 
@@ -153,6 +153,19 @@ def build_email_sender(
     Returns an :class:`SmtpEmailSender` when ``smtp_host`` is set, otherwise
     :class:`NoopEmailSender` (honest unavailable state, no fake delivery).
     """
+    if not smtp_host or not smtp_host.strip():
+        return NoopEmailSender()
+
+    # A sender address is required, and SMTP authentication must be supplied
+    # as a complete pair. Never attempt a connection with partial credentials.
+    if (
+        not smtp_from
+        or not smtp_from.strip()
+        or smtp_from.strip().lower().endswith("@localhost")
+        or bool(smtp_user.strip()) != bool(smtp_password)
+    ):
+        return NoopEmailSender()
+
     if smtp_host and smtp_host.strip():
         return SmtpEmailSender(
             host=smtp_host,
