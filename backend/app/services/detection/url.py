@@ -600,7 +600,7 @@ URL_RULES: list[UrlRule] = [
         title="Hexadecimal-encoded IP address",
         description="Hostname is a hexadecimal number representing an IP address",
         severity="medium",
-        weight=15,
+        weight=25,
         check=_check_hex_decimal_ip,
         limitations="Uncommon but possible in obfuscation.",
     ),

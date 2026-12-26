@@ -530,3 +530,10 @@ deployed end-to-end verification before release.
 **Context:** The synthetic URL regression corpus labels standalone shortener, IP-literal, suspicious-TLD and excessive-subdomain examples as suspicious and requires a score of at least 25. The rules emitted their expected categories, but individual weights (10–15) left five fixtures below the binary evaluation threshold. This produced 0.792 recall despite 100% expected-category coverage.
 **Decision:** Raise the four corresponding URL rule weights to 25 and classify suspicious-TLD and excessive-subdomain findings as medium caution. This is a verification warning, not a maliciousness verdict: rule limitations remain in finding text, reputation remains unavailable, and URLs are never fetched or resolved. Add a dataset-driven assertion that every suspicious URL fixture reaches the medium caution threshold. Keep the 0.99 recall and 0.10 false-positive guards unchanged.
 **Consequences:** These single-signal URLs now produce a medium caution score. Some legitimate shorteners, IP-hosted services, uncommon-TLD sites or deeply nested domains may also merit user verification; the UI must continue to explain that these signals are not proof of maliciousness. Synthetic corpus success is a regression check, not a real-world accuracy estimate.
+
+
+### D-028 — Hexadecimal IP host uses the same caution threshold as decimal IP
+**Status:** accepted · 2026-12-26
+**Context:** CI #58 showed the hexadecimal IP fixture `http://0xc0a80101/admin` was categorized correctly but remained at score 15 because its rule weight differed from the decimal-IP rule.
+**Decision:** Align the hexadecimal-IP rule weight to 25. This is a medium caution prompt only; the application does not resolve, fetch, or classify the destination as confirmed malicious. Keep the synthetic recall and false-positive guards unchanged.
+**Consequences:** Some unusual but legitimate hexadecimal-host use cases may receive a caution warning. The finding must retain its limitation text.

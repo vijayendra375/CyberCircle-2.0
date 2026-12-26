@@ -516,3 +516,8 @@ Academy backend work).
 - Adjusted the four corresponding structural rule weights to the medium caution threshold (25); suspicious-TLD and excessive-subdomain findings now explicitly use medium severity. This is a verification warning, not proof of maliciousness. Rule limitations remain visible; no reputation lookup or URL fetching was introduced.
 - Strengthened the URL fixture test so each suspicious sample must meet the existing score threshold. The 0.99 recall / 0.10 FPR evaluation guards were not weakened.
 - Pending: GitHub Actions must validate this patch. Broader corpus testing and independent real-world accuracy assessment remain outstanding.
+
+
+## 2026-12-26 — Hexadecimal IP threshold correction
+
+CI #58 isolated the final missed suspicious URL fixture: `url-susp-09` (`http://0xc0a80101/admin`) had the expected `url_structure` finding but its rule weight was 15, below the medium caution threshold. Aligned HEX_IP weight to 25 (matching DECIMAL_IP). The 0.99 recall and 0.10 false-positive gates remain unchanged. Awaiting CI validation; no production deployment.
