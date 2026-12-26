@@ -10,9 +10,10 @@ Two guards, both honest and quota-protective (feature 25 / H2):
   (rolling windows), configured from settings
   (``AI_DAILY_REQUEST_LIMIT`` / ``AI_USER_HOURLY_LIMIT``).
 
-State is process-lifetime (in-memory): a restart clears the guards. That
-is deliberate for this single-process demonstration — durable quota state
-would need a new table/migration and is listed as follow-up work.
+The circuit breaker is process-lifetime and in-memory. RequestCaps is the
+in-memory quota implementation used by development/tests; production
+PostgreSQL deployments reserve daily and per-user quota slots atomically in
+the shared rate_limit_buckets table (migration c3d4e5f6a7b8).
 
 Status mapping (the existing ``AiStatus`` enum is NOT renamed, per
 maintainer decision; see docs/DECISIONS.md):
