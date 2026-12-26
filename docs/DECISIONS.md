@@ -54,8 +54,9 @@ Production IdP/HTTPS/MFA explicitly out of scope and recorded as limitation.
 needs per-route request limits and progressive login lockout.
 **Decision:** Production uses atomic PostgreSQL upserts in `rate_limit_buckets`
 for shared fixed-window route counters and durable account+client / client-global
-login lockouts. Keys are SHA-256 hashed before storage. Development and tests
-retain the in-memory sliding-window implementation for deterministic isolation.
+login lockouts, and global-daily / per-user-hourly AI quota reservations. Keys
+are SHA-256 hashed before storage. Development and tests retain the in-memory
+sliding-window implementation for deterministic isolation.
 **Consequences:** Production requires migration `c3d4e5f6a7b8`; if the shared
 database control cannot be reached, unsafe requests fail closed with HTTP 503.
 The production counter is fixed-window (not sliding-window), and database
