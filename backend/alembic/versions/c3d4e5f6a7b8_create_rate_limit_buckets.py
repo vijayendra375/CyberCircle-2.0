@@ -22,6 +22,7 @@ def upgrade() -> None:
         sa.Column("key_hash", sa.String(length=64), primary_key=True, nullable=False),
         sa.Column("window_started_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("hit_count", sa.Integer(), nullable=False),
+        sa.Column("blocked_until", sa.DateTime(timezone=True), nullable=True),
     )
 
 
