@@ -5,6 +5,7 @@ from functools import lru_cache
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 # Keys that must never be accepted in production (the shipped development
 # default and other well-known placeholders). Compared case-insensitively;
@@ -148,7 +149,7 @@ class Settings(BaseSettings):
             same_database = _same_database_target(
                 self.preview_database_url.strip(), self.database_url.strip()
             )
-        except (ValueError, TypeError):
+        except (ArgumentError, ValueError, TypeError):
             raise ValueError("Vercel preview database URLs must be valid SQLAlchemy URLs") from None
         if same_database:
             raise ValueError(
