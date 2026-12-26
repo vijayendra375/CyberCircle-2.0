@@ -564,3 +564,12 @@ fail closed.
 `NEXT_PUBLIC_API_BASE_URL`. Preview SMTP/Groq integrations are disabled unless
 preview-only credentials are configured. This code change does not alter Vercel
 settings or provision a preview database.
+
+
+## D-033 — Zero-cost isolated preview strategy (2026-12-26)
+
+**Decision:** Do not create a Supabase development branch or enable any paid compute for preview. Use a separate free-tier Supabase project for isolated preview data, and keep preview configuration fail-closed until its own database URL, signing secret, and CORS origins are securely configured. Never point preview at production data or reuse production secrets.
+
+**Constraints:** Free-tier projects may pause under inactivity and have quotas; this is a hackathon/demo constraint, not an always-on production guarantee. Do not claim zero-cost indefinitely without checking current provider limits and usage.
+
+**Status:** A separate free-tier preview project is provisioned. Credential handoff to Vercel and live preview validation remain pending.

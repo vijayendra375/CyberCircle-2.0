@@ -603,3 +603,17 @@ on the repository's configured CI Python version.
 **Gate 1 status: INCOMPLETE.** Code hardening and local verification progressed;
 deployment, preview provisioning, real inbox verification and production journey
 remain blocked. Do not certify or score Gate 1 as passed.
+
+
+## Release checkpoint — 2026-12-26 (supersedes earlier Gate 1 checkpoint)
+
+- Release branch: `gate1/release-hardening-2026-12-26`.
+- Reviewed release commit at checkpoint: `1681ed9913d5690889f4d834d8d3d201a5cc8e57`.
+- PR #8 is open as a draft against `main`; it is not merged.
+- GitHub Actions run `51964494981` completed successfully: backend tests/lint and frontend checks/build both passed. This is CI evidence for this commit, not live-service verification.
+- A separate free-tier Supabase preview project was provisioned in `ap-south-1` and reached `ACTIVE_HEALTHY`. Its database password/connection credential has not been configured in Vercel; no production database credentials were reused.
+- Vercel release preview is still blocked: backend runtime requires `PREVIEW_DATABASE_URL`, `PREVIEW_SECRET_KEY`, and `PREVIEW_CORS_ORIGINS`; frontend preview refuses to target the production backend. These fail-closed guards are intentional.
+- The Vercel frontend preview status check failed; backend preview deployment built but its health invocation failed due to missing preview configuration.
+- Live SMTP delivery, signup/verification/login/scan/logout against the isolated preview, shared rate-limit state, backup restore drill, and held-out detection benchmark remain NOT VERIFIED.
+
+**Current verdict: release code CI-green; deployed preview and production readiness NOT VERIFIED.** Do not merge or claim production-ready until the isolated preview is configured and the live journey is tested.
