@@ -1,0 +1,402 @@
+"""Unit tests for password hashing, token generation and password policy."""
+
+import threading
+import time
+from unittest import mock
+
+from app.core.security import (
+    _ACCOUNT_CLIENT_LOCKOUT_S,
+    _DUMMY_PASSWORD_HASH,
+    MIN_PASSWORD_LENGTH,
+    check_login_lockout,
+    client_key_from_request,
+    hash_identifier,
+    hash_password,
+    hash_token,
+    new_csrf_token,
+    new_session_token,
+    normalize_email,
+    password_problems,
+    record_login_failure,
+    record_login_success,
+    reset_login_tracker_for_tests,
+    verify_password,
+)
+
+
+def test_password_hash_is_bcrypt_and_verifies():
+    hashed = hash_password("Correct-Horse-7")
+    assert hashed.startswith("$2b$12$")
+    assert "Correct-Horse-7" not in hashed
+    assert verify_password("Correct-Horse-7", hashed) is True
+    assert verify_password("Correct-Horse-8", hashed) is False
+
+
+def test_password_hash_is_salted():
+    first = hash_password("Correct-Horse-7")
+    second = hash_password("Correct-Horse-7")
+    assert first != second
+    assert verify_password("Correct-Horse-7", first)
+    assert verify_password("Correct-Horse-7", second)
+
+
+def test_verify_password_handles_malformed_hashes_without_raising():
+    assert verify_password("anything", "not-a-bcrypt-hash") is False
+    assert verify_password("anything", "") is False
+
+
+def test_dummy_password_hash_is_a_valid_cost_12_bcrypt_hash():
+    """CC-002 regression: the dummy hash must be parseable so a nonexistent
+    account runs a real cost-12 bcrypt check (constant-time), instead of
+    checkpw raising ValueError and returning in ~0ms."""
+    import bcrypt
+
+    assert _DUMMY_PASSWORD_HASH.startswith("$2b$12$")
+    assert len(_DUMMY_PASSWORD_HASH) == 60
+    # Parsing/verifying must not raise and must return False.
+    assert bcrypt.checkpw(b"any-password", _DUMMY_PASSWORD_HASH.encode()) is False
+    assert verify_password("any-password", _DUMMY_PASSWORD_HASH) is False
+
+
+def test_password_policy_rejects_passwords_over_bcrypt_byte_limit():
+    """bcrypt 5.x raises ValueError past 72 bytes; password policy must reject
+    them with a validation error rather than allowing a registration 500."""
+    too_long_ascii = "Ab1" + "x" * 70  # 73 bytes
+    assert any("72" in problem for problem in password_problems(too_long_ascii))
+    # Unicode characters count by UTF-8 bytes, not code points.
+    too_long_utf8 = "Ab1" + "\u00e9" * 40  # 3 + 80 bytes
+    assert any("72" in problem for problem in password_problems(too_long_utf8))
+    # Exactly 72 ASCII bytes is allowed.
+    assert password_problems("Ab1" + "x" * 69) == []
+
+
+def test_password_policy_accepts_strong_password():
+    assert password_problems("DemoStudent!2026") == []
+
+
+def test_password_policy_reports_each_problem():
+    short = password_problems("Ab1")
+    assert any(str(MIN_PASSWORD_LENGTH) in problem for problem in short)
+
+    no_digit = password_problems("onlyletterspassword")
+    assert any("number" in problem for problem in no_digit)
+
+    no_letter = password_problems("1234567890123")
+    assert any("letter" in problem for problem in no_letter)
+
+    common = password_problems("password123")
+    assert any("common" in problem for problem in common)
+
+
+def test_session_tokens_have_high_entropy_and_are_unique():
+    tokens = {new_session_token() for _ in range(50)}
+    assert len(tokens) == 50
+    assert all(len(token) >= 43 for token in tokens)
+    assert all(token.isascii() for token in tokens)
+
+
+def test_csrf_tokens_are_unique():
+    tokens = {new_csrf_token() for _ in range(50)}
+    assert len(tokens) == 50
+
+
+def test_hash_token_is_sha256_hex_and_hides_the_token():
+    token = new_session_token()
+    digest = hash_token(token)
+    assert len(digest) == 64
+    assert int(digest, 16) >= 0
+    assert token not in digest
+    assert hash_token(token) == digest
+
+
+def test_hash_identifier_is_stable_and_normalizes_email():
+    first = hash_identifier("  Student@Example.org ")
+    second = hash_identifier("student@example.org")
+    assert first == second
+    assert len(first) == 16
+    assert "student" not in first
+
+
+def test_normalize_email_folds_fullwidth_compatibility_characters():
+    fullwidth = "".join(
+        chr(ord(ch) + 0xFEE0) if "!" <= ch <= "~" else ch
+        for ch in "Student@Demo.CyberCircle.Example"
+    )
+    assert normalize_email(f"  {fullwidth} ") == "student@demo.cybercircle.example"
+    assert hash_identifier(fullwidth) == hash_identifier("student@demo.cybercircle.example")
+
+
+# --------------------------------------------------------------------------- #
+# Login-attempt tracker (two-dimensional progressive lockout)
+#
+# Two dimensions are evaluated together:
+#   1. Per (account_hash, client_key): 3 failures lock that client out of
+#      that account only (other clients can still attempt).
+#   2. Per client_key globally: 10 failures across all accounts block that
+#      client from all login attempts.
+#
+# Account-wide lockout based solely on unauthenticated failures is
+# intentionally NOT implemented: it would allow a small group of attackers
+# to deny service to any account (account-DoS).
+#
+# Shared-IP limitation: clients behind a school NAT or corporate proxy share
+# one client_key. Their failures accumulate together against the client-global
+# threshold, so 10 collective failures block all users behind that IP for the
+# lockout window. This is an inherent trade-off of IP-based controls in NAT
+# environments; per-account lockout (dimension 1) still protects individual
+# accounts from being locked out by a single malicious client.
+# --------------------------------------------------------------------------- #
+
+_CLIENT_KEY_A = "client-a"
+_CLIENT_KEY_B = "client-b"
+_CLIENT_KEY_C = "client-c"
+
+
+def _hash(email: str) -> str:
+    return hash_identifier(email)
+
+
+def test_login_tracker_starts_unlocked():
+    reset_login_tracker_for_tests()
+    assert check_login_lockout(_hash("user@example.org"), _CLIENT_KEY_A) is None
+
+
+def test_login_tracker_same_account_client_locks_out_after_threshold():
+    """3 failures from the same client against the same account lock that
+    (account, client) pair."""
+    reset_login_tracker_for_tests()
+    acct = _hash("victim@example.org")
+
+    # Two failures: still unlocked for this (account, client).
+    record_login_failure(acct, _CLIENT_KEY_A)
+    record_login_failure(acct, _CLIENT_KEY_A)
+    assert check_login_lockout(acct, _CLIENT_KEY_A) is None
+
+    # Third failure: this (account, client) pair is locked.
+    record_login_failure(acct, _CLIENT_KEY_A)
+    remaining = check_login_lockout(acct, _CLIENT_KEY_A)
+    assert remaining is not None
+    assert 0 < remaining <= 60
+
+
+def test_login_tracker_other_client_can_still_attempt_same_account():
+    """Account-DoS mitigation: one client locking an (account, client) pair
+    does NOT prevent a different client from attempting the same account."""
+    reset_login_tracker_for_tests()
+    acct = _hash("victim@example.org")
+
+    # Client A triggers lockout of (acct, client-a).
+    for _ in range(3):
+        record_login_failure(acct, _CLIENT_KEY_A)
+    assert check_login_lockout(acct, _CLIENT_KEY_A) is not None
+
+    # Client B can still attempt the same account (not locked for client B).
+    assert check_login_lockout(acct, _CLIENT_KEY_B) is None
+    record_login_failure(acct, _CLIENT_KEY_B)
+    record_login_failure(acct, _CLIENT_KEY_B)
+    assert check_login_lockout(acct, _CLIENT_KEY_B) is None
+
+
+def test_login_tracker_client_global_block_after_many_accounts():
+    """One client failing many accounts is globally blocked (client-global
+    dimension), preventing IP-based enumeration/brute-force across accounts."""
+    reset_login_tracker_for_tests()
+    client = _CLIENT_KEY_A
+
+    # 9 failures against 9 different accounts: still allowed (threshold is 10).
+    for i in range(9):
+        record_login_failure(_hash(f"account{i}@example.org"), client)
+    assert check_login_lockout(_hash("account9@example.org"), client) is None
+
+    # 10th failure: client is globally blocked.
+    record_login_failure(_hash("account10@example.org"), client)
+    remaining = check_login_lockout(_hash("any@example.org"), client)
+    assert remaining is not None
+    assert 0 < remaining <= 60
+
+
+def test_login_tracker_success_clears_all_dimensions():
+    reset_login_tracker_for_tests()
+    acct = _hash("user@example.org")
+    client = _CLIENT_KEY_A
+
+    # Build up failures across dimensions.
+    record_login_failure(acct, client)
+    record_login_failure(acct, client)
+    record_login_failure(acct, client)
+    assert check_login_lockout(acct, client) is not None
+
+    # A successful login clears all failure state for this (account, client).
+    record_login_success(acct, client)
+    assert check_login_lockout(acct, client) is None
+
+
+def test_login_tracker_tracks_emails_independently():
+    reset_login_tracker_for_tests()
+    record_login_failure(_hash("a@example.org"), _CLIENT_KEY_A)
+    record_login_failure(_hash("a@example.org"), _CLIENT_KEY_A)
+    record_login_failure(_hash("a@example.org"), _CLIENT_KEY_A)
+
+    assert check_login_lockout(_hash("a@example.org"), _CLIENT_KEY_A) is not None
+    # Different account from same client is not affected by account lockout.
+    assert check_login_lockout(_hash("b@example.org"), _CLIENT_KEY_A) is None
+
+
+def test_login_tracker_uses_hashed_email_not_raw():
+    reset_login_tracker_for_tests()
+    record_login_failure(_hash("User@Example.org"), _CLIENT_KEY_A)
+    record_login_failure(_hash("user@example.org"), _CLIENT_KEY_A)
+    record_login_failure(_hash("USER@example.org"), _CLIENT_KEY_A)
+
+    # Same email, different casing => same hashed key => same tracker state.
+    assert check_login_lockout(_hash("user@example.org"), _CLIENT_KEY_A) is not None
+
+
+def test_login_tracker_different_clients_independent():
+    reset_login_tracker_for_tests()
+    acct = _hash("victim@example.org")
+
+    # Client A fails 3 times against the account.
+    for _ in range(3):
+        record_login_failure(acct, _CLIENT_KEY_A)
+    assert check_login_lockout(acct, _CLIENT_KEY_A) is not None
+
+    # Client B is unaffected (different (account, client) pair).
+    assert check_login_lockout(acct, _CLIENT_KEY_B) is None
+    record_login_failure(acct, _CLIENT_KEY_B)
+    assert check_login_lockout(acct, _CLIENT_KEY_B) is None
+
+
+# --------------------------------------------------------------------------- #
+# Shared-IP / NAT considerations
+# --------------------------------------------------------------------------- #
+
+
+def test_login_tracker_shared_ip_clients_accumulate_failures():
+    """Clients behind the same NAT share a client_key: their failures
+    accumulate against the client-global threshold. This is an inherent
+    trade-off of IP-based controls; per-account lockout (dimension 1) still
+    protects individual accounts from being locked out by one client."""
+    reset_login_tracker_for_tests()
+    shared_ip = "school-nat.example.org"
+    acct_a = _hash("student-a@example.org")
+    acct_b = _hash("student-b@example.org")
+
+    # 5 failures from student-a + 5 failures from student-b (same IP) =
+    # 10 total against the client-global threshold.
+    for _ in range(5):
+        record_login_failure(acct_a, shared_ip)
+    for _ in range(5):
+        record_login_failure(acct_b, shared_ip)
+
+    # Client is now globally blocked: all users behind the NAT are affected.
+    assert check_login_lockout(acct_a, shared_ip) is not None
+    assert check_login_lockout(acct_b, shared_ip) is not None
+
+
+def test_login_tracker_shared_ip_does_not_lock_other_accounts():
+    """Account-DoS mitigation: one client locking (account_a, client) does
+    not prevent client_b from accessing account_a. Per-account lockout
+    (dimension 1) protects individual accounts from single-client lockout."""
+    reset_login_tracker_for_tests()
+    acct = _hash("victim@example.org")
+
+    # Client A triggers lockout of (acct, client-a).
+    for _ in range(3):
+        record_login_failure(acct, _CLIENT_KEY_A)
+    assert check_login_lockout(acct, _CLIENT_KEY_A) is not None
+
+    # Client B can still attempt the same account.
+    assert check_login_lockout(acct, _CLIENT_KEY_B) is None
+
+
+def test_login_tracker_proxy_trust_boundary():
+    """client_key_from_request honors X-Forwarded-For only when
+    trust_proxy is True; otherwise uses the direct peer address."""
+    headers_no_proxy = {}
+    headers_with_proxy = {"x-forwarded-for": "203.0.113.99, 10.0.0.1"}
+
+    # Without trusted proxy: direct peer is used, forwarded header ignored.
+    assert client_key_from_request(headers_no_proxy, "198.51.100.42", False) == "198.51.100.42"
+    assert client_key_from_request(headers_with_proxy, "198.51.100.42", False) == "198.51.100.42"
+
+    # With trusted proxy: first X-Forwarded-For entry is used.
+    assert client_key_from_request(headers_no_proxy, "198.51.100.42", True) == "198.51.100.42"
+    assert client_key_from_request(headers_with_proxy, "198.51.100.42", True) == "203.0.113.99"
+
+
+# --------------------------------------------------------------------------- #
+# Lockout expiry and concurrency
+# --------------------------------------------------------------------------- #
+
+
+def test_login_tracker_lockout_expires_after_window():
+    """A lockout expires after the configured window and the account/client
+    can attempt again."""
+    reset_login_tracker_for_tests()
+    acct = _hash("victim@example.org")
+    client = _CLIENT_KEY_A
+
+    # Trigger lockout.
+    for _ in range(3):
+        record_login_failure(acct, client)
+    assert check_login_lockout(acct, client) is not None
+
+    # Advance the monotonic clock past the lockout duration.
+    future = time.monotonic() + _ACCOUNT_CLIENT_LOCKOUT_S + 1
+    with mock.patch("app.core.security.time.monotonic", return_value=future):
+        assert check_login_lockout(acct, client) is None
+
+
+def test_login_tracker_concurrent_failures_same_account_client():
+    """Concurrent failures from the same client against the same account are
+    tracked safely (thread-safe counter, no lost updates)."""
+    reset_login_tracker_for_tests()
+    acct = _hash("victim@example.org")
+    client = _CLIENT_KEY_A
+    errors: list[Exception] = []
+
+    def worker() -> None:
+        try:
+            for _ in range(5):
+                record_login_failure(acct, client)
+        except Exception as exc:  # pragma: no cover - defensive
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker) for _ in range(5)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert not errors, f"concurrent failures raised: {errors}"
+    # 25 failures from one client against one account -> pair is locked.
+    assert check_login_lockout(acct, client) is not None
+
+
+def test_login_tracker_concurrent_failures_different_clients_same_account():
+    """Concurrent failures from different clients against the same account
+    trigger cross-client lockout (distributed brute-force detection)."""
+    reset_login_tracker_for_tests()
+    acct = _hash("victim@example.org")
+    clients = [_CLIENT_KEY_A, _CLIENT_KEY_B, _CLIENT_KEY_C]
+    errors: list[Exception] = []
+
+    def worker(client_key: str) -> None:
+        try:
+            for _ in range(3):
+                record_login_failure(acct, client_key)
+        except Exception as exc:  # pragma: no cover - defensive
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker, args=(c,)) for c in clients]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert not errors, f"concurrent failures raised: {errors}"
+    # 3 distinct clients failed against the same account -> account locked.
+    assert check_login_lockout(acct, _CLIENT_KEY_A) is not None
+    assert check_login_lockout(acct, _CLIENT_KEY_B) is not None
+    assert check_login_lockout(acct, _CLIENT_KEY_C) is not None

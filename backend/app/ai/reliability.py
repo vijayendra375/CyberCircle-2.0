@@ -1,0 +1,152 @@
+"""Process-lifetime reliability guards for the optional AI explainer.
+
+Two guards, both honest and quota-protective (feature 25 / H2):
+
+- ``CircuitBreaker``: 3 consecutive provider failures open the breaker;
+  while open, NO external AI call is made and the deterministic
+  explanation stands. After a 60 s cooldown the breaker half-opens (one
+  trial call; one further failure reopens it immediately).
+- ``RequestCaps``: a global daily call cap and a per-user hourly cap
+  (rolling windows), configured from settings
+  (``AI_DAILY_REQUEST_LIMIT`` / ``AI_USER_HOURLY_LIMIT``).
+
+State is process-lifetime (in-memory): a restart clears the guards. That
+is deliberate for this single-process demonstration — durable quota state
+would need a new table/migration and is listed as follow-up work.
+
+Status mapping (the existing ``AiStatus`` enum is NOT renamed, per
+maintainer decision; see docs/DECISIONS.md):
+- breaker open            -> ``failed`` (message explains the breaker)
+- daily/user cap reached  -> ``failed`` (message explains the quota)
+
+The clock is injectable so tests are instant and deterministic.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+
+BREAKER_FAILURE_THRESHOLD = 3
+BREAKER_COOLDOWN_S = 60.0
+
+# Safe defaults; override via AI_DAILY_REQUEST_LIMIT / AI_USER_HOURLY_LIMIT.
+DEFAULT_DAILY_REQUEST_LIMIT = 200
+DEFAULT_USER_HOURLY_LIMIT = 20
+
+
+class CircuitBreaker:
+    """Consecutive-failure breaker with a cooldown half-open trial."""
+
+    def __init__(
+        self,
+        failure_threshold: int = BREAKER_FAILURE_THRESHOLD,
+        cooldown_s: float = BREAKER_COOLDOWN_S,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._threshold = failure_threshold
+        self._cooldown_s = cooldown_s
+        self._clock = clock
+        self._consecutive_failures = 0
+        self._opened_at: float | None = None
+
+    @property
+    def is_open(self) -> bool:
+        if self._opened_at is None:
+            return False
+        if self._clock() - self._opened_at >= self._cooldown_s:
+            # Half-open: allow one trial call; a further failure reopens.
+            self._opened_at = None
+            self._consecutive_failures = self._threshold - 1
+            return False
+        return True
+
+    def record_success(self) -> None:
+        self._consecutive_failures = 0
+        self._opened_at = None
+
+    def record_failure(self) -> None:
+        self._consecutive_failures += 1
+        if self._consecutive_failures >= self._threshold:
+            self._opened_at = self._clock()
+
+    @property
+    def consecutive_failures(self) -> int:
+        return self._consecutive_failures
+
+
+class RequestCaps:
+    """Rolling-window call caps: global daily + per-user hourly."""
+
+    def __init__(
+        self,
+        daily_limit: int = DEFAULT_DAILY_REQUEST_LIMIT,
+        user_hourly_limit: int = DEFAULT_USER_HOURLY_LIMIT,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._daily_limit = daily_limit
+        self._user_hourly_limit = user_hourly_limit
+        self._clock = clock
+        self._daily_calls: list[datetime] = []
+        self._user_calls: dict[int, list[datetime]] = {}
+
+    def _prune(self, now: datetime) -> None:
+        day_ago = now - timedelta(hours=24)
+        hour_ago = now - timedelta(hours=1)
+        self._daily_calls = [t for t in self._daily_calls if t > day_ago]
+        for user_id in list(self._user_calls):
+            kept = [t for t in self._user_calls[user_id] if t > hour_ago]
+            if kept:
+                self._user_calls[user_id] = kept
+            else:
+                del self._user_calls[user_id]
+
+    @property
+    def daily_exceeded(self) -> bool:
+        self._prune(self._clock())
+        return len(self._daily_calls) >= self._daily_limit
+
+    @property
+    def user_hourly_exceeded_map(self) -> Callable[[int], bool]:
+        def exceeded(user_id: int) -> bool:
+            self._prune(self._clock())
+            return len(self._user_calls.get(user_id, ())) >= self._user_hourly_limit
+
+        return exceeded
+
+    def record_call(self, user_id: int) -> None:
+        now = self._clock()
+        self._daily_calls.append(now)
+        self._user_calls.setdefault(user_id, []).append(now)
+
+
+# --- Process-lifetime singletons (tests reset them) ------------------------ #
+
+_breaker: CircuitBreaker | None = None
+_caps: RequestCaps | None = None
+
+
+def get_breaker(clock: Callable[[], float] = time.monotonic) -> CircuitBreaker:
+    global _breaker
+    if _breaker is None:
+        _breaker = CircuitBreaker(clock=clock)
+    return _breaker
+
+
+def get_caps(
+    daily_limit: int = DEFAULT_DAILY_REQUEST_LIMIT,
+    user_hourly_limit: int = DEFAULT_USER_HOURLY_LIMIT,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> RequestCaps:
+    global _caps
+    if _caps is None:
+        _caps = RequestCaps(daily_limit, user_hourly_limit, clock)
+    return _caps
+
+
+def reset_guards_for_tests() -> None:
+    """Test hook: drop the singletons so each test starts fresh."""
+    global _breaker, _caps
+    _breaker = None
+    _caps = None

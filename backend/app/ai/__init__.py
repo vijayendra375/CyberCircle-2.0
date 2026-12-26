@@ -1,0 +1,1 @@
+"""Top-level AI utilities (currently: the operator provider check)."""

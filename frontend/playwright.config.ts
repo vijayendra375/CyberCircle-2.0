@@ -1,0 +1,58 @@
+import { defineConfig, devices } from "@playwright/test";
+
+const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+const apiURL = process.env.E2E_API_URL ?? "http://127.0.0.1:8000/api/v1";
+
+export default defineConfig({
+  testDir: "./e2e",
+  timeout: 45_000,
+  expect: { timeout: 10_000 },
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  reporter: [["list"]],
+  use: {
+    baseURL,
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+    // The app disables smooth scrolling under prefers-reduced-motion, which
+    // also keeps actionability checks deterministic while Playwright scrolls.
+    reducedMotion: "reduce",
+  },
+  projects: [
+    // Signs in once and saves e2e/.auth/student.json so the suite stays well
+    // below the backend auth rate limit (10 login POSTs/minute).
+    { name: "setup", testMatch: /auth\.setup\.ts$/ },
+    // Phase 5 lifecycle tests need a moderator session too (approval flow).
+    { name: "setup-moderator", testMatch: /auth\.setup\.moderator\.ts$/ },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"], storageState: "e2e/.auth/student.json" },
+      dependencies: ["setup", "setup-moderator"],
+    },
+    {
+      name: "mobile-chromium",
+      use: { ...devices["Pixel 7"], storageState: "e2e/.auth/student.json" },
+      dependencies: ["setup", "setup-moderator"],
+    },
+  ],
+  webServer: [
+    {
+      command: ".venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000",
+      cwd: "../backend",
+      url: `${apiURL}/health`,
+      reuseExistingServer: true,
+      timeout: 60_000,
+    },
+    {
+      command: "cmd /c npm run dev",
+      cwd: ".",
+      // Demo mode is opt-in in production builds (H3); the e2e suite runs
+      // against the seeded demo database and needs the demo sign-in helper.
+      env: { ...process.env, NEXT_PUBLIC_DEMO_MODE: "true" },
+      url: `${baseURL}/login`,
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+  ],
+});
