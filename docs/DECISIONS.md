@@ -49,13 +49,17 @@ a write per request window (mitigated by sliding `last_seen_at` update throttle)
 Production IdP/HTTPS/MFA explicitly out of scope and recorded as limitation.
 
 ### D-005 — Custom rate limiter instead of `slowapi`
-**Status:** accepted · 2026-12-19
-**Context:** `slowapi` latest is 0.1.10 (stale, pulls `limits`); FastAPI 0.168
-compatibility unverified; requirement is modest (per-route sliding window).
-**Decision:** ~60-line in-memory sliding-window middleware in `core/ratelimit.py`,
-keyed by (route class, hashed IP), audit-logged denials, `Retry-After` header.
-**Consequences:** Per-process only — documented limitation for multi-instance
-deployment; trivially unit-testable; no stale dependency risk.
+**Status:** accepted · revised 2026-12-26
+**Context:** `slowapi` latest is 0.1.10 (stale, pulls `limits`); the application
+needs per-route request limits and progressive login lockout.
+**Decision:** Production uses atomic PostgreSQL upserts in `rate_limit_buckets`
+for shared fixed-window route counters and durable account+client / client-global
+login lockouts. Keys are SHA-256 hashed before storage. Development and tests
+retain the in-memory sliding-window implementation for deterministic isolation.
+**Consequences:** Production requires migration `c3d4e5f6a7b8`; if the shared
+database control cannot be reached, unsafe requests fail closed with HTTP 503.
+The production counter is fixed-window (not sliding-window), and database
+availability/connection capacity are now part of the request security path.
 
 ### D-006 — Deterministic-first detection and scoring
 **Status:** accepted · 2026-12-19
