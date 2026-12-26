@@ -1,5 +1,35 @@
 # BUILD STATUS — CyberCircle 2.0
 
+## Release hardening checkpoint — 2026-12-26
+
+**Branch:** `gate1/release-hardening-2026-12-26`
+**Commit:** `5e03f41fcd6caa4377c92e95859946fc4cc3f7a5`
+**PR:** [#8](https://github.com/vijayendra375/CyberCircle-2.0/pull/8), open/draft/unmerged.
+
+### Verified on this commit
+- GitHub Actions run `51963853766`: frontend and backend jobs **PASS**.
+- Frontend: 158 tests / 20 files; ESLint, TypeScript and Next.js production build passed.
+- Backend: 766 pytest tests passed (11 warnings); Ruff passed.
+- Academy whole-message evidence-selection regression fixed; full backend CI passed afterward.
+
+### Deployment verification — BLOCKED
+- Vercel frontend preview failed at `next.config.ts`: its preview API base resolves to the production backend. The guard correctly rejects this unsafe configuration; do not bypass it.
+- Vercel backend preview build reached `READY`, but `/api/v1/health` returned HTTP 500 `FUNCTION_INVOCATION_FAILED`. Root cause is not established; build success is not runtime success.
+- A separately provisioned preview database, preview-only signing secret and preview CORS origins are not yet verified.
+- Live signup → inbox verification → login → scan → logout has not been verified against a healthy isolated preview. SMTP delivery and backup restoration remain unverified.
+
+### Remaining production blockers
+1. Provision isolated preview PostgreSQL and preview-only credentials; configure the matching frontend preview API URL.
+2. Diagnose the backend preview runtime 500 and pass health/deep-health checks.
+3. Run synthetic-account auth and scan E2E, including actual inbox verification; confirm preview data cannot appear in production.
+4. Replace process-local rate-limit and login-lockout state with shared durable controls before multi-instance/serverless production.
+5. Review CSP report-only findings before considering enforcement.
+6. Complete backup restore drill, held-out detector benchmark and operational review.
+
+**Release decision:** CI is green, but this is **not production-ready**. PR #8 remains draft/unmerged; no production deployment or production database change was performed.
+
+---
+
 Last updated: 2026-12-25 — UAT-discovered detector regression investigation.
 The message safety-context guard previously treated any nearby generic negation
 (e.g. "Do not contact customer support") as a protective warning and could
