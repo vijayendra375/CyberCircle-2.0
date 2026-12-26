@@ -147,7 +147,11 @@ def test_installable_download_links_are_cautioned_not_declared_malware(url):
     assert findings
     assert findings[0].severity == "medium"
     assert findings[0].weight == 15
-    assert "not a malware" in findings[0].limitations.lower()
+    evidence = next(
+        ev for ev in result.evidences
+        if ev.finding_rule_id == "URL.DOWNLOAD.INSTALLABLE_PACKAGE"
+    )
+    assert "not a malware" in evidence.notes.lower()
 
 
 def test_ordinary_web_pages_are_not_installable_downloads():
@@ -427,7 +431,7 @@ def test_rule_registry_is_consistent():
     ids = [rule.rule_id for rule in URL_RULES]
     assert len(ids) == len(set(ids))
     valid_categories = {
-        "url_structure", "lookalike_domain", "homograph", "shortener",
+        "url_structure", "lookalike_domain", "homograph", "shortener", "download_link",
     }
     for rule in URL_RULES:
         assert rule.category in valid_categories
