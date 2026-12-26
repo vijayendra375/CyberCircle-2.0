@@ -71,11 +71,10 @@ def test_reset_clears_state(clock):
 
 
 def test_persistent_hit_shares_counter_across_database_sessions():
-    from sqlalchemy import create_engine, select
-    from sqlalchemy.orm import Session
-
     from app.core.ratelimit import persistent_hit
     from app.models.security import RateLimitBucket
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
 
     engine = create_engine("sqlite://")
     RateLimitBucket.__table__.create(engine)
