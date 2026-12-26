@@ -250,8 +250,20 @@ def test_resend_verification(tmp_path):
         )
         assert resend.status_code == 202, resend.text
         assert resend.json()["is_verified"] is False
+        first_resend_token = sender.last_token
+        assert first_resend_token != first_token
 
-    # The new token differs from the first (new token generated).
+        # Immediate repeated requests receive the same generic response but
+        # must not rotate the token or send another email during the cooldown.
+        repeated = http.post(
+            f"{API}/auth/resend-verification", json={"email": email}
+        )
+        assert repeated.status_code == 202
+        assert repeated.json() == resend.json()
+        assert sender.calls == 2  # registration + exactly one resend
+        assert sender.last_token == first_resend_token
+
+    # The new token differs from the registration token and remains usable.
     assert sender.last_token != first_token
 
     # New token verifies successfully.

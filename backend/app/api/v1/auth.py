@@ -29,9 +29,9 @@ from app.core.security import (
     record_login_success,
     verify_password,
 )
-from app.core.time import utcnow
+from app.core.time import as_aware, utcnow
 from app.models.enums import Role
-from app.models.user import PrivacySettings, User, UserSession
+from app.models.user import AuditLog, PrivacySettings, User, UserSession
 from app.schemas.auth import (
     AuthMeOut,
     LoginRequest,
@@ -50,6 +50,10 @@ from app.services.verification import (
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+# Durable per-account cooldown prevents repeated verification-email sends across
+# process restarts and serverless instances. The audit row is the persisted marker.
+_VERIFICATION_RESEND_COOLDOWN_SECONDS = 60
 
 
 def _get_email_sender(settings) -> object:
@@ -332,12 +336,38 @@ def resend_verification(
     settings = request.app.state.settings
     email = normalize_email(payload.email)
 
-    user = db.scalar(select(User).where(User.email == email))
+    # Lock the account row while checking/updating its resend marker. On
+    # PostgreSQL this serializes concurrent requests for the same account;
+    # SQLite ignores FOR UPDATE but remains suitable for local tests.
+    user = db.scalar(select(User).where(User.email == email).with_for_update())
 
-    # Only resend for existing, active, unverified accounts. Rate limiting
-    # (auth route class) prevents abuse; a new token invalidates the previous
-    # one (single-use semantics).
-    can_resend = user is not None and user.is_active and not user.is_verified
+    # Persisted cooldown: unlike the middleware's process-local IP limiter,
+    # this per-account guard survives restarts and applies across instances.
+    last_resend_at = None
+    if user is not None:
+        last_resend_at = db.scalar(
+            select(AuditLog.created_at)
+            .where(
+                AuditLog.user_id == user.id,
+                AuditLog.action == "auth.verification_resend",
+            )
+            .order_by(AuditLog.created_at.desc())
+            .limit(1)
+        )
+    cooldown_active = (
+        last_resend_at is not None
+        and (utcnow() - as_aware(last_resend_at)).total_seconds()
+        < _VERIFICATION_RESEND_COOLDOWN_SECONDS
+    )
+
+    # Keep the public response generic for existing, verified and unknown
+    # addresses. A cooldown suppresses delivery without revealing account state.
+    can_resend = (
+        user is not None
+        and user.is_active
+        and not user.is_verified
+        and not cooldown_active
+    )
 
     if can_resend:
         token = generate_verification_token()
