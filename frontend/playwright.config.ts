@@ -2,6 +2,10 @@ import { defineConfig, devices } from "@playwright/test";
 
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 const apiURL = process.env.E2E_API_URL ?? "http://127.0.0.1:8000/api/v1";
+const backendCommand = process.platform === "win32"
+  ? ".venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000"
+  : ".venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000";
+const frontendCommand = process.platform === "win32" ? "cmd /c npm run dev" : "npm run dev";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -38,14 +42,14 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: ".venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000",
+      command: backendCommand,
       cwd: "../backend",
       url: `${apiURL}/health`,
       reuseExistingServer: true,
       timeout: 60_000,
     },
     {
-      command: "cmd /c npm run dev",
+      command: frontendCommand,
       cwd: ".",
       // Demo mode is opt-in in production builds (H3); the e2e suite runs
       // against the seeded demo database and needs the demo sign-in helper.

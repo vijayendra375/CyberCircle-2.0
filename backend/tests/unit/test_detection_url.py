@@ -472,3 +472,38 @@ def test_official_brand_domains_are_not_flagged_by_brand_token_rule(url):
     assert "URL.LOOKALIKE.BRAND_TOKEN_WITH_LURE" not in {
         finding.rule_id for finding in result.findings
     }
+
+
+def test_public_suffix_list_handles_multi_label_suffixes_offline():
+    assert _extract_registrable_domain("login.example.co.uk") == "example.co.uk"
+    assert _extract_registrable_domain("secure.example.com.au") == "example.com.au"
+    assert _extract_registrable_domain("portal.example.co.in") == "example.co.in"
+
+
+@pytest.mark.parametrize("url", [
+    "https://paypa1-support.example/login",
+    "https://g00gle-account.example/verify",
+    "https://rnicrosoft-support.example/login",
+])
+def test_brand_lookalike_normalisation_detects_common_ascii_substitutions(url):
+    result = analyze_url(url)
+    rule_ids = {finding.rule_id for finding in result.findings}
+    assert "URL.LOOKALIKE.EDIT_DISTANCE_1" in rule_ids or "URL.LOOKALIKE.BRAND_TOKEN_WITH_LURE" in rule_ids
+
+
+def test_brand_token_inside_nonleading_subdomain_is_detected():
+    result = analyze_url("https://login.paypal.evil.example/account")
+    assert "URL.LOOKALIKE.BRAND_IN_SUBDOMAIN" in {f.rule_id for f in result.findings}
+
+
+def test_ip_literal_with_login_path_has_combined_indicator():
+    result = analyze_url("http://192.0.2.10/login")
+    rule_ids = {f.rule_id for f in result.findings}
+    assert "URL.STRUCTURE.IP_LITERAL_HOST" in rule_ids
+    assert "URL.STRUCTURE.IP_LOGIN_PATH" in rule_ids
+
+
+def test_known_official_domains_are_not_brand_lookalikes():
+    for url in ("https://google.co.uk/", "https://sbi.co.in/", "https://hdfcbank.com/"):
+        result = analyze_url(url)
+        assert "lookalike_domain" not in _categories(result), url

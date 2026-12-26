@@ -211,10 +211,32 @@ _DIGITAL_ARREST_PRESSURE = (
     r"\b(?:police|cbi|court|customs|law\s+enforcement)\b.{0,80}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b",
     r"\b(?:transfer|send\s+money|pay|settle)\b.{0,80}\b(?:police|cbi|court|customs|law\s+enforcement)\b",
 )
+_INVESTMENT_GUARANTEED_RETURNS = (
+    r"\b(?:guaranteed|assured|risk[- ]?free|fixed)\s+(?:returns?|profits?|income)\b.{0,100}\b(?:invest|investment|deposit|crypto|trading|stocks?|wallet)\b",
+    r"\b(?:double|triple)\s+(?:your\s+)?(?:money|investment)\b.{0,100}\b(?:invest|deposit|crypto|trading|wallet)\b",
+    r"\b(?:invest|investment|crypto|trading)\b.{0,100}\b(?:guaranteed|assured)\s+(?:returns?|profits?)\b",
+)
+_UPI_QR_REFUND_TRAP = (
+    r"\b(?:scan|show|share)\s+(?:the\s+)?qr\s+code\b.{0,100}\b(?:refund|receive|collect|payment|money)\b",
+    r"\b(?:enter|share|provide|submit|type|confirm)\s+(?:your\s+)?upi\s+pin\b.{0,80}\b(?:receive|refund|credit|collect)\b",
+    r"\bapprove\s+(?:the\s+)?collect\s+request\b.{0,80}\b(?:receive|refund|credit|money)\b",
+)
+_REMOTE_ACCESS_FINANCIAL_CONTROL = (
+    r"\b(?:anydesk|teamviewer|quick\s*support|quicksupport|remote\s+desktop|screen\s+sharing)\b.{0,120}\b(?:bank|upi|payment|account|otp|pin|transfer|wallet)\b",
+    r"\b(?:bank|upi|payment|account|otp|pin|transfer|wallet)\b.{0,120}\b(?:anydesk|teamviewer|quick\s*support|quicksupport|remote\s+desktop|screen\s+sharing)\b",
+)
+_FAMILY_BOSS_EMERGENCY_PAYMENT = (
+    r"\b(?:new|changed)\s+(?:phone\s+)?number\b.{0,100}\b(?:boss|manager|ceo|parent|mother|father|brother|sister|family)\b.{0,100}\b(?:urgent|emergency|transfer|send\s+money|pay|upi|gift\s+card)\b",
+    r"\b(?:boss|manager|ceo|parent|mother|father|brother|sister|family)\b.{0,80}\b(?:emergency|urgent)\b.{0,100}\b(?:transfer|send\s+money|pay|upi|gift\s+card)\b",
+)
 _PRIVATE_IMAGE_BLACKMAIL = (
     r"\b(?:share|publish|expose|leak|release)\b.{0,80}\b(?:your\s+)?(?:private|personal)\s+(?:images?|photos?)\b",
     r"\b(?:blackmail|extort)\w*\b.{0,80}\b(?:money|pay|transfer|private\s+(?:images?|photos?))\b",
+    r"\b(?:send|pay|transfer)\b.{0,100}\b(?:or\s+)?(?:i\s+will|we\s+will|otherwise)\b.{0,80}\b(?:leak|share|publish|expose)\b.{0,60}\b(?:photos?|images?|video)\b",
 )
+
+_EMBEDDED_URL_RE = re.compile(r"(?i)\b(?:https?://|www\.)[^\s<>\[\]{}\"']+")
+_PHONE_NUMBER_RE = re.compile(r"(?<![A-Za-z0-9])\+?(?:\d[\s().-]?){9,14}\d(?![A-Za-z0-9])")
 
 # Message rules registry (feature 6-11). Weights documented in docs/SCORING.md.
 MESSAGE_RULES: list[Rule] = [
@@ -473,6 +495,34 @@ MESSAGE_RULES: list[Rule] = [
         weight=35,
         patterns=_PRIVATE_IMAGE_BLACKMAIL,
         limitations="The detector identifies coercive wording only. Preserve the message and seek help from a trusted adult or appropriate support service; do not pay or engage with the sender.",
+    ),
+    Rule(
+        rule_id="MSG.PAYMENT.GUARANTEED_INVESTMENT_RETURN",
+        category="payment_pressure", title="Guaranteed investment return claim",
+        description="An investment or trading offer promises guaranteed or unusually high returns.",
+        severity="high", weight=25, patterns=_INVESTMENT_GUARANTEED_RETURNS,
+        limitations="The detector does not assess financial legitimacy or provide investment advice.",
+    ),
+    Rule(
+        rule_id="MSG.PAYMENT.UPI_QR_REFUND_TRAP",
+        category="payment_pressure", title="UPI or QR refund instruction",
+        description="A refund or incoming-payment claim is paired with a QR scan, UPI PIN or collect-request approval.",
+        severity="high", weight=35, patterns=_UPI_QR_REFUND_TRAP,
+        limitations="A UPI PIN authorises a debit; verify refunds in the official payment app.",
+    ),
+    Rule(
+        rule_id="MSG.OTHER.REMOTE_ACCESS_FINANCIAL_CONTROL",
+        category="other", title="Remote-access app paired with financial instructions",
+        description="A remote-access or screen-sharing app is paired with bank, UPI, OTP, PIN or payment instructions.",
+        severity="high", weight=35, patterns=_REMOTE_ACCESS_FINANCIAL_CONTROL,
+        limitations="Never share banking credentials or approve transactions while someone controls or views your device.",
+    ),
+    Rule(
+        rule_id="MSG.IMPERSONATION.FAMILY_BOSS_EMERGENCY_PAYMENT",
+        category="impersonation", title="Family or workplace emergency payment request",
+        description="A family member or workplace authority is paired with an emergency and a money-transfer request.",
+        severity="high", weight=30, patterns=_FAMILY_BOSS_EMERGENCY_PAYMENT,
+        limitations="The detector cannot verify identity; confirm unexpected requests using a previously known contact method.",
     ),
 ]
 
@@ -808,14 +858,25 @@ def _is_safety_marker(original: str, match: re.Match[str], window_start: int) ->
     # education, and must not suppress a nearby password request. Only treat
     # generic negation as protective when it governs a credential-disclosure
     # action (e.g. "never share your OTP" / "will never ask for your password").
-    return re.match(
+    generic_negation = original[match_abs_start : match_abs_start + 90]
+    if re.match(
         r"\b(?:never|will\s+not|won't|do\s+not|don't|not\s+ask)\s+"
         r"(?:(?:you|ever|for)\s+){0,2}"
         r"(?:ask(?:\s+you)?(?:\s+for)?|share|send|give|reveal|disclose|"
         r"enter|provide|submit|tell|reply\s+with)\b",
-        original[match_abs_start : match_abs_start + 90],
-        re.IGNORECASE,
-    ) is not None
+        generic_negation, re.IGNORECASE,
+    ):
+        return True
+    # Narrow additional protective actions: don't let a warning about QR,
+    # collect-request approval or remote-access installation score as a scam.
+    if re.match(r"\b(?:never|will\s+not|won't|do\s+not|don't)\s+(?:you\s+)?(?:scan|approve|install)\b", generic_negation, re.I):
+        action_window = generic_negation[:75].casefold()
+        return (
+            (re.search(r"\bscan\b", action_window) and re.search(r"\bqr\b", action_window))
+            or (re.search(r"\bapprove\b", action_window) and re.search(r"collect\s+request", action_window))
+            or (re.search(r"\binstall\b", action_window) and re.search(r"anydesk|teamviewer|quick\s*support|remote\s+desktop", action_window))
+        ) is not None
+    return False
 
 
 def _safety_context(original: str, start: int, end: int) -> bool:
@@ -831,9 +892,9 @@ def _safety_context(original: str, start: int, end: int) -> bool:
         # separate instruction later in the message. Without this boundary,
         # "Never share your password. Click here and enter your password"
         # could inherit the first sentence's safe context.
-        if marker_end <= start and re.search(r"[.!?;\n]", original[marker_end:start]):
+        if marker_end <= start and re.search(r"[.!?;,\n]", original[marker_end:start]):
             continue
-        if marker_start >= end and re.search(r"[.!?;\n]", original[end:marker_start]):
+        if marker_start >= end and re.search(r"[.!?;,\n]", original[end:marker_start]):
             continue
         if _is_safety_marker(original, match, window_start):
             return True
@@ -1105,6 +1166,80 @@ def _analyze_text(
 
 
 # --------------------------------------------------------------------------- #
+# Contact-number extraction is informational only; the number itself is never copied into evidence.
+def _extract_phone_signals(text: str, offset_base: int = 0) -> tuple[list[Finding], list[Evidence]]:
+    findings: list[Finding] = []
+    evidences: list[Evidence] = []
+    signal_count = 0
+    for match in _PHONE_NUMBER_RE.finditer(text):
+        digits = sum(character.isdigit() for character in match.group(0))
+        if not 10 <= digits <= 15:
+            continue
+        context = text[max(0, match.start() - 40):min(len(text), match.end() + 40)].casefold()
+        if not re.search(r"\b(?:call|phone|mobile|contact|whatsapp|text|reach|number)\b", context):
+            continue
+        signal_count += 1
+        if signal_count > 5:
+            break
+        rule_id = f"MSG.CONTACT.PHONE_NUMBER.{signal_count}"
+        findings.append(Finding(
+            rule_id=rule_id, category="context", title="Phone-number-like contact detail",
+            description="A phone-number-like contact detail appears in the message; this is not suspicious by itself.",
+            severity="info", weight=0,
+            params={"source_span": [match.start() + offset_base, match.end() + offset_base], "digit_count": digits},
+        ))
+        evidences.append(Evidence(
+            evidence_class="direct_observation", source="contact_signal_extraction",
+            snippet="[phone number redacted]",
+            notes=f"Contact detail detected at original offsets {match.start() + offset_base}-{match.end() + offset_base}; digits are not retained in this evidence.",
+            finding_rule_id=rule_id,
+        ))
+    return findings, evidences
+
+
+# Embedded URL analysis (string-only; never fetches or resolves a URL).
+def _analyze_embedded_urls(text: str, offset_base: int = 0) -> tuple[list[Finding], list[Evidence], dict[str, int]]:
+    from app.services.detection.url import analyze_url
+
+    findings: list[Finding] = []
+    evidences: list[Evidence] = []
+    breakdown: dict[str, int] = {}
+    for link_index, match in enumerate(_EMBEDDED_URL_RE.finditer(text), start=1):
+        if link_index > 10:
+            break
+        source_url = match.group(0).rstrip(".,!?;:)]}")
+        source_start = match.start() + offset_base
+        source_end = source_start + len(source_url)
+        raw_url = source_url
+        if raw_url.lower().startswith("www."):
+            raw_url = f"https://{raw_url}"
+        if not raw_url or len(raw_url) > 2048:
+            continue
+        try:
+            url_result = analyze_url(raw_url)
+        except ValueError:
+            continue
+        for url_finding in url_result.findings:
+            rule_id = f"MSG.EMBEDDED_URL.{link_index}.{url_finding.rule_id}"
+            findings.append(Finding(
+                rule_id=rule_id, category=url_finding.category,
+                title=f"Embedded link: {url_finding.title}",
+                description=url_finding.description, severity=url_finding.severity,
+                weight=url_finding.weight,
+                params={"url_rule_id": url_finding.rule_id, "domain": url_result.domain,
+                        "source_span": [source_start, source_end]},
+            ))
+            evidences.append(Evidence(
+                evidence_class="heuristic_indicator", source="embedded_url_analysis",
+                snippet=url_result.domain or "[embedded URL]",
+                notes=(f"Link analysed as a string at original offsets {source_start}-{source_end}; "
+                       "query and fragment were not copied into evidence; no network request was made."),
+                finding_rule_id=rule_id,
+            ))
+            breakdown[rule_id] = url_finding.weight
+    return findings, evidences, breakdown
+
+
 # Public API
 # --------------------------------------------------------------------------- #
 
@@ -1132,12 +1267,20 @@ def analyze_message(text: str, language: str = "en") -> DetectionResult:
             "CyberCircle 2.0 analyzes English messages only (English-only product directive)."
         )
 
+    leading_whitespace = len(text) - len(text.lstrip())
     normalized_text = text.strip()
     char_count = len(normalized_text)
 
     findings, evidences, score_breakdown, has_contradictory, has_obfuscation = _analyze_text(
         normalized_text
     )
+    link_findings, link_evidences, link_breakdown = _analyze_embedded_urls(normalized_text, leading_whitespace)
+    phone_findings, phone_evidences = _extract_phone_signals(normalized_text, leading_whitespace)
+    findings.extend(link_findings)
+    findings.extend(phone_findings)
+    evidences.extend(link_evidences)
+    evidences.extend(phone_evidences)
+    score_breakdown.update(link_breakdown)
 
     # Risk score: sum of scored weights, capped at 100. Contradictory
     # (safety-context) findings carry weight 0 and never score.

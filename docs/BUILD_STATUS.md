@@ -497,3 +497,79 @@ Academy backend work).
   build green, docs updated, demo data seeded. No commit/push/deploy.
 - **2026-12-19** — Prompt 1 complete: repository initialized, six docs +
   AGENTS.md + README + config templates created.
+---
+
+## Gate 1 release-hardening work — 2026-12-26 (local branch; NOT RELEASED)
+
+**Base:** `819eb2a3942cc418ec5524496cc4aa16877ddc3f` (`main`)
+**Working branch:** `gate1/release-hardening-2026-12-26`
+**Status:** local review branch; no commit, push, merge, production deployment,
+Vercel environment mutation or database mutation.
+
+### Implemented locally
+
+- Added `tldextract` with `TLDExtract(suffix_list_urls=())` for bundled offline
+  Public Suffix List parsing; removed label-length suffix heuristics.
+- Expanded curated official-domain mappings and conservative brand-token
+  normalisation for `rn`/`m`, `0`/`o`, and `1`/`l`; detect brand tokens in
+  non-leading subdomain labels.
+- Added IP-literal + authentication-path detection.
+- Added message archetypes for guaranteed investment returns, UPI/QR refund
+  instructions, remote-access apps paired with financial instructions, and
+  family/workplace emergency payment requests. Expanded private-image coercion.
+- Improved per-clause negation for comma/semicolon boundaries and added narrow
+  safety handling for QR scans, collect-request approval and remote-app install.
+- Message scans analyse up to ten embedded HTTP(S)/`www.` links as strings only;
+  no URL is fetched, resolved, visited or executed. Evidence omits query/fragment.
+  Phone-number-like signals are informational, redacted and do not affect score.
+- `/health` and `/health/deep` return validated commit SHA metadata when present.
+- Preview backend config requires separate DB, signing secret and CORS origins;
+  preview SMTP/Groq never fall back to production credentials.
+- Preview frontend builds require an HTTPS preview backend and reject the known
+  production backend hostname.
+- Playwright web-server commands now support Windows and Linux.
+- Updated `.env.example`, deployment guidance and decisions D-031/D-032.
+
+### Local verification evidence
+
+Environment: Vercel sandbox, Python 3.14, isolated synthetic SQLite E2E database.
+
+- Backend full suite: **764 passed**, 11 deprecation warnings.
+- Post-final-change focused backend suite: **243 passed**, 1 deprecation warning.
+- Backend Ruff: passed.
+- Frontend Vitest: **158 passed** (20 files).
+- Frontend ESLint: passed; TypeScript: passed; production build: passed.
+- Preview build with HTTPS non-production backend: passed.
+- Preview build targeting production backend: rejected as intended.
+- Preview build targeting HTTP: rejected as intended.
+- Playwright smoke journey: **12 passed** across desktop and mobile Chromium,
+  against the isolated local synthetic database. Covered login, logout, message
+  scan, URL scan, dashboard and compare flows.
+- `git diff --check`: passed.
+
+Playwright evidence is local sandbox evidence, not production/live-phone
+verification. Backend tests used Python 3.14; CI should also verify this branch
+on the repository's configured CI Python version.
+
+### Remaining Gate 1 blockers / NOT VERIFIED
+
+1. No commit has been created or pushed; the exact diff must be reviewed first
+   under `AGENTS.md`.
+2. Vercel environment variables have not been changed. A separately provisioned
+   preview database and preview-only secrets/SMTP configuration are required.
+   Preview code intentionally fails closed until DB/secret/CORS values exist.
+3. Real SMTP delivery to a controlled inbox has not been verified. Existing
+   tests cover pending registration and mocked/configuration failure paths,
+   not real inbox delivery.
+4. Production signup, email verification, login, scan and logout have not been
+   exercised against a newly deployed, isolated release candidate.
+5. Vercel `build-rate-limit` status-check failures remain unresolved. They are
+   external build-capacity/quota failures, not proven source compilation errors.
+6. Production frontend/backend remain on older, mismatched deployment SHAs.
+   No deployment was attempted.
+7. Independent held-out detection benchmark (150+ scam and 150+ genuine per
+   message/URL category) is not established or measured.
+
+**Gate 1 status: INCOMPLETE.** Code hardening and local verification progressed;
+deployment, preview provisioning, real inbox verification and production journey
+remain blocked. Do not certify or score Gate 1 as passed.

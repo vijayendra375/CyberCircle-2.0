@@ -30,7 +30,18 @@ class Settings(BaseSettings):
 
     app_name: str = "CyberCircle 2.0 API"
     version: str = "0.1.0"
-    environment: str = "development"  # development | test | production
+    environment: str = "development"  # development | test | preview | production
+    vercel_env: str = ""
+    preview_database_url: str = ""
+    preview_secret_key: str = ""
+    preview_cors_origins: str = ""
+    preview_groq_api_key: str = ""
+    preview_smtp_host: str = ""
+    preview_smtp_port: int = 587
+    preview_smtp_user: str = ""
+    preview_smtp_password: str = ""
+    preview_smtp_from: str = ""
+    preview_smtp_use_tls: bool = True
     api_prefix: str = "/api/v1"
     database_url: str = "sqlite:///./cybercircle.db"
 
@@ -96,6 +107,38 @@ class Settings(BaseSettings):
         return self.environment.lower() == "production"
 
     @model_validator(mode="after")
+    def _isolate_vercel_preview(self) -> "Settings":
+        """Never let a Vercel preview inherit production data or credentials."""
+        if self.vercel_env.strip().lower() != "preview":
+            return self
+        required = {
+            "PREVIEW_DATABASE_URL": self.preview_database_url.strip(),
+            "PREVIEW_SECRET_KEY": self.preview_secret_key.strip(),
+            "PREVIEW_CORS_ORIGINS": self.preview_cors_origins.strip(),
+        }
+        missing = [name for name, value in required.items() if not value]
+        if missing:
+            raise ValueError("Vercel preview requires isolated settings: " + ", ".join(missing))
+        if self.preview_database_url.strip() == self.database_url.strip():
+            raise ValueError("PREVIEW_DATABASE_URL must not equal DATABASE_URL")
+        if len(self.preview_secret_key.strip()) < _MIN_SECRET_LENGTH:
+            raise ValueError("PREVIEW_SECRET_KEY must be at least 32 characters")
+        self.environment = "preview"
+        self.database_url = self.preview_database_url.strip()
+        self.secret_key = self.preview_secret_key
+        self.cors_origins = self.preview_cors_origins
+        # Optional integrations are isolated too: absent preview credentials
+        # disable the integration rather than reusing production credentials.
+        self.groq_api_key = self.preview_groq_api_key
+        self.smtp_host = self.preview_smtp_host
+        self.smtp_port = self.preview_smtp_port
+        self.smtp_user = self.preview_smtp_user
+        self.smtp_password = self.preview_smtp_password
+        self.smtp_from = self.preview_smtp_from or "noreply@localhost"
+        self.smtp_use_tls = self.preview_smtp_use_tls
+        return self
+
+    @model_validator(mode="after")
     def _force_secure_cookie_in_production(self) -> "Settings":
         """Session cookies must be Secure in production (H3).
 
@@ -104,7 +147,7 @@ class Settings(BaseSettings):
         the case this guard exists for. Development and tests are
         unaffected (http://localhost needs an insecure cookie).
         """
-        if self.is_production:
+        if self.environment.lower() in {"production", "preview"}:
             self.session_cookie_secure = True
         return self
 

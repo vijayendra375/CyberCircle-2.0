@@ -523,3 +523,44 @@ credentials or raw transport errors.
 a resend path. A successful SMTP handoff means provider acceptance, not guaranteed
 inbox delivery. This change requires backend/frontend regression tests and a
 deployed end-to-end verification before release.
+
+---
+
+## D-031 — Offline public-suffix parsing and embedded-link analysis
+
+**Status:** accepted — 2026-12-26
+
+**Context:** URL registrable-domain extraction used a simplified suffix-length
+heuristic, and message scans did not aggregate structural indicators from
+embedded links.
+
+**Decision:** Use `tldextract` with `suffix_list_urls=()` so its bundled Public
+Suffix List is used without network refresh. Submitted URLs remain strings:
+no DNS lookup, HTTP request, redirect following, browser opening or execution.
+Message analysis inspects at most ten HTTP(S)/`www.` links and adds URL findings
+to deterministic message results. Contact-number detection is informational
+only and redacts the number from evidence. AI cannot change scores.
+
+**Consequences:** Add tests for multi-label suffixes, lookalikes, IP login paths,
+embedded URLs and privacy-preserving phone-number signals. The curated official
+domain map is finite; it is not a reputation or ownership service.
+
+## D-032 — Fail-closed Vercel preview configuration
+
+**Status:** accepted — 2026-12-26
+
+**Context:** Vercel metadata showed production database, signing, SMTP and Groq
+variables assigned to preview. The frontend preview API base also had a
+production-target fallback.
+
+**Decision:** Preview backend runtime selects dedicated database, signing
+secret and CORS origins, and never inherits production SMTP or Groq credentials.
+Frontend preview builds require an explicit preview API proxy and reject the
+production backend hostname. Missing preview database, secret or CORS settings
+fail closed.
+
+**Consequences:** Vercel preview requires `PREVIEW_DATABASE_URL`,
+`PREVIEW_SECRET_KEY`, `PREVIEW_CORS_ORIGINS`, and a matching frontend
+`NEXT_PUBLIC_API_BASE_URL`. Preview SMTP/Groq integrations are disabled unless
+preview-only credentials are configured. This code change does not alter Vercel
+settings or provision a preview database.
