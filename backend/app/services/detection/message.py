@@ -1031,7 +1031,8 @@ def _analyze_text(
                 params={
                     "match_count": len(unique),
                     "language": "en",
-                    "contradicted_by_safety_context": contradicted,\n                    "context_only_no_request": context_only,
+                    "contradicted_by_safety_context": contradicted,
+                    "context_only_no_request": context_only,
                 },
             )
         )
