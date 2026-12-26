@@ -45,7 +45,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: "cmd /c npm run dev",
+      command: "npm run dev",
       cwd: ".",
       // Demo mode is opt-in in production builds (H3); the e2e suite runs
       // against the seeded demo database and needs the demo sign-in helper.
