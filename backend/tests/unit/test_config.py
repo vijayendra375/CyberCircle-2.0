@@ -118,3 +118,24 @@ def test_vercel_preview_rejects_same_database_url(tmp_path, monkeypatch):
     monkeypatch.setenv("PREVIEW_CORS_ORIGINS", "https://preview.cybercircle.example")
     with pytest.raises(ValidationError, match="must not equal DATABASE_URL"):
         Settings()
+
+
+def test_vercel_production_enforces_production_mode_without_environment_override(
+    tmp_path, monkeypatch
+):
+    """Vercel's platform env must activate production guards by itself."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+
+    with pytest.raises(ValidationError, match="SECRET_KEY"):
+        Settings(vercel_env="production")
+
+    settings = Settings(
+        vercel_env="production",
+        secret_key="vercel-production-secret-" + "x" * 32,
+        session_cookie_secure=False,
+    )
+    assert settings.environment == "production"
+    assert settings.is_production is True
+    assert settings.session_cookie_secure is True
