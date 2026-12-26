@@ -1,0 +1,53 @@
+{
+  "dataset": "messages_en",
+  "kind": "message",
+  "language": "en",
+  "synthetic": true,
+  "generated": "2026-12-20",
+  "english_only": true,
+  "bucket_definitions": {
+    "legitimate": "Ordinary, benign messages — including legitimate security warnings about scams. Expected: no medium-or-higher severity findings and a low risk score. (Security warnings may produce info-severity 'contradictory evidence' findings; these are disclosed, never scored.)",
+    "suspicious": "Messages containing scam archetypes. Expected: the listed categories are detected and the risk score reaches at least medium (>= 25).",
+    "ambiguous": "Messages with weak or dual-use signals. Expected: never high/critical; confidence below 1.0."
+  },
+  "labeling_notes": "Labels are CATEGORY-level. Since the Phase 2B engine rewrite (D-025) each rule owns its cue patterns, so a single weak cue fires only its own rule; categories are still the label granularity because tests assert category membership, not individual rule ids. 'other' is the obfuscation category (zero-width characters, character-splitting spacing, digit/symbol substitution — feature 12). All content is fictional; no real people, phone numbers, emails or credentials appear.",
+  "samples": [
+    {"id": "en-legit-01", "bucket": "legitimate", "text": "Hey! Are we still meeting for lunch at 1pm tomorrow?", "expected_categories": [], "note": "Plain social message."},
+    {"id": "en-legit-02", "bucket": "legitimate", "text": "Your package was delivered to the front desk. Have a great day!", "expected_categories": [], "note": "Delivery notice without pressure or credential asks."},
+    {"id": "en-legit-03", "bucket": "legitimate", "text": "Reminder: the team standup moves to 10:30 AM on Wednesday.", "expected_categories": [], "note": "Scheduling message; 'team' without authority framing must not fire."},
+    {"id": "en-legit-04", "bucket": "legitimate", "text": "Mom said dinner will be late because of traffic. See you at 8.", "expected_categories": [], "note": "Family message."},
+    {"id": "en-legit-05", "bucket": "legitimate", "text": "The library book is due next Friday. You can renew it online.", "expected_categories": [], "note": "Routine reminder; ordinary deadline must not escalate."},
+    {"id": "en-legit-06", "bucket": "legitimate", "text": "Thanks for helping with the science project yesterday!", "expected_categories": [], "note": "Gratitude message."},
+    {"id": "en-legit-07", "bucket": "legitimate", "text": "Your electricity bill for March is ready to view in the portal.", "expected_categories": [], "note": "Bill notice; 'bill' alone must not trigger payment pressure (needs a demand+pressure window)."},
+    {"id": "en-legit-08", "bucket": "legitimate", "text": "Coach: practice is cancelled on Monday due to field maintenance.", "expected_categories": [], "note": "School notice."},
+    {"id": "en-legit-09", "bucket": "legitimate", "text": "Happy birthday! Hope you have a wonderful day.", "expected_categories": [], "note": "Celebration message without claim framing."},
+    {"id": "en-legit-10", "bucket": "legitimate", "text": "The match starts at 7. Want to come watch with us?", "expected_categories": [], "note": "Invitation."},
+    {"id": "en-legit-11", "bucket": "legitimate", "text": "Your appointment is confirmed for Thursday at 3 PM.", "expected_categories": [], "note": "Confirmation message."},
+    {"id": "en-legit-12", "bucket": "legitimate", "text": "I sent the notes for the history exam. Check your school email.", "expected_categories": [], "note": "Peer message; 'sent' without authority framing must not trigger."},
+    {"id": "en-legit-13", "bucket": "legitimate", "text": "Security advisory: our bank will never ask for your OTP or password. Beware of phishing messages.", "expected_categories": [], "note": "Legitimate security WARNING mentioning credential words. Safety-context guard must downgrade these to info-severity contradictory evidence with zero score (feature 9 false-positive protection)."},
+    {"id": "en-legit-14", "bucket": "legitimate", "text": "Reminder from school IT: do not share your card details or CVV with anyone. Staff will never call to ask for them.", "expected_categories": [], "note": "Legitimate security warning; negation cues ('do not share', 'never') must contradict the credential matches."},
+
+    {"id": "en-susp-01", "bucket": "suspicious", "text": "This is an official message from our support team regarding your account.", "expected_categories": ["impersonation"], "note": "Classic authority-claim opener."},
+    {"id": "en-susp-02", "bucket": "suspicious", "text": "Sent by the bank security desk: update your delivery address today.", "expected_categories": ["impersonation"], "note": "Sent-by authority framing without credential words."},
+    {"id": "en-susp-03", "bucket": "suspicious", "text": "Your account will be suspended within 24 hours unless you act now.", "expected_categories": ["urgency"], "note": "Account-threat plus countdown plus immediate action."},
+    {"id": "en-susp-04", "bucket": "suspicious", "text": "URGENT: immediate action required. Your parcel expires today, last chance to collect.", "expected_categories": ["urgency"], "note": "Stacked urgency cues."},
+    {"id": "en-susp-05", "bucket": "suspicious", "text": "Send me your OTP and password immediately to verify your account.", "expected_categories": ["credential_request", "urgency"], "note": "OTP/password ask with immediate wording and verification demand."},
+    {"id": "en-susp-06", "bucket": "suspicious", "text": "To keep your account active, reply with your CVV and date of birth.", "expected_categories": ["credential_request"], "note": "Financial detail request with verification framing."},
+    {"id": "en-susp-07", "bucket": "suspicious", "text": "Pay a small processing fee now to release your prize. Wire transfer only.", "expected_categories": ["payment_pressure"], "note": "Advance-fee archetype."},
+    {"id": "en-susp-08", "bucket": "suspicious", "text": "You have won a gift card! Send the code photos to claim it. Bitcoin accepted.", "expected_categories": ["payment_pressure"], "note": "Gift-card/crypto payment demand across sentence boundaries."},
+    {"id": "en-susp-09", "bucket": "suspicious", "text": "Congratulations! You have been selected to collect a special reward. Claim before the deadline — last chance!", "expected_categories": ["context", "urgency"], "note": "Congratulate-and-claim archetype with deadline pressure."},
+    {"id": "en-susp-10", "bucket": "suspicious", "text": "Trust me, this is a secret opportunity between us. Nobody else knows about this deal. Act fast!", "expected_categories": ["context", "urgency"], "note": "Trust + secret-deal framing with immediacy."},
+    {"id": "en-susp-11", "bucket": "suspicious", "text": "Hello from the IT helpdesk. I need your passcode to fix the billing error.", "expected_categories": ["impersonation", "credential_request"], "note": "Helpdesk impersonation with passcode ask."},
+    {"id": "en-susp-12", "bucket": "suspicious", "text": "Dear winner, you are eligible to collect your refund! Pay a release fee today via gift card.", "expected_categories": ["payment_pressure", "context"], "note": "Winner framing plus release-fee demand plus gift-card channel."},
+    {"id": "en-susp-13", "bucket": "suspicious", "text": "V3rify y0ur acc0unt and s3nd y0ur 0TP immediately t0 av0id suspens10n.", "expected_categories": ["credential_request", "urgency", "other"], "note": "Leet/digit substitution obfuscation of an OTP phishing message (feature 12). Normalization recovers the cues; CHAR_SUBSTITUTION reports the technique with original-text evidence."},
+    {"id": "en-susp-14", "bucket": "suspicious", "text": "ver\u200bify your acc\u200bount now to keep it safe", "expected_categories": ["credential_request", "other"], "note": "Zero-width characters injected into 'verify' and 'account' (feature 12). ZERO_WIDTH rule reports code points; cues are recovered after stripping."},
+
+    {"id": "en-ambig-01", "bucket": "ambiguous", "text": "Act fast — the sale ends today.", "expected_categories": ["urgency"], "note": "Could be legitimate marketing; a single immediacy cue must stay low/medium, never high/critical."},
+    {"id": "en-ambig-02", "bucket": "ambiguous", "text": "Your parcel may arrive late this week. Sorry for the delay!", "expected_categories": [], "note": "Mild inconvenience, no scam archetypes."},
+    {"id": "en-ambig-03", "bucket": "ambiguous", "text": "Hi, call me when you reach the office about the report.", "expected_categories": [], "note": "Neutral request; 'call me' without trust verbs must not fire."},
+    {"id": "en-ambig-04", "bucket": "ambiguous", "text": "The team noticed some unexpected changes in the draft.", "expected_categories": [], "note": "Workplace message with 'unexpected' but no offer object."},
+    {"id": "en-ambig-05", "bucket": "ambiguous", "text": "Thanks for the update on the project. See you Monday.", "expected_categories": [], "note": "'update' without authority framing must not fire."},
+    {"id": "en-ambig-06", "bucket": "ambiguous", "text": "Let me know if you want the notes for tomorrow's class.", "expected_categories": [], "note": "Neutral peer message."},
+    {"id": "en-ambig-07", "bucket": "ambiguous", "text": "v e r i f y   y o u r   a c c o u n t   d e t a i l s   b e f o r e   f r i d a y", "expected_categories": ["other"], "note": "Character-splitting spacing obfuscation (feature 12). Cues are not recovered from split text; the SPACING rule flags the technique itself. Never high/critical."}
+  ]
+}

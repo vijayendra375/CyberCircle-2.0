@@ -1,0 +1,133 @@
+"""Application settings loaded from environment variables / .env (server-side only)."""
+
+from functools import lru_cache
+
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Keys that must never be accepted in production (the shipped development
+# default and other well-known placeholders). Compared case-insensitively;
+# the values themselves are never logged or echoed.
+_INSECURE_SECRET_KEYS = frozenset(
+    {
+        "insecure-development-key-change-me",
+        "changeme",
+        "change-me",
+        "secret",
+        "test-secret-key-not-for-production",
+    }
+)
+_MIN_SECRET_LENGTH = 32
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    app_name: str = "CyberCircle 2.0 API"
+    version: str = "0.1.0"
+    environment: str = "development"  # development | test | production
+    api_prefix: str = "/api/v1"
+    database_url: str = "sqlite:///./cybercircle.db"
+
+    # Signs internal tokens; must be replaced in any real deployment.
+    secret_key: str = "insecure-development-key-change-me"
+
+    cors_origins: str = "http://localhost:3000"
+
+    session_cookie_name: str = "cybercircle_session"
+    session_cookie_secure: bool = False
+    session_idle_minutes: int = 1440  # 24 h idle timeout
+    session_absolute_days: int = 7
+
+    rate_limit_enabled: bool = True
+    rate_limit_auth_per_minute: int = 10
+    rate_limit_scan_per_minute: int = 30
+    rate_limit_community_per_minute: int = 10
+    rate_limit_quiz_per_minute: int = 60
+    rate_limit_privacy_per_minute: int = 5
+
+    # Groq AI — optional. Empty key => deterministic fallbacks only.
+    groq_api_key: str = ""
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_model: str = ""
+    groq_timeout_s: float = 10.0
+    groq_max_retries: int = 1
+
+    # AI reliability guards (H2): process-lifetime quota caps for the
+    # optional explainer. Reaching a cap falls back to the deterministic
+    # explanation with ai_status=failed (mapping documented in DECISIONS).
+    ai_daily_request_limit: int = 200
+    ai_user_hourly_limit: int = 20
+
+    # Rate limiting: honour X-Forwarded-For ONLY when a trusted proxy is
+    # configured (H3). Default false => the direct peer address is used.
+    trust_proxy: bool = False
+
+    # --- Email delivery (server-side only; OPTIONAL — app must work without it) ---
+    # When SMTP_HOST is empty, delivery is an honest no-op and accounts remain
+    # pending verification until an operator configures a provider. Credentials
+    # come from environment variables only — never hardcoded.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "noreply@localhost"
+    smtp_use_tls: bool = True
+
+    # Optional reputation service — metadata only, never fetches submitted URLs.
+    reputation_api_key: str = ""
+    reputation_api_base: str = ""
+
+    # Phase 5 threat feeds — configured only after terms/quota verification.
+    threat_feed_urls: str = ""
+    threat_intel_cache_ttl_minutes: int = 360
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.lower() == "production"
+
+    @model_validator(mode="after")
+    def _force_secure_cookie_in_production(self) -> "Settings":
+        """Session cookies must be Secure in production (H3).
+
+        The flag is forced rather than refused: a deployment that reaches
+        production without ``SESSION_COOKIE_SECURE=true`` set is exactly
+        the case this guard exists for. Development and tests are
+        unaffected (http://localhost needs an insecure cookie).
+        """
+        if self.is_production:
+            self.session_cookie_secure = True
+        return self
+
+    @model_validator(mode="after")
+    def _reject_insecure_production_secret(self) -> "Settings":
+        """Refuse to run in production with a default/weak SECRET_KEY.
+
+        Local development and tests keep working unchanged; only
+        ``ENVIRONMENT=production`` is gated. The offending key value is
+        never included in the error message (no secret disclosure).
+        """
+        if not self.is_production:
+            return self
+        key = self.secret_key.strip()
+        if not key or key.lower() in _INSECURE_SECRET_KEYS or len(key) < _MIN_SECRET_LENGTH:
+            raise ValueError(
+                "Refusing to start in production with the default or a weak "
+                f"SECRET_KEY (minimum {_MIN_SECRET_LENGTH} characters). Set a "
+                "strong, unique SECRET_KEY in the server environment."
+            )
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
