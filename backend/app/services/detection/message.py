@@ -665,9 +665,30 @@ def _is_safety_marker(original: str, match: re.Match[str], window_start: int) ->
     if after.lstrip().startswith("?"):
         return False
     if match.group("official_channel") is not None:
-        # "Verify your account only in the official app" is a safe-channel
-        # instruction, not a request to disclose credentials to a sender.
-        return True
+        # A trusted-channel reminder is useful evidence only when the same
+        # sentence does not also direct the reader to click a link or disclose
+        # credentials. Attackers can append "official app" as camouflage.
+        sentence_start = max(
+            original.rfind(".", 0, match_abs_start),
+            original.rfind("!", 0, match_abs_start),
+            original.rfind("?", 0, match_abs_start),
+            original.rfind("\\n", 0, match_abs_start),
+        ) + 1
+        sentence_end_candidates = [
+            position
+            for marker in (".", "!", "?", "\\n")
+            if (position := original.find(marker, match_abs_start)) >= 0
+        ]
+        sentence_end = min(sentence_end_candidates, default=len(original))
+        sentence = original[sentence_start:sentence_end]
+        credential_or_link_action = re.search(
+            r"\\b(?:click|tap|open|follow|visit)\\b.{0,60}\\b(?:link|url|website|page)\\b"
+            r"|\\b(?:enter|share|send|give|reveal|disclose|provide|submit)\\b"
+            r".{0,40}\\b(?:password|passcode|otp|pin|verification\\s+code|credentials?)\\b",
+            sentence,
+            re.IGNORECASE,
+        )
+        return credential_or_link_action is None
     if match.group("avoid") is not None:
         # "Avoid X" only counts when X is the risky action ("avoid sharing
         # your password"). "To avoid suspension, verify your account" uses
