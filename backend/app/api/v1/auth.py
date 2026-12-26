@@ -14,6 +14,11 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import AuthContext, get_auth, get_db
 from app.core.errors import AuthError, ValidationFailed
+from app.core.ratelimit import (
+    persistent_login_failure,
+    persistent_login_is_blocked,
+    persistent_login_success,
+)
 from app.core.security import (
     _DUMMY_PASSWORD_HASH,
     check_login_lockout,
@@ -215,7 +220,11 @@ def login(
     # lockout dimensions return the same generic error, so we never reveal
     # whether the account exists, whether it is locked, or which dimension
     # triggered the block.
-    lockout_remaining = check_login_lockout(account_hash, client_key)
+    lockout_remaining = (
+        (60.0 if persistent_login_is_blocked(request.app.state.db, account_hash, client_key) else None)
+        if settings.is_production
+        else check_login_lockout(account_hash, client_key)
+    )
     if lockout_remaining is not None:
         record_audit(
             db,
@@ -243,7 +252,10 @@ def login(
         # Track the failure across all three lockout dimensions before
         # returning the generic error (never reveal whether the account
         # exists).
-        record_login_failure(account_hash, client_key)
+        if settings.is_production:
+            persistent_login_failure(request.app.state.db, account_hash, client_key)
+        else:
+            record_login_failure(account_hash, client_key)
         record_audit(
             db,
             "auth.login",
@@ -256,7 +268,10 @@ def login(
         raise _generic_login_error()
 
     # Successful login: clear failure state for this account and client.
-    record_login_success(account_hash, client_key)
+    if settings.is_production:
+        persistent_login_success(request.app.state.db, account_hash, client_key)
+    else:
+        record_login_success(account_hash, client_key)
 
     # Opportunistic housekeeping (H3): one bounded DELETE keeps expired
     # sessions from accumulating while the app is in use.
