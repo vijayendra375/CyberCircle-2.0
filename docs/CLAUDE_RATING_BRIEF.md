@@ -5,21 +5,21 @@ Assess this exact release snapshot. A passing CI run does not prove production r
 ## Snapshot
 - Repository: https://github.com/vijayendra375/CyberCircle-2.0
 - Branch: `gate1/release-hardening-2026-12-26`
-- Commit: `5e03f41fcd6caa4377c92e95859946fc4cc3f7a5`
+- Commit: `ea12289c8e2e0026f15976a77d5c953e375ab9c1`
 - PR: https://github.com/vijayendra375/CyberCircle-2.0/pull/8 (open, draft, unmerged)
-- CI run: `51963853766`
+- CI run: `51965863881` (backend tests/lint and frontend checks/build both completed successfully)
 
 ## Verified evidence
 - Frontend CI: 158 tests passed across 20 files; ESLint, TypeScript and Next.js production build passed.
-- Backend CI: 766 pytest tests passed (11 warnings); Ruff passed.
-- The Academy whole-message evidence-selection regression was fixed in this commit and the full backend CI passed afterward.
+- Backend CI and Ruff: passed on the current snapshot; frontend lint, TypeScript, unit tests and production build also passed. See the linked CI run for exact job output.
+- The Academy whole-message evidence-selection regression was fixed in an earlier commit included in this release branch.
 - Product intent: defensive student digital safety. Deterministic detection is authoritative; AI explains validated evidence and must not change risk scores. Submitted URLs are analyzed as strings and are not fetched.
 
 ## Known blockers / limitations
-- Vercel frontend preview failed because the preview API base resolved to the production backend. The config intentionally fails closed; do not recommend bypassing this guard.
-- Vercel backend preview build reached `READY`, but `/api/v1/health` returned HTTP 500 `FUNCTION_INVOCATION_FAILED`; root cause is not established.
-- A separately provisioned preview database, preview-only signing secret and preview CORS origins are not verified. Preview must not share production data or credentials.
-- Live signup → inbox verification → login → scan → logout is not verified against a healthy isolated preview. SMTP delivery is not verified.
+- Vercel frontend preview status check is failing. The current release branch has no branch-specific environment variables; the existing branch-specific API URL override is scoped to an older branch. The frontend guard intentionally fails closed if preview would target production.
+- Vercel backend preview deployment built, but its runtime health invocation previously returned HTTP 500 because required preview-only settings were missing.
+- A separate free-tier Supabase preview project now exists and is healthy, but its database connection credential has not been configured in Vercel. `PREVIEW_DATABASE_URL`, `PREVIEW_SECRET_KEY` and `PREVIEW_CORS_ORIGINS` are not configured for the current release branch. Preview must not share production data or credentials.
+- Live signup → inbox verification → login → scan → logout is not verified against a healthy isolated preview. Preview SMTP delivery is not verified.
 - Rate-limit and login-lockout state are process-local; not suitable as the only controls for multi-instance/serverless production.
 - CSP remains report-only pending review. Backup restoration and a held-out detector benchmark are not verified.
 - No independent penetration test or production certification is claimed.
