@@ -2,7 +2,7 @@ name: CyberCircle CI
 
 on:
   pull_request:
-    branches: [phase-1-integration]
+    branches: [main, phase-1-integration]
   push:
     branches: [phase-1-integration, fix/auth-verification-smtp]
 
