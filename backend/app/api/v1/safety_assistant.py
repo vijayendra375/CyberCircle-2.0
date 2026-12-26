@@ -8,8 +8,9 @@ Mounted under ``/safety-assistant`` per the Feature 40 API contract.
 """
 
 from fastapi import APIRouter, Depends, Request
+from sqlalchemy.orm import Session
 
-from app.api.deps import AuthContext, get_auth
+from app.api.deps import AuthContext, get_auth, get_db
 from app.services.ai.assistant import build_assistant_explainer
 from app.services.safety_assistant.schemas import (
     SafetyAssistantRequest,
@@ -40,6 +41,7 @@ def ask_safety_assistant(
     payload: SafetyAssistantRequest,
     request: Request,
     ctx: AuthContext = Depends(get_auth),
+    db: Session = Depends(get_db),
 ) -> SafetyAssistantResponse:
     """Feature 40: ask the safety assistant a digital-safety question.
 
@@ -58,7 +60,9 @@ def ask_safety_assistant(
         daily_limit=settings.ai_daily_request_limit,
         user_hourly_limit=settings.ai_user_hourly_limit,
     )
-    result = assistant.answer(question=payload.question, topic=payload.topic)
+    result = assistant.answer(
+        question=payload.question, topic=payload.topic, db=db, user_id=ctx.user.id
+    )
 
     # Documented contract (feature 40): EVERY service status is a normal
     # 200 response carrying {answer, topic, status, message}. The status
