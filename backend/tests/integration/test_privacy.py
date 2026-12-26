@@ -420,7 +420,7 @@ def test_email_can_register_again_after_deletion(student, app, client):
             "display_name": "Fresh Start",
         },
     )
-    assert response.status_code == 201
+    assert response.status_code == 202
     assert response.json()["is_verified"] is False
 
     # Simulate completed email verification, then log in.

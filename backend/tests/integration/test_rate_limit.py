@@ -66,7 +66,7 @@ def test_registration_shares_the_auth_rate_limit_bucket(settings):
                     "display_name": "Rate Limited",
                 },
             )
-            assert first.status_code == 201
+            assert first.status_code == 202
 
             second = http.post(
                 f"{API}/auth/login",
