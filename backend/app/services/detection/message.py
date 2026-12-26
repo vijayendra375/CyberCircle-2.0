@@ -672,19 +672,19 @@ def _is_safety_marker(original: str, match: re.Match[str], window_start: int) ->
             original.rfind(".", 0, match_abs_start),
             original.rfind("!", 0, match_abs_start),
             original.rfind("?", 0, match_abs_start),
-            original.rfind("\\n", 0, match_abs_start),
+            original.rfind("\n", 0, match_abs_start),
         ) + 1
         sentence_end_candidates = [
             position
-            for marker in (".", "!", "?", "\\n")
+            for marker in (".", "!", "?", "\n")
             if (position := original.find(marker, match_abs_start)) >= 0
         ]
         sentence_end = min(sentence_end_candidates, default=len(original))
         sentence = original[sentence_start:sentence_end]
         credential_or_link_action = re.search(
-            r"\\b(?:click|tap|open|follow|visit)\\b.{0,60}\\b(?:link|url|website|page)\\b"
-            r"|\\b(?:enter|share|send|give|reveal|disclose|provide|submit)\\b"
-            r".{0,40}\\b(?:password|passcode|otp|pin|verification\\s+code|credentials?)\\b",
+            r"\b(?:click|tap|open|follow|visit)\b.{0,60}\b(?:link|url|website|page)\b"
+            r"|\b(?:enter|share|send|give|reveal|disclose|provide|submit)\b"
+            r".{0,40}\b(?:password|passcode|otp|pin|verification\s+code|credentials?)\b",
             sentence,
             re.IGNORECASE,
         )
