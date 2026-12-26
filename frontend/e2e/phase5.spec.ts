@@ -18,8 +18,9 @@ async function alertTotal(context: BrowserContext, category: string): Promise<nu
   const response = await context.request.get(
     `${apiBase}/community/alerts?category=${category}`,
   );
-  expect(response.ok()).toBeTruthy();
-  const body = (await response.json()) as { total: number };
+  const responseBody = await response.text();
+  expect(response.ok(), `GET community alerts failed: HTTP ${response.status()} — ${responseBody.slice(0, 500)}`).toBeTruthy();
+  const body = JSON.parse(responseBody) as { total: number };
   return body.total;
 }
 
