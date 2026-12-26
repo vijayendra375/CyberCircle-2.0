@@ -71,7 +71,7 @@ class ResendVerificationRequest(BaseModel):
 
 
 class VerificationPending(BaseModel):
-    """Returned when registration succeeds but email is not yet verified."""
+    """Generic registration response that does not reveal account existence."""
 
     email: str
     is_verified: bool = False
