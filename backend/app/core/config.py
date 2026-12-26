@@ -4,6 +4,7 @@ from functools import lru_cache
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 # Keys that must never be accepted in production (the shipped development
 # default and other well-known placeholders). Compared case-insensitively;
@@ -18,6 +19,24 @@ _INSECURE_SECRET_KEYS = frozenset(
     }
 )
 _MIN_SECRET_LENGTH = 32
+
+
+def _same_database_target(first: str, second: str) -> bool:
+    """Compare database identity without credentials or query-string aliases.
+
+    Different usernames, passwords, driver names, or URL query parameters do
+    not make two URLs safe to use for isolated environments.
+    """
+    left = make_url(first)
+    right = make_url(second)
+    left_driver = left.drivername.split("+", maxsplit=1)[0].lower()
+    right_driver = right.drivername.split("+", maxsplit=1)[0].lower()
+    return (
+        left_driver == right_driver
+        and (left.host or "").lower() == (right.host or "").lower()
+        and left.port == right.port
+        and left.database == right.database
+    )
 
 
 class Settings(BaseSettings):
@@ -125,8 +144,16 @@ class Settings(BaseSettings):
         missing = [name for name, value in required.items() if not value]
         if missing:
             raise ValueError("Vercel preview requires isolated settings: " + ", ".join(missing))
-        if self.preview_database_url.strip() == self.database_url.strip():
-            raise ValueError("PREVIEW_DATABASE_URL must not equal DATABASE_URL")
+        try:
+            same_database = _same_database_target(
+                self.preview_database_url.strip(), self.database_url.strip()
+            )
+        except (ValueError, TypeError):
+            raise ValueError("Vercel preview database URLs must be valid SQLAlchemy URLs") from None
+        if same_database:
+            raise ValueError(
+                "PREVIEW_DATABASE_URL must target a different database from DATABASE_URL"
+            )
         if len(self.preview_secret_key.strip()) < _MIN_SECRET_LENGTH:
             raise ValueError("PREVIEW_SECRET_KEY must be at least 32 characters")
         self.environment = "preview"
@@ -149,9 +176,8 @@ class Settings(BaseSettings):
         """Session cookies must be Secure in production (H3).
 
         The flag is forced rather than refused: a deployment that reaches
-        production without ``SESSION_COOKIE_SECURE=true`` set is exactly
-        the case this guard exists for. Development and tests are
-        unaffected (http://localhost needs an insecure cookie).
+        production without SESSION_COOKIE_SECURE=true set is exactly the
+        case this guard exists for. Development and tests are unaffected.
         """
         if self.environment.lower() in {"production", "preview"}:
             self.session_cookie_secure = True
@@ -159,13 +185,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _reject_insecure_production_secret(self) -> "Settings":
-        """Refuse to run in production with a default/weak SECRET_KEY.
-
-        Local development and tests keep working unchanged. Vercel production
-        is promoted to production mode by its platform-provided VERCEL_ENV.
-        The offending key value is
-        never included in the error message (no secret disclosure).
-        """
+        """Refuse to run in production with a default/weak SECRET_KEY."""
         if not self.is_production:
             return self
         key = self.secret_key.strip()
