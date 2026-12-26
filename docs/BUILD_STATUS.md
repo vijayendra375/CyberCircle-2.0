@@ -550,3 +550,10 @@ CI #58 isolated the final missed suspicious URL fixture: `url-susp-09` (`http://
 - Updated the community E2E helper to include HTTP status and a bounded response-body excerpt on failure. This is diagnostic instrumentation, not a claim that the endpoint defect is fixed.
 - Updated the mobile keyboard test to traverse up to 12 Tab stops before failing, while still requiring a visible, non-hidden focus target. This avoids assuming the first stop is the only valid focus stop; the rerun must verify the change.
 - Backend tests/evaluation/Ruff and frontend lint/typecheck/unit/build passed in the same run. E2E remains a release gate until a full rerun succeeds.
+
+
+## 2026-12-26 — E2E auth-cookie origin correction (verification pending)
+
+- CI #71 exposed two identical community lifecycle failures: the Playwright `BrowserContext.request` helper called the backend at `127.0.0.1:8000`, while the authenticated browser session cookie was scoped to `localhost` (the frontend origin). Host-only cookies are not sent to a different hostname, so the helper received `401 auth.required` even though the browser session was valid.
+- Aligned `E2E_API_URL` and the Playwright config fallback to `http://localhost:8000/api/v1`, keeping the direct API request on the same cookie hostname used by the browser. No authentication assertion was weakened and no production code changed.
+- This is a root-cause fix hypothesis supported by the observed host mismatch; it remains **unverified until the next full E2E CI run passes**. Production remains unchanged.

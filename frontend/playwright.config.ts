@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
-const apiURL = process.env.E2E_API_URL ?? "http://127.0.0.1:8000/api/v1";
+const apiURL = process.env.E2E_API_URL ?? "http://localhost:8000/api/v1";
 
 export default defineConfig({
   testDir: "./e2e",
