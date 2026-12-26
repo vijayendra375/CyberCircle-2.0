@@ -131,6 +131,32 @@ def test_legitimate_security_warnings_are_contradicted_not_scored():
 
 
 # --------------------------------------------------------------------------- #
+def test_transactional_otp_and_neutral_bank_mentions_are_not_scored_as_requests():
+    """A credential noun alone is not evidence of credential harvesting."""
+    for text in (
+        "Your one-time password is 482913. It expires in five minutes.",
+        "A bank alert says your account number ending 1234 was used.",
+        "For your security, change your password in the official app.",
+    ):
+        result = analyze_message(text, "en")
+        credential = [f for f in result.findings if f.category == "credential_request"]
+        assert credential, "the mention remains visible for user awareness"
+        assert all(f.severity == "info" and f.weight == 0 for f in credential)
+        assert result.assessment.risk_score < 25
+
+
+def test_explicit_otp_harvesting_request_remains_high_risk():
+    for text in (
+        "Reply with your OTP immediately to avoid account suspension.",
+        "Please send us the one-time passcode to verify your account.",
+        "Tell me your PIN so I can unlock your bank account.",
+    ):
+        result = analyze_message(text, "en")
+        credential = [f for f in result.findings if f.category == "credential_request"]
+        assert any(f.weight > 0 and f.severity == "high" for f in credential), text
+        assert result.assessment.risk_score >= 25
+
+
 # Feature 12 — obfuscation robustness
 # --------------------------------------------------------------------------- #
 
