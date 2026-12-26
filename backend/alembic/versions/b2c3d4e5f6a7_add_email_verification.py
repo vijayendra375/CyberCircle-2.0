@@ -1,9 +1,10 @@
 """add email verification fields to users
 
-Phase 2: email ownership verification. Adds is_verified plus a
-single-use, time-bound verification token (hash + expiry) to the users
-table. Additive and reversible: no existing column or row is modified or
-destroyed. Seeded demo accounts remain verified.
+Phase 2: email ownership verification. Existing users receive an explicit
+unverified state during the additive migration; new registrations also
+start unverified. A temporary server default makes the NOT NULL column safe
+for populated PostgreSQL tables, then is removed so future writes are governed
+by the application/model rather than a permanent database default.
 
 Revision ID: b2c3d4e5f6a7
 Revises: a1b2c3d4e5f6
@@ -24,9 +25,12 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     with op.batch_alter_table("users", schema=None) as batch_op:
+        # PostgreSQL requires a value for existing rows when adding a NOT NULL
+        # column. The temporary default backfills those rows as unverified.
         batch_op.add_column(
-            sa.Column("is_verified", sa.Boolean(), nullable=False)
+            sa.Column("is_verified", sa.Boolean(), nullable=False, server_default=sa.false())
         )
+        batch_op.alter_column("is_verified", server_default=None)
         batch_op.add_column(
             sa.Column("verification_token_hash", sa.String(length=64), nullable=True)
         )
