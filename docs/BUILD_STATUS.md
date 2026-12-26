@@ -557,3 +557,27 @@ CI #58 isolated the final missed suspicious URL fixture: `url-susp-09` (`http://
 - CI #71 exposed two identical community lifecycle failures: the Playwright `BrowserContext.request` helper called the backend at `127.0.0.1:8000`, while the authenticated browser session cookie was scoped to `localhost` (the frontend origin). Host-only cookies are not sent to a different hostname, so the helper received `401 auth.required` even though the browser session was valid.
 - Aligned `E2E_API_URL` and the Playwright config fallback to `http://localhost:8000/api/v1`, keeping the direct API request on the same cookie hostname used by the browser. No authentication assertion was weakened and no production code changed.
 - This is a root-cause fix hypothesis supported by the observed host mismatch; it remains **unverified until the next full E2E CI run passes**. Production remains unchanged.
+
+## 2026-12-26 — Release gate re-audit (connector verification)
+
+This section records a fresh read-only audit. It does not claim that open release blockers are fixed.
+
+### Verified evidence
+- GitHub Actions run #72 (`51945239828`, head `fa0c61d43232fa05d6c45a7bf6a2fde30c8e5911`) completed successfully: backend tests + synthetic detection evaluation + Ruff; frontend lint + TypeScript + Vitest + production build; desktop/mobile Playwright E2E.
+- The E2E hostname correction is therefore verified by this CI run. This is CI evidence, not a production browser test.
+- Vercel reports the latest frontend production deployment as READY at commit `b02d3a9ab816637ab093ff2c226c5645c6685659` and the latest backend production deployment as READY at commit `e3e464f066d2f75166728c00f140ad49f5b702ab`. These commits are not aligned with each other or with the current integration head.
+- Supabase project is ACTIVE_HEALTHY. The current database advisor reports 19 public tables with RLS enabled and no policies, plus 13 unused-index notices. The RLS notice must be reviewed against the application's custom server-side session model; do not add generic `auth.uid()` policies or change grants without a reviewed role/grant design.
+- The latest production deployment records are deployment metadata only. The public frontend and backend health URLs could not be independently fetched by the web verification client in this audit; live end-to-end production behaviour remains NOT VERIFIED.
+
+### Release blockers still open
+1. `main` and `phase-1-integration` remain divergent. PR #7 is open, draft, and unmergeable. Last comparison: phase branch 37 commits ahead and 14 commits behind main. Do not merge or force-push until all overlapping changes are reconciled and CI passes on the merge candidate.
+2. `backend/app/core/ratelimit.py` remains process-local. It is not a distributed rate limiter and resets on process restart.
+3. `backend/app/ai/reliability.py` remains process-local. Quotas and circuit-breaker state are not durable or shared across instances.
+4. Database least-privilege role/grant design remains open. No production grants, policies, or migrations were changed during this audit.
+5. CSP enforcement remains unverified; do not switch from report-only to enforced without nonce/dynamic-rendering compatibility and violation review.
+6. Backup/restore evidence is a historical same-machine SQLite drill. A current cross-machine managed-database restore drill is not verified.
+7. Monitoring and alert delivery are not verified by the presence of health endpoints or platform logs alone.
+8. Manual accessibility/assistive-technology review, complete dependency/supply-chain gates, full production signup-to-scan smoke test, live SMTP/provider behaviour, and hackathon evidence package remain incomplete.
+
+### Deployment decision
+NO DEPLOYMENT AUTHORIZED BY THIS AUDIT. Production was not changed. The next release candidate must first reconcile both branches, pass the complete CI suite, validate migrations and configuration, and pass production-safe smoke tests with a rollback plan. Never describe a READY deployment or a green CI run as proof that all release gates are green.
