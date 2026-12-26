@@ -206,7 +206,8 @@ _JOB_UPFRONT_PAYMENT = (
     r"\b(?:deposit|registration\s+fee|recharge|pay\s+to\s+start|unlock\s+tasks|activation\s+fee)\b.{0,80}\b(?:job|work\s+from\s+home|part[- ]time|tasks?)\b",
 )
 _DIGITAL_ARREST_PRESSURE = (
-    r"\bdigital\s+arrest\b",
+    r"\bdigital\s+arrest\b.{0,100}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b",
+    r"\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b.{0,100}\bdigital\s+arrest\b",
     r"\b(?:police|cbi|court|customs|law\s+enforcement)\b.{0,80}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b",
     r"\b(?:transfer|send\s+money|pay|settle)\b.{0,80}\b(?:police|cbi|court|customs|law\s+enforcement)\b",
 )
