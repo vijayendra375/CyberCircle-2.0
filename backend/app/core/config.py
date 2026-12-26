@@ -108,8 +108,14 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _isolate_vercel_preview(self) -> "Settings":
-        """Never let a Vercel preview inherit production data or credentials."""
-        if self.vercel_env.strip().lower() != "preview":
+        """Derive deployment security mode from Vercel runtime environment."""
+        vercel_environment = self.vercel_env.strip().lower()
+        if vercel_environment == "production":
+            # A missing or misconfigured ENVIRONMENT must not boot production
+            # with development defaults when Vercel identifies this as prod.
+            self.environment = "production"
+            return self
+        if vercel_environment != "preview":
             return self
         required = {
             "PREVIEW_DATABASE_URL": self.preview_database_url.strip(),
@@ -155,8 +161,9 @@ class Settings(BaseSettings):
     def _reject_insecure_production_secret(self) -> "Settings":
         """Refuse to run in production with a default/weak SECRET_KEY.
 
-        Local development and tests keep working unchanged; only
-        ``ENVIRONMENT=production`` is gated. The offending key value is
+        Local development and tests keep working unchanged. Vercel production
+        is promoted to production mode by its platform-provided VERCEL_ENV.
+        The offending key value is
         never included in the error message (no secret disclosure).
         """
         if not self.is_production:
