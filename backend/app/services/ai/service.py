@@ -189,17 +189,6 @@ def explain_scan(
         )
 
     # 5-7. Call, validate (client-side), persist or fall back.
-    try:
-        context = build_explanation_context(scan)
-    except ValueError as exc:
-        return ExplainResult(
-            scan_id=scan.id,
-            explanation=deterministic,
-            ai_explanation=None,
-            ai_status=AiStatus.failed,
-            message=f"Explanation context could not be built: {exc}",
-        )
-
     if not persistent_quota:
         caps.record_call(user.id)  # quota counts attempts sent to the provider
     outcome: AiCallOutcome = explainer.explain(context)
