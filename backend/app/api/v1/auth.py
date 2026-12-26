@@ -70,11 +70,16 @@ def _get_email_sender(settings) -> object:
     )
 
 
-def _duplicate_registration_error() -> ValidationFailed:
-    """Generic duplicate-registration response (CC-003: no account oracle)."""
-    return ValidationFailed(
-        "Registration could not be completed. Please check your information and try again.",
-        details=[{"field": "email", "issue": "Invalid registration."}],
+def _generic_registration_response(email: str) -> VerificationPending:
+    """Same response for new and existing addresses (CC-003: no account oracle)."""
+    return VerificationPending(
+        email=email,
+        is_verified=False,
+        delivery_status="unknown",
+        message=(
+            "If this address is eligible, verification instructions will be sent. "
+            "Check your inbox and spam folder. If you already have an account, sign in."
+        ),
     )
 
 
@@ -111,7 +116,7 @@ def _set_session_cookie(response: Response, token: str, settings) -> None:
     )
 
 
-@router.post("/register", response_model=VerificationPending, status_code=201)
+@router.post("/register", response_model=VerificationPending, status_code=202)
 def register(
     payload: RegisterRequest,
     request: Request,
@@ -133,7 +138,10 @@ def register(
             details=[{"field": "display_name", "issue": "Must not be blank."}],
         )
     if db.scalar(select(User).where(User.email == email)) is not None:
-        raise _duplicate_registration_error()
+        # Spend the same password-hashing cost on duplicates to reduce a
+        # straightforward response-time account-enumeration signal.
+        hash_password(payload.password)
+        return _generic_registration_response(email)
 
     user = User(
         email=email,
@@ -151,7 +159,7 @@ def register(
         # flush and return the same generic response: no 500/traceback and no
         # account-existence oracle (CC-003).
         db.rollback()
-        raise _duplicate_registration_error() from None
+        return _generic_registration_response(email)
 
     # Generate a single-use, time-bound verification token. Only the hash
     # is stored; the raw token is delivered out of band (email) and never
@@ -178,32 +186,9 @@ def register(
         commit=True,
     )
 
-    delivery_status = (
-        "sent" if send_result.sent
-        else "unavailable" if send_result.provider == "none"
-        else "failed"
-    )
-    if delivery_status == "sent":
-        message = (
-            "Your account was created and the email provider accepted a verification "
-            "message. Check your inbox and spam folder before signing in."
-        )
-    elif delivery_status == "unavailable":
-        message = (
-            "Your account was created, but email delivery is not configured yet. "
-            "You cannot sign in until your email is verified. Please try resending later."
-        )
-    else:
-        message = (
-            "Your account was created, but the email provider could not accept the "
-            "verification message. Please try resending later."
-        )
-    return VerificationPending(
-        email=email,
-        is_verified=False,
-        delivery_status=delivery_status,
-        message=message,
-    )
+    # Do not expose whether the address existed or whether SMTP accepted the
+    # message. The resend endpoint provides the same generic contract.
+    return _generic_registration_response(email)
 
 
 @router.post("/login", response_model=AuthMeOut)
