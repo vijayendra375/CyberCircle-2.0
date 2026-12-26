@@ -98,3 +98,47 @@ def test_persistent_hit_shares_counter_across_database_sessions():
             assert rows[0].hit_count == 3
     finally:
         engine.dispose()
+
+
+
+def test_persistent_login_lockout_is_shared_and_scoped():
+    from app.core.ratelimit import (
+        persistent_login_failure,
+        persistent_login_is_blocked,
+        persistent_login_success,
+    )
+    from app.db.base import Database
+    from app.models.security import RateLimitBucket
+
+    database = Database("sqlite://")
+    RateLimitBucket.__table__.create(database.engine)
+    try:
+        for _ in range(2):
+            persistent_login_failure(database, "account-hash", "client-hash")
+        assert persistent_login_is_blocked(database, "account-hash", "client-hash") is False
+
+        persistent_login_failure(database, "account-hash", "client-hash")
+        assert persistent_login_is_blocked(database, "account-hash", "client-hash") is True
+        assert persistent_login_is_blocked(database, "another-account", "another-client") is False
+
+        persistent_login_success(database, "account-hash", "client-hash")
+        assert persistent_login_is_blocked(database, "account-hash", "client-hash") is False
+    finally:
+        database.dispose()
+
+
+def test_persistent_login_global_client_threshold_spans_accounts():
+    from app.core.ratelimit import persistent_login_failure, persistent_login_is_blocked
+    from app.db.base import Database
+    from app.models.security import RateLimitBucket
+
+    database = Database("sqlite://")
+    RateLimitBucket.__table__.create(database.engine)
+    try:
+        for index in range(9):
+            persistent_login_failure(database, f"account-{index}", "same-client")
+        assert persistent_login_is_blocked(database, "new-account", "same-client") is False
+        persistent_login_failure(database, "tenth-account", "same-client")
+        assert persistent_login_is_blocked(database, "new-account", "same-client") is True
+    finally:
+        database.dispose()
