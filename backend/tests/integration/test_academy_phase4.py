@@ -43,7 +43,7 @@ class FreshUser:
                 "display_name": "Fresh Learner",
             },
         )
-        assert response.status_code == 201, response.text
+        assert response.status_code == 202, response.text
         # Simulate completed email verification so the account can log in.
         with self.app.state.db.session() as db:
             user = db.scalar(select(User).where(User.email == email))
