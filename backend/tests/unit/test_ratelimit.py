@@ -67,3 +67,34 @@ def test_reset_clears_state(clock):
     assert limiter.hit("k", 2)[0] is False
     limiter.reset()
     assert limiter.hit("k", 2)[0] is True
+
+
+
+def test_persistent_hit_shares_counter_across_database_sessions():
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+
+    from app.core.ratelimit import persistent_hit
+    from app.models.security import RateLimitBucket
+
+    engine = create_engine("sqlite://")
+    RateLimitBucket.__table__.create(engine)
+    try:
+        with Session(engine) as first:
+            assert persistent_hit(first, "auth:hashed-client", 2) == (True, 0.0)
+            first.commit()
+        with Session(engine) as second:
+            assert persistent_hit(second, "auth:hashed-client", 2) == (True, 0.0)
+            second.commit()
+        with Session(engine) as third:
+            allowed, retry_after = persistent_hit(third, "auth:hashed-client", 2)
+            assert allowed is False
+            assert retry_after > 0
+            third.commit()
+        with Session(engine) as inspect_session:
+            rows = inspect_session.scalars(select(RateLimitBucket)).all()
+            assert len(rows) == 1
+            assert rows[0].key_hash != "auth:hashed-client"
+            assert rows[0].hit_count == 3
+    finally:
+        engine.dispose()
