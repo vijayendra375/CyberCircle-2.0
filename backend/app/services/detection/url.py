@@ -643,6 +643,17 @@ URL_RULES: list[UrlRule] = [
         check=_check_punycode,
         limitations="Legitimate international domains use punycode; verify the decoded form.",
     ),
+    # Direct executable / app-package downloads
+    UrlRule(
+        rule_id="URL.DOWNLOAD.INSTALLABLE_PACKAGE",
+        category="download_link",
+        title="Direct app or executable download",
+        description="URL path points directly to an installable package or executable file.",
+        severity="medium",
+        weight=15,
+        check=_check_downloadable_package,
+        limitations="Legitimate publishers distribute installers too; this is a caution signal, not a malware determination.",
+    ),
     # Lookalike
     UrlRule(
         rule_id="URL.LOOKALIKE.EDIT_DISTANCE_1",
