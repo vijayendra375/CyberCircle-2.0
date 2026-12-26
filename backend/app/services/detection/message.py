@@ -938,13 +938,13 @@ _CREDENTIAL_RULE_IDS = {
     "MSG.CREDENTIAL.VERIFY_CREDENTIALS",
 }
 _CREDENTIAL_REQUEST_ACTION_RE = re.compile(
-    r"\\b(?:send|share|reply|text|forward|tell|provide|give|read(?:\\s+out)?|"
-    r"enter|submit|confirm|verify|disclose|reveal|type|upload)\\b",
+    r"\b(?:send|share|reply|text|forward|tell|provide|give|read(?:\s+out)?|"
+    r"enter|submit|confirm|verify|disclose|reveal|type|upload)\b",
     re.IGNORECASE,
 )
 _CREDENTIAL_REQUEST_QUESTION_RE = re.compile(
-    r"\\b(?:what(?:'s|\\s+is)|tell\\s+me|can\\s+you|could\\s+you|"
-    r"please\\s+(?:send|share|provide|reply))\\b",
+    r"\b(?:what(?:'s|\s+is)|tell\s+me|can\s+you|could\s+you|"
+    r"please\s+(?:send|share|provide|reply))\b",
     re.IGNORECASE,
 )
 
