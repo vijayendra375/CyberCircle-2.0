@@ -534,3 +534,9 @@ CI #58 isolated the final missed suspicious URL fixture: `url-susp-09` (`http://
 - Updated `.github/workflows/ci.yml` on `phase-1-integration` to run the documented `python -m app.evaluation` synthetic detection evaluation after backend tests. Its existing recall and false-positive guards now participate in CI instead of relying on a developer to remember the command.
 - Added explicit 20-minute job timeouts and removed the obsolete `fix/auth-verification-smtp` push trigger; CI now targets the maintained `main` and `phase-1-integration` branches and pull requests into either.
 - This is a CI wiring change, not evidence that the evaluation currently passes. GitHub Actions must execute the new workflow on the resulting commit. It does not fix the distributed rate limiter, durable AI quotas, database role design, CSP, backups, monitoring, branch divergence or production alignment.
+
+## 2026-12-26 — Browser E2E CI gate
+
+- Added a dedicated GitHub Actions E2E job that creates an isolated SQLite database, applies Alembic migrations, seeds only the repository's fictional demo accounts/data, installs Playwright Chromium, and runs the desktop/mobile Playwright suites.
+- Made the Playwright backend startup command platform-aware so the same config uses the Windows virtualenv path locally and the POSIX virtualenv path in Linux CI.
+- This gate is newly wired and must pass in GitHub Actions before it is considered verified. It does not validate production email delivery, live Groq availability, Supabase backup restoration, production CSP reports, or real production deployment alignment.
