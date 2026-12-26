@@ -939,7 +939,7 @@ _CREDENTIAL_RULE_IDS = {
 }
 _CREDENTIAL_REQUEST_ACTION_RE = re.compile(
     r"\b(?:send|share|reply|text|forward|tell|provide|give|read(?:\s+out)?|"
-    r"enter|submit|confirm|verify|disclose|reveal|type|upload)\b",
+    r"enter\w*|submit|confirm|verify|disclose|reveal|type|upload)\b",
     re.IGNORECASE,
 )
 _CREDENTIAL_REQUEST_QUESTION_RE = re.compile(
