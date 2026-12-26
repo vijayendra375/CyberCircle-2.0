@@ -61,6 +61,29 @@ class SlidingWindowLimiter:
             self._hits_since_prune = 0
 
 
+
+_CLEANUP_LOCK = threading.Lock()
+_CLEANUP_HITS = 0
+
+
+def _maybe_prune_persistent_buckets(session, now) -> None:
+    """Bound stale key growth without running a delete on every request."""
+    global _CLEANUP_HITS
+    should_prune = False
+    with _CLEANUP_LOCK:
+        _CLEANUP_HITS += 1
+        if _CLEANUP_HITS >= 256:
+            _CLEANUP_HITS = 0
+            should_prune = True
+    if should_prune:
+        from sqlalchemy import delete
+
+        session.execute(
+            delete(RateLimitBucket).where(
+                RateLimitBucket.window_started_at < now - timedelta(days=2)
+            )
+        )
+
 def persistent_hit(session, key: str, limit: int, window_seconds: float = 60.0) -> tuple[bool, float]:
     """Atomically record a fixed-window hit in PostgreSQL/SQLite shared storage.
 
@@ -75,6 +98,7 @@ def persistent_hit(session, key: str, limit: int, window_seconds: float = 60.0) 
         raise RuntimeError(f"Unsupported rate-limit database dialect: {dialect}")
 
     now = utcnow()
+    _maybe_prune_persistent_buckets(session, now)
     cutoff = now - timedelta(seconds=window_seconds)
     table = RateLimitBucket.__table__
     key_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()
