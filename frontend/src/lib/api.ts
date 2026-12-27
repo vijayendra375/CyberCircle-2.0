@@ -14,6 +14,7 @@ import type {
   CompareResponse,
   CompareUrlsRequest,
   DashboardSummary,
+  DemoScanResult,
   DeleteDataResult,
   ExplainResult,
   LoginInput,
@@ -285,6 +286,10 @@ export const api = {
       request<ScanCreateResponse>("/scans/message", { method: "POST", body: input }),
     createUrl: (input: UrlScanCreate) =>
       request<ScanCreateResponse>("/scans/url", { method: "POST", body: input }),
+    demoMessage: (input: MessageScanCreate) =>
+      request<DemoScanResult>("/scans/demo/message", { method: "POST", body: input }),
+    demoUrl: (input: UrlScanCreate) =>
+      request<DemoScanResult>("/scans/demo/url", { method: "POST", body: input }),
     compareMessages: (input: CompareMessagesRequest, signal?: AbortSignal) =>
       request<CompareResponse>("/scans/compare/messages", {
         method: "POST",
