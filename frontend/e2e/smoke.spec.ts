@@ -255,7 +255,8 @@ test("enforces a fresh nonce-based Content Security Policy", async ({ page }) =>
           type === "application/ecmascript"
         );
       })
-      .map((script) => script.getAttribute("nonce")),
+      // Browsers intentionally hide nonce content from getAttribute().
+      .map((script) => (script as HTMLScriptElement).nonce),
   );
   expect(inlineScripts.length).toBeGreaterThan(0);
   expect(inlineScripts.every((nonce) => nonce === expectedNonce)).toBe(true);
