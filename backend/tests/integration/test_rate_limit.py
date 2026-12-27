@@ -304,3 +304,34 @@ def test_safety_assistant_endpoint_requires_csrf(settings):
             assert allowed.status_code == 200
     finally:
         application.state.db.dispose()
+
+
+def test_authenticated_scan_limits_are_per_user_behind_shared_nat(settings):
+    """One student's scans must not consume another student's shared-IP quota."""
+    application = _limited_app(settings, rate_limit_scan_per_minute=1)
+    try:
+        with TestClient(application) as first, TestClient(application) as second:
+            first_login = first.post(
+                f"{API}/auth/login",
+                json={"email": STUDENT_EMAIL, "password": STUDENT_PASSWORD},
+            )
+            second_login = second.post(
+                f"{API}/auth/login",
+                json={"email": MODERATOR_EMAIL, "password": MODERATOR_PASSWORD},
+            )
+            assert first_login.status_code == 200
+            assert second_login.status_code == 200
+
+            first_headers = {"X-CSRF-Token": first_login.json()["csrf_token"]}
+            second_headers = {"X-CSRF-Token": second_login.json()["csrf_token"]}
+
+            # The first request reaches routing (405 because this test path is
+            # intentionally not a scan endpoint); its user's bucket is consumed.
+            assert first.post(f"{API}/scans/1", headers=first_headers).status_code == 405
+            assert first.post(f"{API}/scans/1", headers=first_headers).status_code == 429
+
+            # A different authenticated user behind the same test-client IP
+            # receives an independent scan allowance.
+            assert second.post(f"{API}/scans/1", headers=second_headers).status_code == 405
+    finally:
+        application.state.db.dispose()
