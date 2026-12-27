@@ -123,3 +123,63 @@ def test_invalid_content_length_is_rejected():
         )
     )
     assert sent[0]["status"] == 400
+
+
+def test_duplicate_content_length_is_rejected_even_when_identical():
+    async def downstream(scope, receive, send):
+        raise AssertionError("ambiguous request framing must not reach the application")
+
+    sent = []
+
+    async def receive():
+        raise AssertionError("body should not be read for duplicate Content-Length")
+
+    async def send(message):
+        sent.append(message)
+
+    asyncio.run(
+        RequestSizeLimitMiddleware(downstream, 5)(
+            {
+                "type": "http",
+                "method": "POST",
+                "headers": [
+                    (b"content-length", b"3"),
+                    (b"content-length", b"3"),
+                ],
+                "state": {},
+            },
+            receive,
+            send,
+        )
+    )
+    assert sent[0]["status"] == 400
+    payload = json.loads(sent[1]["body"])
+    assert payload["error"]["code"] == "request.invalid_length"
+
+
+def test_content_length_signs_and_whitespace_are_rejected():
+    async def downstream(scope, receive, send):
+        raise AssertionError("non-canonical length must not reach the application")
+
+    for value in (b"+3", b" 3", b"3 "):
+        sent = []
+
+        async def receive():
+            raise AssertionError("body should not be read for invalid Content-Length")
+
+        async def send(message):
+            sent.append(message)
+
+        asyncio.run(
+            RequestSizeLimitMiddleware(downstream, 5)(
+                {
+                    "type": "http",
+                    "method": "POST",
+                    "headers": [(b"content-length", value)],
+                    "state": {},
+                },
+                receive,
+                send,
+            )
+        )
+        assert sent[0]["status"] == 400

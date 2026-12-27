@@ -87,14 +87,19 @@ class RequestSizeLimitMiddleware:
         length_headers = [
             value for name, value in scope.get("headers", []) if name.lower() == b"content-length"
         ]
-        if len(set(length_headers)) > 1:
+        # Reject all duplicate framing fields, including identical values:
+        # intermediaries may disagree about how duplicates are interpreted.
+        if len(length_headers) > 1:
             await self._reject(
                 scope, send, 400, "request.invalid_length", "Invalid Content-Length header."
             )
             return
         if length_headers:
             try:
-                declared_length = int(length_headers[0].decode("ascii"))
+                length_text = length_headers[0].decode("ascii")
+                if not length_text.isdigit():
+                    raise ValueError("Content-Length must contain ASCII digits only")
+                declared_length = int(length_text)
             except (UnicodeDecodeError, ValueError):
                 await self._reject(
                     scope, send, 400, "request.invalid_length", "Invalid Content-Length header."
