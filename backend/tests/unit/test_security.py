@@ -439,3 +439,20 @@ def test_login_tracker_concurrent_failures_different_clients_same_account():
     assert check_login_lockout(acct, _CLIENT_KEY_A) is not None
     assert check_login_lockout(acct, _CLIENT_KEY_B) is not None
     assert check_login_lockout(acct, _CLIENT_KEY_C) is not None
+
+
+def test_legacy_bcrypt_accepts_historical_72_byte_prefix_for_upgrade():
+    """Old bcrypt accounts must remain usable after moving new hashes to scrypt."""
+    import bcrypt
+
+    legacy_password = "A" * 72 + "legacy suffix"
+    legacy_hash = bcrypt.hashpw(
+        legacy_password.encode("utf-8")[:72],
+        bcrypt.gensalt(rounds=12),
+    ).decode()
+    assert verify_password(legacy_password, legacy_hash) is True
+    assert verify_password("A" * 72 + "different suffix", legacy_hash) is True
+    # New hashes use scrypt and distinguish the complete passphrase.
+    upgraded = hash_password(legacy_password)
+    assert verify_password(legacy_password, upgraded) is True
+    assert verify_password("A" * 72 + "different suffix", upgraded) is False
