@@ -95,7 +95,7 @@ def test_register_returns_pending_and_unverified_login_is_rejected(tmp_path):
 
     unique = f"{os.getpid()}-{uuid.uuid4().hex[:6]}"
     email = f"reg-{unique}@example.org"
-    password = "RegPass!2026"
+    password = "registration passphrase 2026"
 
     with TestClient(application) as http:
         reg = http.post(
@@ -133,7 +133,7 @@ def test_duplicate_email_is_generic_202(tmp_path):
     application = _app_with_db(db_path, sender)
 
     email = f"dup-{os.getpid()}@example.org"
-    password = "DupPass!2026"
+    password = "duplicate registration passphrase 2026"
 
     with TestClient(application) as http:
         first = http.post(
@@ -159,7 +159,7 @@ def test_valid_verification_then_login(tmp_path):
     application = _app_with_db(db_path, sender)
 
     email = f"ver-{os.getpid()}@example.org"
-    password = "VerPass!2026"
+    password = "verification flow passphrase 2026"
 
     with TestClient(application) as http:
         reg = http.post(
@@ -192,7 +192,7 @@ def test_expired_token_is_rejected(tmp_path):
     application = _app_with_db(db_path, sender)
 
     email = f"exp-{os.getpid()}@example.org"
-    password = "ExpPass!2026"
+    password = "expiry verification passphrase 2026"
 
     with TestClient(application) as http:
         reg = http.post(
@@ -279,7 +279,7 @@ def test_verified_user_can_login_after_restart(tmp_path):
     application = _app_with_db(db_path)
 
     email = f"rs-{os.getpid()}@example.org"
-    password = "RsPass!2026"
+    password = "restart verification passphrase 2026"
 
     # Register + verify in the first app instance.
     sender = RecordingSender()

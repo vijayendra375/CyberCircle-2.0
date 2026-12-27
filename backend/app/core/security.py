@@ -75,22 +75,9 @@ _COMMON_PASSWORDS = {
 
 # Valid cost-12 bcrypt hash of a discarded random secret (never a real
 # account password), used for constant-time verification when an account does
-# not exist. It MUST be a parseable bcrypt hash: an invalid placeholder made
-# checkpw raise ValueError, caught into an instant False, which leaked account
-# existence through response timing (CC-002).
+# not exist. It MUST remain parseable: nonexistent accounts perform a real legacy hash
+# verification rather than failing immediately (CC-002).
 _DUMMY_PASSWORD_HASH = "$2b$12$vQyqYj/8icvHmBrMVNMOrOpRqo9JEkxGms6El82wGlhEqU53KYi/O"
-# Small offline list; real deployments should check a breach-corpus service.
-_COMMON_PASSWORDS = {
-    "password",
-    "password1",
-    "password123",
-    "1234567890",
-    "qwerty12345",
-    "letmein123",
-    "admin12345",
-    "welcome123",
-    "iloveyou123",
-}
 
 # --------------------------------------------------------------------------- #
 # Thresholds (all time-based sliding windows)

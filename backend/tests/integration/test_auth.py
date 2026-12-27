@@ -136,38 +136,33 @@ def test_register_cannot_self_assign_a_role_or_bypass_password_policy(anon, app)
         user = db.scalar(select(User).where(User.email == "new.student@example.org"))
         assert user.role == Role.student
         assert user.is_active is True
-        assert user.password_hash.startswith("$2b$12$")
+        assert user.password_hash.startswith("scrypt$")
         assert user.is_verified is False
 
 
-def test_register_rejects_password_over_bcrypt_byte_limit(anon, app):
-    # 73 ASCII characters passes the schema's 128-char cap but exceeds
-    # bcrypt's 72-byte limit, where bcrypt 5.x raises ValueError. Policy must
-    # reject it as 422 instead of allowing a registration 500 (AUTH-3).
+def test_register_accepts_password_longer_than_legacy_bcrypt_limit(anon, app):
+    password = "correct horse battery staple " + "x" * 80
     response = anon.post(
         f"{API}/auth/register",
-        json={**NEW_USER, "email": "longpass@example.org", "password": "A1" + "x" * 71},
+        json={**NEW_USER, "email": "longpass@example.org", "password": password},
     )
-    assert response.status_code == 422
-    error = response.json()["error"]
-    assert error["code"] == "validation.failed"
-    assert any(
-        detail["field"] == "password" and "72" in detail["issue"] for detail in error["details"]
-    )
+    assert response.status_code == 202
     with app.state.db.session() as db:
-        count = db.scalar(select(func.count(User.id)))
-        assert count == 3
+        user = db.scalar(select(User).where(User.email == "longpass@example.org"))
+        assert user is not None
+        assert user.password_hash.startswith("scrypt$")
+        from app.core.security import verify_password
+        assert verify_password(password, user.password_hash)
 
 
-def test_login_with_password_over_bcrypt_byte_limit_fails_generically(anon):
-    # verify_password catches bcrypt's ValueError and returns False, so an
-    # over-limit password is a normal generic 401 rather than a 500.
+def test_login_accepts_full_long_password_without_truncation(anon, app):
+    password = "correct horse battery staple " + "z" * 80
+    _register_and_verify(anon, app, "long-login@example.org", password, "Long Login")
     response = anon.post(
         f"{API}/auth/login",
-        json={"email": STUDENT_EMAIL, "password": "A1" + "x" * 71},
+        json={"email": "long-login@example.org", "password": password},
     )
-    assert response.status_code == 401
-    assert response.json()["error"]["code"] == "auth.required"
+    assert response.status_code == 200, response.text
 
 
 def test_register_rejects_weak_passwords_with_field_details(anon, app):
