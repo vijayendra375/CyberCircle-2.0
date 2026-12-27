@@ -25,7 +25,7 @@ account-existence or lockout state is revealed.
 
 Shared-IP limitation: clients behind a school NAT or corporate proxy share
 one client_key. Their failures accumulate together against the client-global
-threshold, so 10 collective failures block all users behind that IP for the
+threshold, so 500 collective failures block all users behind that IP for the
 lockout window. This is an inherent trade-off of IP-based controls in NAT
 environments; per-account lockout (dimension 1) still protects individual
 accounts from being locked out by a single malicious client.
@@ -91,7 +91,7 @@ _ACCOUNT_CLIENT_FAILURE_THRESHOLD = 3
 _ACCOUNT_CLIENT_LOCKOUT_S = 60
 
 # Per client globally: M failures across all accounts block that client.
-_CLIENT_GLOBAL_FAILURE_THRESHOLD = 10
+_CLIENT_GLOBAL_FAILURE_THRESHOLD = 500
 _CLIENT_GLOBAL_BLOCK_S = 60
 
 
