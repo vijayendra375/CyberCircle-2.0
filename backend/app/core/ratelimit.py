@@ -14,6 +14,8 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from app.core.time import as_aware, utcnow
 from app.models.security import RateLimitBucket
 
+PERSISTENT_CLIENT_GLOBAL_FAILURE_THRESHOLD = 500
+
 
 class SlidingWindowLimiter:
     """Process-local sliding window retained for isolated development/tests."""
@@ -202,7 +204,7 @@ def persistent_login_failure(database, account_hash: str, client_key: str) -> No
         _record_persistent_login_failure(
             session,
             _persistent_login_key_client(client_key),
-            threshold=500,
+            threshold=PERSISTENT_CLIENT_GLOBAL_FAILURE_THRESHOLD,
             window_seconds=300,
             lockout_seconds=60,
         )
