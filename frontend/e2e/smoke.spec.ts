@@ -238,9 +238,23 @@ test("enforces a fresh nonce-based Content Security Policy", async ({ page }) =>
   const nonceMatch = policy.match(/script-src[^;]*'nonce-([^']+)'/);
   expect(nonceMatch).not.toBeNull();
   const expectedNonce = nonceMatch![1];
+  // CSP nonces are required for executable inline scripts. Next.js may also
+  // emit non-executable data scripts (for example application/json); those
+  // are not JavaScript execution sinks and do not require a script nonce.
   const inlineScripts = await page.locator("script:not([src])").evaluateAll((scripts) =>
     scripts
       .filter((script) => (script.textContent ?? "").trim().length > 0)
+      .filter((script) => {
+        const type = (script.getAttribute("type") ?? "").trim().toLowerCase();
+        return (
+          type === "" ||
+          type === "module" ||
+          type === "text/javascript" ||
+          type === "application/javascript" ||
+          type === "text/ecmascript" ||
+          type === "application/ecmascript"
+        );
+      })
       .map((script) => script.getAttribute("nonce")),
   );
   expect(inlineScripts.length).toBeGreaterThan(0);
