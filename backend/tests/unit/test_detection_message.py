@@ -908,3 +908,47 @@ def test_embedded_link_source_span_maps_back_to_original_message():
     result = analyze_message(message)
     finding = next(f for f in result.findings if f.rule_id.startswith("MSG.EMBEDDED_URL."))
     assert finding.params["source_span"] == [message.index(url), message.index(url) + len(url)]
+
+
+def test_courier_delivery_fee_demand_and_sextortion_patterns_are_detected():
+    courier = analyze_message(
+        "Your parcel is held after a failed delivery. Pay the delivery fee using this link."
+    )
+    assert "MSG.PAYMENT.COURIER_DELIVERY_FEE" in {
+        finding.rule_id for finding in courier.findings
+    }
+    assert courier.assessment.risk_level in {"medium", "high", "critical"}
+
+    sextortion = analyze_message(
+        "I will leak your private images unless you pay me. This is blackmail."
+    )
+    assert "MSG.OTHER.PRIVATE_IMAGE_BLACKMAIL" in {
+        finding.rule_id for finding in sextortion.findings
+    }
+    assert sextortion.assessment.risk_level in {"medium", "high", "critical"}
+
+
+def test_sender_request_pressure_and_suspicious_link_receive_composite_weight():
+    result = analyze_message(
+        "This message is from official bank support. Your account will be suspended "
+        "today unless you send us your password immediately. Verify here: "
+        "https://paypa1-support.example/login"
+    )
+    rule_ids = {finding.rule_id for finding in result.findings}
+    assert "MSG.COMPOSITE.SENDER_REQUEST_PRESSURE_LINK" in rule_ids
+    assert result.assessment.score_breakdown[
+        "MSG.COMPOSITE.SENDER_REQUEST_PRESSURE_LINK"
+    ] == 20
+    assert any(
+        evidence.source == "message_composite_analysis"
+        for evidence in result.evidences
+    )
+
+
+def test_courier_status_without_payment_or_credential_request_is_not_escalated():
+    result = analyze_message(
+        "Your parcel delivery was delayed. Track the status in the official courier app."
+    )
+    assert "MSG.PAYMENT.COURIER_DELIVERY_FEE" not in {
+        finding.rule_id for finding in result.findings
+    }
