@@ -493,9 +493,14 @@ def test_login_lockout_account_independence(anon, app):
     assert other_ok.status_code == 200, other_ok.text
 
 
-def test_login_lockout_client_global_block(anon, app):
-    """Client-global dimension: one client failing many accounts is blocked
-    from all login attempts (prevents IP-based enumeration)."""
+def test_login_lockout_client_global_block(anon, app, monkeypatch):
+    """Client-global dimension blocks a client after its configured failure ceiling."""
+    from app import core as app_core
+    from app.core import security
+
+    # Keep this HTTP-path test fast and deterministic. The default production
+    # ceiling (500) is covered by the dedicated tracker unit tests.
+    monkeypatch.setattr(security, "_CLIENT_GLOBAL_FAILURE_THRESHOLD", 10)
     wrong_password = "DefinitelyWrong!2026"
 
     # 9 failures against 9 different accounts: still allowed (threshold 10).
