@@ -22,6 +22,7 @@ from starlette.responses import JSONResponse, Response
 
 from app.core.ratelimit import persistent_hit
 from app.core.security import client_ip_from_request, hash_token
+from app.core.time import utcnow
 from app.models.user import UserSession
 
 logger = logging.getLogger("cybercircle.request")
@@ -223,6 +224,17 @@ def client_identifier(
     """Resolve the client identity using only explicitly trusted proxy hops."""
     return client_ip_from_request(headers, remote_host, trusted_proxy_cidrs)
 
+def _authenticated_user_id(database, cookie_token: str) -> int | None:
+    """Resolve a live session to its user for per-account scan throttling."""
+    with database.session() as session:
+        return session.scalar(
+            select(UserSession.user_id).where(
+                UserSession.token_hash == hash_token(cookie_token),
+                UserSession.expires_at > utcnow(),
+            )
+        )
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
         settings = request.app.state.settings
@@ -247,16 +259,50 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             settings.trusted_proxy_cidrs,
         )
         client_key = hashlib.sha256(client.encode("utf-8")).hexdigest()[:16]
-        limiter_key = f"{route_class}:{client_key}"
-        try:
-            if settings.is_production:
-                # Vercel functions do not share process memory. Production
-                # counters therefore use one atomic database upsert.
-                allowed, retry_after = await run_in_threadpool(
-                    _persistent_rate_limit, request.app.state.db, limiter_key, limit
-                )
+        limiter_keys: list[tuple[str, int]] = [(f"{route_class}:{client_key}", limit)]
+
+        if route_class == "scan":
+            is_public_demo = "/scans/demo/" in request.url.path
+            if is_public_demo:
+                # Anonymous demo traffic intentionally remains IP-scoped.
+                limiter_keys = [(f"scan:demo:{client_key}", limit)]
             else:
-                allowed, retry_after = request.app.state.limiter.hit(limiter_key, limit)
+                cookie_token = request.cookies.get(settings.session_cookie_name)
+                user_id = None
+                if cookie_token:
+                    user_id = await run_in_threadpool(
+                        _authenticated_user_id, request.app.state.db, cookie_token
+                    )
+                if user_id is not None:
+                    # A school/shared NAT must not make one student's scans
+                    # consume another student's personal allowance. Keep a
+                    # separate generous aggregate ceiling for abuse control.
+                    limiter_keys = [
+                        (f"scan:user:{user_id}", limit),
+                        (f"scan:ip-ceiling:{client_key}", limit * 40),
+                    ]
+
+        try:
+            for limiter_key, limiter_limit in limiter_keys:
+                if settings.is_production:
+                    # Vercel functions do not share process memory. Production
+                    # counters therefore use one atomic database upsert.
+                    allowed, retry_after = await run_in_threadpool(
+                        _persistent_rate_limit, request.app.state.db, limiter_key, limiter_limit
+                    )
+                else:
+                    allowed, retry_after = request.app.state.limiter.hit(
+                        limiter_key, limiter_limit
+                    )
+                if not allowed:
+                    response = _error_response(
+                        429,
+                        "rate_limited",
+                        "Too many requests. Please slow down and try again shortly.",
+                        getattr(request.state, "request_id", None),
+                    )
+                    response.headers["Retry-After"] = str(int(retry_after) + 1)
+                    return response
         except Exception:
             logger.exception("persistent_rate_limit_unavailable")
             return _error_response(
@@ -265,15 +311,6 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
                 "A required security control is temporarily unavailable. Please retry.",
                 getattr(request.state, "request_id", None),
             )
-        if not allowed:
-            response = _error_response(
-                429,
-                "rate_limited",
-                "Too many requests. Please slow down and try again shortly.",
-                getattr(request.state, "request_id", None),
-            )
-            response.headers["Retry-After"] = str(int(retry_after) + 1)
-            return response
         return await call_next(request)
 
 
