@@ -39,6 +39,8 @@ _CSRF_EXEMPT_SUFFIXES = (
     "/auth/resend-verification",
     "/auth/password-reset/request",
     "/auth/password-reset/complete",
+    "/scans/demo/message",
+    "/scans/demo/url",
 )
 
 # Client-supplied request ids are untrusted: only echo one that is a safe
