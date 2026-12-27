@@ -134,10 +134,10 @@ def test_persistent_login_global_client_threshold_spans_accounts():
     database = Database("sqlite://")
     RateLimitBucket.__table__.create(database.engine)
     try:
-        for index in range(9):
+        for index in range(499):
             persistent_login_failure(database, f"account-{index}", "same-client")
         assert persistent_login_is_blocked(database, "new-account", "same-client") is False
-        persistent_login_failure(database, "tenth-account", "same-client")
+        persistent_login_failure(database, "five-hundredth-account", "same-client")
         assert persistent_login_is_blocked(database, "new-account", "same-client") is True
     finally:
         database.dispose()
