@@ -4,8 +4,9 @@
 
 - Repository: https://github.com/vijayendra375/CyberCircle-2.0
 - Release branch: `gate1/release-hardening-2026-12-26`
-- Exact code snapshot to review: `e0a40f21364d09715069d28841440b70765013ed`
-- Latest verified CI: [GitHub Actions run #304](https://github.com/vijayendra375/CyberCircle-2.0/actions/runs/52140018391), passed on that exact commit.
+- Last application-code snapshot: `e0a40f21364d09715069d28841440b70765013ed`.
+- Documentation-only updates followed that code snapshot. Review the **current PR head and full diff** shown by GitHub; the app-code snapshot remains `e0a40f2`.
+- Latest verified code CI: [GitHub Actions run #304](https://github.com/vijayendra375/CyberCircle-2.0/actions/runs/52140018391), passed on the exact application-code commit. A new CI run validates the documentation-synchronized branch head.
 - Pull request: https://github.com/vijayendra375/CyberCircle-2.0/pull/8 — open, draft, unmerged; base `main`.
 
 ## Product scope
