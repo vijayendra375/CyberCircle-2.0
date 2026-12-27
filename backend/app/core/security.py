@@ -116,14 +116,33 @@ def verify_password(password: str, password_hash: str) -> bool:
     """Verify current scrypt hashes and legacy bcrypt hashes during migration."""
     try:
         if password_hash.startswith("scrypt$"):
-            algorithm, n, r, p, salt_b64, digest_b64 = password_hash.split("$", 5)
-            if algorithm != "scrypt":
+            # The encoded hash is stored in the database. Validate its complete
+            # shape and fixed work factors BEFORE invoking scrypt, so a corrupt
+            # or tampered row cannot request attacker-chosen CPU/memory costs.
+            parts = password_hash.split("$")
+            if len(parts) != 6 or parts[0] != "scrypt":
                 return False
-            salt = base64.urlsafe_b64decode(salt_b64 + "=" * (-len(salt_b64) % 4))
-            expected = base64.urlsafe_b64decode(digest_b64 + "=" * (-len(digest_b64) % 4))
+            _, n_text, r_text, p_text, salt_b64, digest_b64 = parts
+            if (n_text, r_text, p_text) != (
+                str(_SCRYPT_N), str(_SCRYPT_R), str(_SCRYPT_P)
+            ):
+                return False
+            # Canonical unpadded base64url lengths for a 16-byte salt and
+            # 32-byte derived key. Bound parsing work and reject alternate forms.
+            if len(salt_b64) != 22 or len(digest_b64) != 43:
+                return False
+            salt = base64.b64decode(
+                salt_b64 + "=", altchars=b"-_", validate=True
+            )
+            expected = base64.b64decode(
+                digest_b64 + "=", altchars=b"-_", validate=True
+            )
+            if len(salt) != 16 or len(expected) != _SCRYPT_DKLEN:
+                return False
             actual = hashlib.scrypt(
-                _normalized_password(password), salt=salt, n=int(n), r=int(r), p=int(p),
-                dklen=len(expected), maxmem=64 * 1024 * 1024,
+                _normalized_password(password), salt=salt, n=_SCRYPT_N,
+                r=_SCRYPT_R, p=_SCRYPT_P, dklen=_SCRYPT_DKLEN,
+                maxmem=64 * 1024 * 1024,
             )
             return hmac.compare_digest(actual, expected)
         if password_hash.startswith(("$2a$", "$2b$", "$2y$")):

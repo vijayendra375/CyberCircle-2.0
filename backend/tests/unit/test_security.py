@@ -40,6 +40,39 @@ def test_password_hash_is_salted():
     assert verify_password("Correct-Horse-7", second)
 
 
+
+def test_scrypt_verifier_rejects_untrusted_cost_parameters_before_hashing():
+    from app.core import security
+
+    valid = hash_password("Correct-Horse-7")
+    parts = valid.split("$")
+    malformed = []
+    for index, value in ((1, "2"), (2, "999"), (3, "2")):
+        changed = parts.copy()
+        changed[index] = value
+        malformed.append("$".join(changed))
+    for index, value in ((4, "AA"), (5, "AA")):
+        changed = parts.copy()
+        changed[index] = value
+        malformed.append("$".join(changed))
+    changed = parts.copy()
+    changed[4] = "!" * 22
+    malformed.append("$".join(changed))
+    malformed.append(valid + "$extra")
+
+    with mock.patch.object(security.hashlib, "scrypt", wraps=security.hashlib.scrypt) as scrypt:
+        for password_hash in malformed:
+            assert verify_password("Correct-Horse-7", password_hash) is False
+        scrypt.assert_not_called()
+
+
+def test_scrypt_verifier_accepts_only_current_canonical_hash_shape():
+    password = "Correct-Horse-7"
+    encoded = hash_password(password)
+    assert verify_password(password, encoded) is True
+    assert verify_password(password, encoded + "$") is False
+
+
 def test_legacy_bcrypt_hashes_remain_verifiable_for_opportunistic_upgrade():
     import bcrypt
 

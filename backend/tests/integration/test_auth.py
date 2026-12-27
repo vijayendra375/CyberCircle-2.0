@@ -155,6 +155,38 @@ def test_register_accepts_password_longer_than_legacy_bcrypt_limit(anon, app):
         assert verify_password(password, user.password_hash)
 
 
+
+def test_successful_legacy_bcrypt_login_upgrades_stored_hash_to_scrypt(anon, app):
+    import bcrypt
+
+    password = "LegacyBcrypt!Passphrase2026"
+    email = "legacy-bcrypt@example.org"
+    registration = anon.post(
+        f"{API}/auth/register",
+        json={**NEW_USER, "email": email, "password": password},
+    )
+    assert registration.status_code == 202, registration.text
+    legacy_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(rounds=12)).decode()
+    with app.state.db.session() as db:
+        user = db.scalar(select(User).where(User.email == email))
+        assert user is not None
+        user.password_hash = legacy_hash
+        user.is_verified = True
+        db.commit()
+
+    response = anon.post(
+        f"{API}/auth/login", json={"email": email, "password": password}
+    )
+    assert response.status_code == 200, response.text
+
+    with app.state.db.session() as db:
+        user = db.scalar(select(User).where(User.email == email))
+        assert user is not None
+        assert user.password_hash.startswith("scrypt$")
+        assert user.password_hash != legacy_hash
+
+
+
 def test_login_accepts_full_long_password_without_truncation(anon, app):
     password = "correct horse battery staple " + "z" * 80
     _register_and_verify(anon, app, "long-login@example.org", password, "Long Login")
