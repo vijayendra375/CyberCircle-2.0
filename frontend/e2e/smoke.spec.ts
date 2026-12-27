@@ -421,11 +421,9 @@ test.describe("password recovery request UI", () => {
     await page.goto("/forgot-password");
     await page.getByLabel("Email address").fill("unknown@example.org");
     await page.getByRole("button", { name: "Send reset instructions" }).click();
-    await expect(
-      page.locator('[role="alert"]').filter({
-        hasText: "The response is the same whether or not an account exists.",
-      }),
-    ).toBeVisible();
+    await expect(page.getByRole("status")).toContainText(
+      "The response is the same whether or not an account exists.",
+    );
     expect(requests).toBe(1);
   });
 });
