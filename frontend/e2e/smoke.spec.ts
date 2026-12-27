@@ -267,3 +267,45 @@ test("enforces a fresh nonce-based Content Security Policy", async ({ page }) =>
   expect(secondNonce).toBeTruthy();
   expect(secondNonce).not.toBe(expectedNonce);
 });
+
+
+test("Scam Rescue guides every incident path and redacts complaint notes", async ({ page }) => {
+  await page.goto("/rescue");
+  await expect(page.getByRole("heading", { name: "Scam Rescue" })).toBeVisible();
+
+  const paths = [
+    { choice: "I clicked a suspicious link", heading: "If you clicked a suspicious link" },
+    { choice: "I sent money", heading: "If you sent money to a suspected scammer" },
+    { choice: "I shared an OTP or password", heading: "If you shared an OTP, password, PIN, or account details" },
+    { choice: "I installed an app", heading: "If you installed an app sent by someone you do not trust" },
+  ];
+
+  for (const [index, pathCase] of paths.entries()) {
+    const choice = page.getByRole("button", { name: pathCase.choice });
+    await choice.click();
+    await expect(choice).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("heading", { name: pathCase.heading })).toBeVisible();
+    await expect(page.getByTestId("rescue-steps").locator("li")).toHaveCount(4);
+    await expect(page.getByRole("link", { name: "Call 1930" })).toHaveAttribute("href", "tel:1930");
+    await expect(page.getByRole("link", { name: "Official cybercrime portal" })).toHaveAttribute(
+      "href",
+      "https://cybercrime.gov.in/",
+    );
+
+    if (index === 0) {
+      await page.getByLabel(/Incident notes/).fill(
+        "OTP is 123456, password: demo-secret, contact +919876543210, UPI demo@okaxis, https://phish.example",
+      );
+      const summary = await page.getByTestId("rescue-summary").textContent();
+      expect(summary).toContain("[REDACTED]");
+      expect(summary).toContain("[PHONE]");
+      expect(summary).toContain("[UPI ID]");
+      expect(summary).toContain("[LINK]");
+      expect(summary).not.toContain("123456");
+      expect(summary).not.toContain("demo-secret");
+      expect(summary).not.toContain("9876543210");
+      expect(summary).not.toContain("demo@okaxis");
+      expect(summary).not.toContain("phish.example");
+    }
+  }
+});
