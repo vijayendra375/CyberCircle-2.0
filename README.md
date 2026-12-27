@@ -6,11 +6,11 @@ CyberCircle 2.0 is an educational digital-safety application that helps students
 
 <sub><a href="https://cybercircle-frontend.vercel.app">Open the live application</a> · <a href="https://cybercircle-backend.vercel.app">Backend service</a> · <a href="https://github.com/vijayendra375/CyberCircle-2.0">Source repository</a></sub>
 
-## Project status — 26 December 2026
+## Project status — 27 December 2026
 
-The frontend and backend production aliases were redeployed successfully on 26 December 2026. Both were confirmed READY and pointed to commit `13aa86477570987b728861580e9d45915e5f970e` on `main`. This is deployment-state evidence, not proof that every user journey or external integration works. Subsequent changes are not production until reviewed, merged and deployed.
+**Release status: NOT VERIFIED.** The current hardening branch is `gate1/release-hardening-2026-12-26`; its latest verified CI run is recorded separately. The most recently inspected Vercel production frontend and backend deployments reference different commits. The hardening branch has not been merged to `main`, and no production deployment or database migration is authorized by this status. A READY deployment artifact is not proof that the live aliases, database schema, email delivery, authentication, scans and AI integration work end to end.
 
-A historical release report recorded 707 backend tests passing and a successful live Groq Safety Assistant request. Those are dated, agent-reported results—not an independent security certification or proof that every production user journey works. The current hardening PR has its own CI run and must pass before merge. See [release verification](docs/RELEASE_VERIFICATION_2026-12-24.md), [build status](docs/BUILD_STATUS.md), and [deployment guide](docs/DEPLOYMENT.md).
+The latest hardening CI run (`52084201299`, commit `ddfda1965ddf1342cd613c8e3cb06c42b0517fb8`) passed: 798 backend tests, 1 skipped, frontend checks/build, and 8/8 browser smoke tests. This is CI evidence, not an independent security certification or production verification. See [build status](docs/BUILD_STATUS.md), [release verification](docs/RELEASE_VERIFICATION_2026-12-24.md), and [deployment guide](docs/DEPLOYMENT.md).
 
 ## What it does
 
@@ -29,7 +29,7 @@ A historical release report recorded 707 backend tests passing and a successful 
 - The product is English-only.
 - Demo examples and reserved `.example` domains are synthetic. Do not submit real passwords, OTPs, private messages or sensitive student information.
 - SMTP delivery, the complete live signup → verification → login → scan journey, and independent penetration testing have not been independently verified in this review.
-- Rate-limit and AI-quota counters are process-local. Multi-instance deployments need shared, durable storage before those controls can be treated as global.
+- Production HTTP rate limits, login lockouts and AI quota reservations use atomic PostgreSQL-backed counters shared across application instances. This does not establish that every other process-local control is horizontally shared; keep deployment topology conservative until the remaining runtime state is audited.
 
 ## Architecture
 
@@ -59,7 +59,7 @@ The AI layer is downstream of deterministic detection. Submitted URLs are treate
 
 ## Run locally (Windows PowerShell)
 
-Prerequisites: Git, Node.js 20+, and a Python version supported by the backend dependencies. From the repository root:
+Prerequisites: Git, Node.js 24.x (pinned by `frontend/package.json`), and Python 3.12 or newer as supported by the backend dependencies. From the repository root:
 
 ### Backend
 
@@ -115,7 +115,7 @@ The evaluation protocol requires a separate holdout set, benign controls, per-ar
 
 Read [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) before deploying. Production requires HTTPS, a strong unique server-side `SECRET_KEY`, correct CORS/API origins, secure session cookies, verified email configuration, database migrations and backups. Never expose provider keys through `NEXT_PUBLIC_*` variables.
 
-The current code uses process-local rate-limit and AI-quota state. Use a shared durable store before scaling to multiple serverless instances. Test the real production signup, email verification, login, scanning and mobile flows in an isolated test account before describing the deployment as end-to-end verified.
+Production HTTP rate limits, login lockouts and AI quota reservations use shared PostgreSQL-backed atomic counters. Other process-local state and serverless lifecycle behavior still require review before horizontal scaling. Test the real production signup, email verification, login, scanning and mobile flows in an isolated test account before describing the deployment as end-to-end verified.
 
 ## Further documentation
 
