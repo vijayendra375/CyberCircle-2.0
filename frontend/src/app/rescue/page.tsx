@@ -55,7 +55,7 @@ function redactNotes(value: string): string {
     .replace(/\b(otp|one[- ]time code|pin)\b(\s*(?:is|:|=)?\s*)\d{4,8}\b/gi, "$1$2[REDACTED]")
     .replace(/\b(password|passcode)\b\s*(?:is|:|=)\s*\S+/gi, "$1: [REDACTED]")
     .replace(/\b(account|card)\s*(?:number|no\.?)\s*[:#-]?\s*\d{8,19}\b/gi, "$1 number: [REDACTED]")
-    .replace(/\b(?:\+?91[\s-]?)?[6-9]\d{9}\b/g, "[PHONE]");
+    .replace(/(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)/g, "[PHONE]");
 }
 
 export default function ScamRescuePage() {
