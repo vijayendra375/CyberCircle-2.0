@@ -59,6 +59,37 @@ def run(command: list[str], env: dict[str, str], *, input_bytes: bytes | None = 
     return result.stdout.decode("utf-8", "replace").strip()
 
 
+def psql_query(db: dict[str, str], env: dict[str, str], query: str) -> str:
+    return run([
+        "psql", "--no-psqlrc", "--tuples-only", "--no-align",
+        "--host", db["host"], "--port", db["port"],
+        "--username", db["username"], "--dbname", db["database"],
+        "--command", query,
+    ], env)
+
+
+def public_snapshot(db: dict[str, str], env: dict[str, str]) -> tuple[dict[str, int], str | None]:
+    """Capture public base-table row counts and Alembic revision without reading row contents."""
+    names = psql_query(
+        db, env,
+        "SELECT tablename FROM pg_catalog.pg_tables "
+        "WHERE schemaname = 'public' ORDER BY tablename",
+    )
+    counts: dict[str, int] = {}
+    for table_name in names.splitlines():
+        # Names originate in PostgreSQL metadata; quote as identifiers defensively.
+        identifier = table_name.replace('"', '""')
+        counts[table_name] = int(
+            psql_query(db, env, f'SELECT count(*) FROM public."{identifier}"')
+        )
+    revision = None
+    if "alembic_version" in counts:
+        revision = psql_query(
+            db, env, "SELECT version_num FROM public.alembic_version ORDER BY version_num"
+        )
+    return counts, revision
+
+
 def main() -> int:
     for executable in ("pg_dump", "pg_restore", "psql", "gpg"):
         if shutil.which(executable) is None:
@@ -103,8 +134,12 @@ def main() -> int:
         passfile.chmod(0o600)
         env = os.environ.copy()
         env.update({"PGPASSFILE": str(passfile), "PGSSLMODE": "require", "PGCONNECT_TIMEOUT": "15"})
-        dump = temp / "cybercircle.dump"
 
+        source_tables, source_revision = public_snapshot(source, env)
+        if not source_tables:
+            raise SystemExit("Source public schema has no base tables; refusing an empty backup.")
+
+        dump = temp / "cybercircle.dump"
         run([
             "pg_dump", "--format=custom", "--schema=public", "--no-owner", "--no-acl",
             "--host", source["host"], "--port", source["port"],
@@ -120,13 +155,10 @@ def main() -> int:
             "--output", str(output), str(dump),
         ], env, input_bytes=(passphrase + "\n").encode())
 
-        empty_count = run([
-            "psql", "--no-psqlrc", "--tuples-only", "--no-align",
-            "--host", target["host"], "--port", target["port"],
-            "--username", target["username"], "--dbname", target["database"],
-            "--command",
+        empty_count = psql_query(
+            target, env,
             "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'public'",
-        ], env)
+        )
         if empty_count != "0":
             output.unlink(missing_ok=True)
             raise SystemExit(
@@ -149,44 +181,32 @@ def main() -> int:
             str(restored_dump),
         ], env)
 
-        tables = run([
-            "psql", "--no-psqlrc", "--tuples-only", "--no-align",
-            "--host", target["host"], "--port", target["port"],
-            "--username", target["username"], "--dbname", target["database"],
-            "--command",
-            "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'public'",
-        ], env)
-        users_exists = run([
-            "psql", "--no-psqlrc", "--tuples-only", "--no-align",
-            "--host", target["host"], "--port", target["port"],
-            "--username", target["username"], "--dbname", target["database"],
-            "--command", "SELECT to_regclass('public.users') IS NOT NULL",
-        ], env)
-        if int(tables) < 1 or users_exists.lower() != "t":
-            output.unlink(missing_ok=True)
-            raise SystemExit("Restore verification failed: expected public tables and public.users.")
+        restored_tables, restored_revision = public_snapshot(target, env)
+        if restored_tables != source_tables or restored_revision != source_revision:
+            raise SystemExit(
+                "Restore verification failed: source and restored public table row counts "
+                "or Alembic revision differ. The encrypted backup was retained for investigation."
+            )
+        if "users" not in restored_tables:
+            raise SystemExit(
+                "Restore verification failed: public.users is missing. "
+                "The encrypted backup was retained for investigation."
+            )
 
-        user_count = run([
-            "psql", "--no-psqlrc", "--tuples-only", "--no-align",
-            "--host", target["host"], "--port", target["port"],
-            "--username", target["username"], "--dbname", target["database"],
-            "--command", "SELECT count(*) FROM public.users",
-        ], env)
-        revision = run([
-            "psql", "--no-psqlrc", "--tuples-only", "--no-align",
-            "--host", target["host"], "--port", target["port"],
-            "--username", target["username"], "--dbname", target["database"],
-            "--command", "SELECT version_num FROM public.alembic_version LIMIT 1",
-        ], env)
         digest = hashlib.sha256()
         with output.open("rb") as archive:
             for chunk in iter(lambda: archive.read(1024 * 1024), b""):
                 digest.update(chunk)
+        total_rows = sum(restored_tables.values())
         print(f"Encrypted backup created: {output}")
         print(f"SHA-256: {digest.hexdigest()}")
         print(f"Restore verified on separate host: {target['host']}")
-        print(f"Restored public tables: {tables}; restored users: {user_count}")
-        print(f"Restored Alembic revision: {revision}")
+        print(
+            f"Restored public tables: {len(restored_tables)}; "
+            f"restored public rows: {total_rows}; restored users: {restored_tables['users']}"
+        )
+        print(f"Restored Alembic revision: {restored_revision or 'not present'}")
+        print("Source and restore table row counts matched exactly.")
         print("Keep the passphrase separately from the backup file.")
     return 0
 
