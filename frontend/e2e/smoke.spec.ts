@@ -111,6 +111,11 @@ test.describe("CyberCircle workspace smoke", () => {
       page,
     }) => {
       await page.goto("/login");
+      await page.getByRole("link", { name: "Forgot your password?" }).click();
+      await expect(page).toHaveURL(/\/forgot-password$/);
+      await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+      await page.getByRole("link", { name: "Back to sign in" }).click();
+      await expect(page).toHaveURL(/\/login$/);
       await page.getByLabel("Email").fill(STUDENT.email);
       await page.getByLabel("Password").fill("DefinitelyWrong!2026");
       await page.getByRole("button", { name: "Sign in" }).click();
