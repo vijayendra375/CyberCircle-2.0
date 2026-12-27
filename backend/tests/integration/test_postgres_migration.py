@@ -28,6 +28,16 @@ def test_populated_postgres_user_table_upgrades_to_email_verification(monkeypatc
     try:
         command.upgrade(config, "a1b2c3d4e5f6")
         engine = sa.create_engine(url)
+        # Model Supabase's browser-facing database roles in disposable CI.
+        # These roles must not receive direct table or sequence privileges.
+        with engine.begin() as connection:
+            for role in ("anon", "authenticated"):
+                exists = connection.execute(
+                    sa.text("SELECT 1 FROM pg_roles WHERE rolname = :role"),
+                    {"role": role},
+                ).scalar()
+                if not exists:
+                    connection.execute(sa.text(f'CREATE ROLE "{role}" NOLOGIN'))
         with engine.begin() as connection:
             connection.execute(
                 sa.text(
@@ -60,6 +70,27 @@ def test_populated_postgres_user_table_upgrades_to_email_verification(monkeypatc
             if item["name"] == "is_verified"
         )
         assert column["default"] is None
+
+        with engine.connect() as connection:
+            for role in ("anon", "authenticated"):
+                for table_name in ("users", "scans", "rate_limit_buckets"):
+                    has_select = connection.execute(
+                        sa.text(
+                            "SELECT has_table_privilege(:role, :table_name, 'SELECT')"
+                        ),
+                        {"role": role, "table_name": table_name},
+                    ).scalar_one()
+                    assert has_select is False, (role, table_name)
+            rls_enabled = connection.execute(
+                sa.text(
+                    """
+                    SELECT relrowsecurity
+                    FROM pg_class
+                    WHERE oid = 'public.rate_limit_buckets'::regclass
+                    """
+                )
+            ).scalar_one()
+            assert rls_enabled is True
 
         # The same database key must be serialized across independent
         # connections: exactly the configured number of concurrent requests
