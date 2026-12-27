@@ -49,8 +49,7 @@ def pgpass_escape(value: str) -> str:
 def run(command: list[str], env: dict[str, str], *, input_bytes: bytes | None = None) -> str:
     try:
         result = subprocess.run(
-            command, env=env, input=input_bytes, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, check=True,
+            command, env=env, input=input_bytes, capture_output=True, check=True,
         )
     except subprocess.CalledProcessError as exc:
         # Do not print command arguments or environment: they contain database endpoints.
