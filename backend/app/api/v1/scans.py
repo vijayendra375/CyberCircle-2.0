@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from app.api.deps import AuthContext, get_auth, get_db
-from app.core.errors import NotFoundError
+from app.core.errors import NotFoundError, ValidationFailed
 from app.models.scan import Scan
 from app.schemas.academy import LearnMappingOut
 from app.schemas.scan import (
@@ -21,6 +21,7 @@ from app.schemas.scan import (
 )
 from app.services import academy as academy_service
 from app.services.ai import build_explainer, explain_scan
+from app.services.detection import analyze_message, analyze_url
 from app.services.graph import build_scan_graph
 from app.services.recommendations import Recommendation, recommendations_for
 from app.services.scan import (
@@ -50,6 +51,52 @@ def _recommendations_for(scan: Scan) -> list[Recommendation]:
         for finding in scan.findings
     )
     return recommendations_for(categories, any_contradicted=any_contradicted)
+
+
+# --- Public demo scans (no account, no persistence) ---
+
+def _demo_result_payload(result) -> dict:
+    """Return only safe, non-identifying result metadata for public demo scans.
+
+    Submitted text, URL query strings, evidence snippets, and extracted
+    parameters are deliberately excluded from the response and database.
+    """
+    return {
+        "kind": result.kind,
+        "risk_score": result.assessment.risk_score,
+        "risk_level": result.assessment.risk_level,
+        "confidence": result.assessment.confidence,
+        "explanation": result.assessment.explanation_text,
+        "findings": [
+            {
+                "rule_id": finding.rule_id,
+                "category": finding.category,
+                "title": finding.title,
+                "description": finding.description,
+                "severity": finding.severity,
+                "weight": finding.weight,
+            }
+            for finding in result.findings
+        ],
+    }
+
+
+@router.post("/demo/message")
+def demo_message_scan(payload: MessageScanCreate) -> dict:
+    """Run a no-login, non-persistent message scan; middleware rate-limits it."""
+    try:
+        return _demo_result_payload(analyze_message(payload.text, payload.language))
+    except ValueError as exc:
+        raise ValidationFailed(str(exc)) from exc
+
+
+@router.post("/demo/url")
+def demo_url_scan(payload: UrlScanCreate) -> dict:
+    """Run a no-login, non-persistent URL-string scan; never fetches the URL."""
+    try:
+        return _demo_result_payload(analyze_url(payload.url))
+    except ValueError as exc:
+        raise ValidationFailed(str(exc)) from exc
 
 
 # --- Scan creation ---
