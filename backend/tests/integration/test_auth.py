@@ -500,6 +500,7 @@ def test_login_lockout_client_global_block(anon, app, monkeypatch):
     # Keep this HTTP-path test fast and deterministic. The default production
     # ceilings (500) are covered by the dedicated tracker unit tests.
     monkeypatch.setattr(security, "_CLIENT_GLOBAL_FAILURE_THRESHOLD", 10)
+    monkeypatch.setattr(security, "_login_tracker", security._LoginAttemptTracker())
     monkeypatch.setattr(ratelimit, "PERSISTENT_CLIENT_GLOBAL_FAILURE_THRESHOLD", 10)
     wrong_password = "DefinitelyWrong!2026"
 
