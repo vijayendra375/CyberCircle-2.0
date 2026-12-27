@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { Icon } from "@/components/layout/icons";
+import { PublicLanding } from "@/components/layout/PublicLanding";
 import { useRoleLabel } from "@/components/ui/Badges";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -323,7 +324,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   // sign-out (logout button, privacy deletion) handles its own navigation;
   // the intent flag is a sticky peek, cleared only by a fresh session.
   useEffect(() => {
-    if (!loading && !user && !sessionError && !isIntentionalSignOut()) {
+    if (!loading && !user && !sessionError && pathname !== "/" && !isIntentionalSignOut()) {
       const next = encodeURIComponent(pathname || "/");
       window.location.replace(`/login?next=${next}`);
     }
@@ -335,6 +336,11 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         <PageLoading label={t("auth.sessionChecking")} />
       </main>
     );
+  }
+
+  // The root route is public. Protected workspace routes still redirect to sign-in.
+  if (pathname === "/" && !user) {
+    return <PublicLanding />;
   }
 
   if (!user && sessionError) {
