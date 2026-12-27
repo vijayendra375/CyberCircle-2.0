@@ -8,6 +8,28 @@ import { NextRequest, NextResponse } from "next/server";
 export function proxy(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
   const isDevelopment = process.env.NODE_ENV === "development";
+  const apiProxyEnabled = process.env.NEXT_PUBLIC_API_PROXY === "true";
+  const configuredApiBase = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+  const connectOrigins = new Set<string>();
+
+  // Same-origin API rewrites need no extra CSP origin. If the browser calls a
+  // separately hosted API directly, explicitly allow only its parsed origin.
+  if (!apiProxyEnabled && configuredApiBase) {
+    try {
+      const apiUrl = new URL(configuredApiBase);
+      if (apiUrl.protocol === "https:" || (isDevelopment && apiUrl.protocol === "http:")) {
+        connectOrigins.add(apiUrl.origin);
+      }
+    } catch {
+      // An invalid public API URL must not broaden the policy.
+    }
+  }
+  if (isDevelopment) {
+    connectOrigins.add("http://localhost:8000");
+    connectOrigins.add("http://127.0.0.1:8000");
+  }
+
+  const connectSrc = ["'self'", ...connectOrigins].join(" ");
 
   const directives = [
     "default-src 'self'",
@@ -18,7 +40,7 @@ export function proxy(request: NextRequest) {
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self'",
-    `connect-src 'self'${isDevelopment ? " http://localhost:8000 http://127.0.0.1:8000" : ""}`,
+    `connect-src ${connectSrc}`,
     "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
