@@ -147,7 +147,12 @@ def verify_password(password: str, password_hash: str) -> bool:
             )
             return hmac.compare_digest(actual, expected)
         if password_hash.startswith(("$2a$", "$2b$", "$2y$")):
-            return bcrypt.checkpw(password.encode('utf-8'), password_hash.encode('utf-8'))
+            # Legacy bcrypt hashes were created with bcrypt's historical
+            # 72-byte input semantics. Preserve that verification path for
+            # existing accounts, then rehash the full passphrase with scrypt
+            # after a successful login. New hashes have no bcrypt byte limit.
+            legacy_bytes = password.encode("utf-8")[:72]
+            return bcrypt.checkpw(legacy_bytes, password_hash.encode("utf-8"))
         return False
     except (ValueError, TypeError, UnicodeError, OverflowError):
         return False
