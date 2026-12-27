@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Create an encrypted PostgreSQL logical backup and verify restore to an EMPTY isolated DB.
+
+Required environment:
+  SOURCE_DATABASE_URL       source Supabase/PostgreSQL URL (never printed)
+  RESTORE_DATABASE_URL      isolated restore target on a DIFFERENT host/project
+  BACKUP_PASSPHRASE         strong passphrase used by GPG
+Optional:
+  BACKUP_OUTPUT             encrypted output path (default: ./cybercircle-<UTC>.dump.gpg)
+
+This script never drops tables or overwrites a non-empty restore target.
+It requires pg_dump, pg_restore, psql and gpg on PATH.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+
+def parse_database_url(value: str, name: str) -> dict[str, str]:
+    parsed = urlsplit(value.replace("postgresql+psycopg2://", "postgresql://", 1))
+    if parsed.scheme not in {"postgres", "postgresql"} or not parsed.hostname:
+        raise SystemExit(f"{name} must be a PostgreSQL URL.")
+    database = unquote(parsed.path.lstrip("/"))
+    username = unquote(parsed.username or "")
+    password = unquote(parsed.password or "")
+    if not database or not username or not password:
+        raise SystemExit(f"{name} must include database, username and password.")
+    return {
+        "host": parsed.hostname,
+        "port": str(parsed.port or 5432),
+        "database": database,
+        "username": username,
+        "password": password,
+    }
+
+
+def pgpass_escape(value: str) -> str:
+    return value.replace("\\", "\\\\").replace(":", "\\:")
+
+
+def run(command: list[str], env: dict[str, str], *, input_bytes: bytes | None = None) -> str:
+    try:
+        result = subprocess.run(
+            command, env=env, input=input_bytes, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        # Do not print command arguments or environment: they contain database endpoints.
+        detail = exc.stderr.decode("utf-8", "replace")[-1200:]
+        raise SystemExit(f"Backup/restore command failed (exit {exc.returncode}). {detail}") from None
+    return result.stdout.decode("utf-8", "replace").strip()
+
+
+def main() -> int:
+    for executable in ("pg_dump", "pg_restore", "psql", "gpg"):
+        if shutil.which(executable) is None:
+            raise SystemExit(f"Required executable not found: {executable}")
+
+    source_url = os.environ.get("SOURCE_DATABASE_URL", "")
+    restore_url = os.environ.get("RESTORE_DATABASE_URL", "")
+    passphrase = os.environ.get("BACKUP_PASSPHRASE", "")
+    if not source_url or not restore_url or len(passphrase) < 20:
+        raise SystemExit(
+            "Set SOURCE_DATABASE_URL, RESTORE_DATABASE_URL and a BACKUP_PASSPHRASE "
+            "of at least 20 characters."
+        )
+
+    source = parse_database_url(source_url, "SOURCE_DATABASE_URL")
+    target = parse_database_url(restore_url, "RESTORE_DATABASE_URL")
+    if source["host"].casefold() == target["host"].casefold():
+        raise SystemExit("Restore target must be a different database host/project.")
+    if source["database"] == target["database"] and source["host"] == target["host"]:
+        raise SystemExit("Source and restore target must be different databases.")
+
+    output = Path(os.environ.get(
+        "BACKUP_OUTPUT",
+        f"cybercircle-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}.dump.gpg",
+    )).expanduser().resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists():
+        raise SystemExit("BACKUP_OUTPUT already exists; choose a new path to avoid overwriting.")
+
+    with tempfile.TemporaryDirectory(prefix="cybercircle-backup-") as temp_name:
+        temp = Path(temp_name)
+        passfile = temp / ".pgpass"
+        passfile.write_text(
+            "\n".join(
+                ":".join(pgpass_escape(item) for item in (
+                    db["host"], db["port"], db["database"], db["username"], db["password"]
+                ))
+                for db in (source, target)
+            ) + "\n",
+            encoding="utf-8",
+        )
+        passfile.chmod(0o600)
+        env = os.environ.copy()
+        env.update({"PGPASSFILE": str(passfile), "PGSSLMODE": "require", "PGCONNECT_TIMEOUT": "15"})
+        dump = temp / "cybercircle.dump"
+
+        run([
+            "pg_dump", "--format=custom", "--no-owner", "--no-acl",
+            "--host", source["host"], "--port", source["port"],
+            "--username", source["username"], "--dbname", source["database"],
+            "--file", str(dump),
+        ], env)
+
+        # GPG authenticates the encrypted archive; plaintext exists only in the
+        # private temporary directory and is removed when this process exits.
+        run([
+            "gpg", "--batch", "--yes", "--pinentry-mode", "loopback",
+            "--passphrase-fd", "0", "--symmetric", "--cipher-algo", "AES256",
+            "--output", str(output), str(dump),
+        ], env, input_bytes=(passphrase + "\n").encode())
+
+        empty_count = run([
+            "psql", "--no-psqlrc", "--tuples-only", "--no-align",
+            "--host", target["host"], "--port", target["port"],
+            "--username", target["username"], "--dbname", target["database"],
+            "--command",
+            "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'public'",
+        ], env)
+        if empty_count != "0":
+            output.unlink(missing_ok=True)
+            raise SystemExit(
+                "Restore target is not empty. No restore was attempted and the new "
+                "encrypted backup was removed. Choose a dedicated empty restore database."
+            )
+
+        restored_dump = temp / "restored.dump"
+        run([
+            "gpg", "--batch", "--yes", "--pinentry-mode", "loopback",
+            "--passphrase-fd", "0", "--output", str(restored_dump),
+            "--decrypt", str(output),
+        ], env, input_bytes=(passphrase + "\n").encode())
+
+        run([
+            "pg_restore", "--exit-on-error", "--single-transaction",
+            "--no-owner", "--no-acl",
+            "--host", target["host"], "--port", target["port"],
+            "--username", target["username"], "--dbname", target["database"],
+            str(restored_dump),
+        ], env)
+
+        tables = run([
+            "psql", "--no-psqlrc", "--tuples-only", "--no-align",
+            "--host", target["host"], "--port", target["port"],
+            "--username", target["username"], "--dbname", target["database"],
+            "--command",
+            "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'public'",
+        ], env)
+        users_exists = run([
+            "psql", "--no-psqlrc", "--tuples-only", "--no-align",
+            "--host", target["host"], "--port", target["port"],
+            "--username", target["username"], "--dbname", target["database"],
+            "--command", "SELECT to_regclass('public.users') IS NOT NULL",
+        ], env)
+        if int(tables) < 1 or users_exists.lower() != "t":
+            output.unlink(missing_ok=True)
+            raise SystemExit("Restore verification failed: expected public tables and public.users.")
+
+        user_count = run([
+            "psql", "--no-psqlrc", "--tuples-only", "--no-align",
+            "--host", target["host"], "--port", target["port"],
+            "--username", target["username"], "--dbname", target["database"],
+            "--command", "SELECT count(*) FROM public.users",
+        ], env)
+        print(f"Encrypted backup created: {output}")
+        print(f"Restore verified on separate host: {target['host']}")
+        print(f"Restored public tables: {tables}; restored users: {user_count}")
+        print("Keep the passphrase separately from the backup file.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
