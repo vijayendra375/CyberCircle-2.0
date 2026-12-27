@@ -13,6 +13,7 @@ It requires pg_dump, pg_restore, psql and gpg on PATH.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -171,9 +172,21 @@ def main() -> int:
             "--username", target["username"], "--dbname", target["database"],
             "--command", "SELECT count(*) FROM public.users",
         ], env)
+        revision = run([
+            "psql", "--no-psqlrc", "--tuples-only", "--no-align",
+            "--host", target["host"], "--port", target["port"],
+            "--username", target["username"], "--dbname", target["database"],
+            "--command", "SELECT version_num FROM public.alembic_version LIMIT 1",
+        ], env)
+        digest = hashlib.sha256()
+        with output.open("rb") as archive:
+            for chunk in iter(lambda: archive.read(1024 * 1024), b""):
+                digest.update(chunk)
         print(f"Encrypted backup created: {output}")
+        print(f"SHA-256: {digest.hexdigest()}")
         print(f"Restore verified on separate host: {target['host']}")
         print(f"Restored public tables: {tables}; restored users: {user_count}")
+        print(f"Restored Alembic revision: {revision}")
         print("Keep the passphrase separately from the backup file.")
     return 0
 
