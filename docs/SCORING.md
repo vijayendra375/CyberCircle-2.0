@@ -58,6 +58,9 @@ carry it; D-023.)
 | MSG.PAYMENT.FEE_BEFORE_RECEIVE | payment_pressure | high | 30 |
 | MSG.PAYMENT.REFUND_OVERPAYMENT | payment_pressure | high | 25 |
 | MSG.PAYMENT.GIFT_CARD_CRYPTO | payment_pressure | high | 35 |
+| MSG.PAYMENT.COURIER_DELIVERY_FEE | payment_pressure | high | 30 |
+| MSG.OTHER.PRIVATE_IMAGE_BLACKMAIL | other | high | 35 |
+| MSG.COMPOSITE.SENDER_REQUEST_PRESSURE_LINK | other | high | 20 |
 | MSG.CONTEXT.UNEXPECTED_OFFER | context | medium | 15 |
 | MSG.CONTEXT.CONGRATULATIONS_CLAIM | context | medium | 15 |
 | MSG.CONTEXT.SECRET_DEAL | context | low | 10 |
@@ -79,6 +82,18 @@ Design notes:
   recovered: ZERO_WIDTH 15, SPACING 25 (splitting is a strong intent signal),
   CHAR_SUBSTITUTION 15 (only when a substitution actually altered a cue
   match — ordinary numbers/dates never fire it).
+
+- **Courier delivery fees** require a delivery/parcel status problem together
+  with a payment, OTP or link instruction; ordinary tracking notices do not
+  trigger the rule.
+- **Private-image coercion** includes explicit intimate-image threats and
+  sextortion/blackmail wording. The rule detects coercive text only; it does
+  not assess or reproduce any private material.
+- **Cross-signal interaction** adds 20 points only when a sender/authority
+  claim, credential/payment request, urgency/pressure cue, and a scored
+  suspicious embedded URL all occur in the same message. The URL is analyzed
+  as a string and is never fetched. This is a hand-set heuristic, not a
+  statistically calibrated interaction model.
 
 ### 1.4 Normalization before matching (feature 12)
 
