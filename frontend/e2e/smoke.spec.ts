@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 
 const STUDENT = {
   email: "student@demo.cybercircle.example",
@@ -338,6 +339,54 @@ test("public landing and no-login demo scanner complete message and URL journeys
 
     const cookies = await context.cookies();
     expect(cookies.some((cookie) => cookie.name === "cybercircle_session")).toBe(false);
+  } finally {
+    await context.close();
+  }
+});
+
+
+test("public pages pass WCAG 2.1 AA checks and fit a 360px viewport", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  try {
+    const page = await context.newPage();
+    const pages = [
+      { path: "/", heading: "Pause before you trust a message or link.", screenshot: "public-landing-360.png" },
+      { path: "/demo", heading: "Try a scam scan", screenshot: "public-demo-360.png" },
+      { path: "/rescue", heading: "Scam Rescue", screenshot: "scam-rescue-360.png" },
+    ];
+
+    for (const item of pages) {
+      await page.goto(item.path);
+      await expect(page.getByRole("heading", { name: item.heading })).toBeVisible();
+      const hasHorizontalOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(hasHorizontalOverflow, `horizontal overflow at ${item.path}`).toBe(false);
+
+      const accessibility = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+        .analyze();
+      expect(
+        accessibility.violations.map((violation) => ({
+          id: violation.id,
+          impact: violation.impact,
+          nodes: violation.nodes.length,
+        })),
+      ).toEqual([]);
+
+      await page.screenshot({
+        path: `test-results/screenshots/${item.screenshot}`,
+        fullPage: true,
+      });
+    }
+
+    await page.getByRole("button", { name: "I sent money" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "If you sent money to a suspected scammer" })).toBeVisible();
+    const rescueAccessibility = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(rescueAccessibility.violations.map((violation) => violation.id)).toEqual([]);
   } finally {
     await context.close();
   }
