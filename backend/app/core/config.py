@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     session_absolute_days: int = 7
 
     rate_limit_enabled: bool = True
-    rate_limit_auth_per_minute: int = 10
+    rate_limit_auth_per_minute: int = 300
     rate_limit_scan_per_minute: int = 30
     rate_limit_community_per_minute: int = 10
     rate_limit_quiz_per_minute: int = 60
