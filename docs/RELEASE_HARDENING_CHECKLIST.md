@@ -1,3 +1,35 @@
+# Release hardening checklist — current authoritative status (2026-12-27)
+
+**Exact branch head:** `350812f566efa5ca43c274846f8011012249179b`
+**PR:** [#8](https://github.com/vijayendra375/CyberCircle-2.0/pull/8) — open, draft, unmerged.
+**CI:** [Run #209](https://github.com/vijayendra375/CyberCircle-2.0/actions/runs/52085082156) — success on exact head; all three jobs passed.
+**Production release decision:** **HOLD — NOT PRODUCTION READY.**
+
+| Gate | Current status | Evidence / next requirement |
+|---|---|---|
+| Backend tests and lint | VERIFIED in CI | Run #209 backend job passed. |
+| Frontend lint/typecheck/unit/build | VERIFIED in CI | Run #209 frontend job passed. |
+| Authenticated browser smoke/CSP | VERIFIED in CI | Run #209 Playwright job passed; this is CI browser coverage, not live production validation. |
+| Supabase production project health | VERIFIED | ACTIVE_HEALTHY; latest critical-severity issue query returned no findings. |
+| Production schema compatibility | BLOCKED | Production Alembic revision `b2c3d4e5f6a7`; release migrations `c3d4e5f6a7b8` and `e4f5a6b7c8d9` not applied. |
+| Production backup/recovery | BLOCKED | Must create encrypted production backup and restore into a separate active, empty project. CI backup/restore is not enough. |
+| Live SMTP and auth journey | NOT VERIFIED | Need exact-head isolated deployment and controlled inbox test: signup, verify, login, scan, reset, logout. |
+| Exact-head Vercel preview | NOT VERIFIED | Earlier preview records are not proof for current commit; Vercel project metadata reports `live: false`. |
+| Independent detector benchmark | BLOCKED | No independently labelled/adjudicated held-out dataset. Do not claim real-world precision/recall. |
+| Independent penetration test | NOT PERFORMED | Do not imply certification. |
+| Branch cleanup | NOT DONE | Nine branches remain. Preserve unique commits before consolidating to exactly `main` and `phase-1-integration`. |
+| Production merge/deploy | NOT AUTHORIZED | Separate explicit maintainer approval required after gates pass. |
+
+## Safety and release rules
+- Never alter or overwrite the existing production database as part of a backup test.
+- Do not apply production migrations until a real restore has succeeded and the operator has explicitly approved the migration.
+- Never paste secrets into chat, source files, PR comments, screenshots or logs.
+- Do not delete branches until every unique commit is reconciled.
+- Do not bypass Vercel deployment limits or paywall controls.
+- Do not claim detection accuracy from synthetic fixtures.
+- Keep existing working email-verification and password-reset user flows stable; only fix a demonstrated defect.
+- A deadline does not downgrade a critical release gate.
+
 # Release hardening checklist
 
 Branch: `gate1/release-hardening-2026-12-26`

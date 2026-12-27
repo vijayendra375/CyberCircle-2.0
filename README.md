@@ -1,3 +1,5 @@
+> **Release status (27 Dec 2026):** Release branch `gate1/release-hardening-2026-12-26`, commit `350812f566efa5ca43c274846f8011012249179b`. CI run [#209 passed](https://github.com/vijayendra375/CyberCircle-2.0/actions/runs/52085082156) on that exact commit. **Production release remains on HOLD:** production migrations, real backup/restore, live email/auth journey, exact-head Vercel deployment, independent detector benchmark and independent penetration testing are not verified. PR [#8](https://github.com/vijayendra375/CyberCircle-2.0/pull/8) is draft and unmerged. Do not interpret CI success as production readiness.
+
 # CyberCircle 2.0
 
 **Spot the warning signs. Understand the risk. Stay safer online.**
