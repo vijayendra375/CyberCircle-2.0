@@ -315,7 +315,7 @@ test("public landing and no-login demo scanner complete message and URL journeys
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Pause before you trust a message or link." })).toBeVisible();
   await page.getByRole("link", { name: "Try a free demo scan" }).click();
-  await expect(page).toHaveURL(/\\/demo$/);
+  await expect(page).toHaveURL(/\/demo$/);
   await expect(page.getByRole("heading", { name: "Try a scam scan" })).toBeVisible();
 
   await page.getByLabel("Message text").fill(
