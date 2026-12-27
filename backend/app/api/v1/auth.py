@@ -40,14 +40,14 @@ from app.models.user import AuditLog, PrivacySettings, User, UserSession
 from app.schemas.auth import (
     AuthMeOut,
     LoginRequest,
+    PasswordResetAccepted,
+    PasswordResetComplete,
+    PasswordResetRequest,
     RegisterRequest,
     ResendVerificationRequest,
     UserOut,
     VerificationPending,
     VerifyEmailRequest,
-    PasswordResetRequest,
-    PasswordResetComplete,
-    PasswordResetAccepted,
 )
 from app.services.audit import record_audit
 from app.services.email import build_email_sender, send_verification_email
