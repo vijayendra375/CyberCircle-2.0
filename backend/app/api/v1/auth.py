@@ -29,6 +29,7 @@ from app.core.security import (
     new_csrf_token,
     new_session_token,
     normalize_email,
+    needs_password_rehash,
     password_problems,
     record_login_failure,
     record_login_success,
@@ -269,6 +270,10 @@ def login(
         # Generic message: never reveal whether the account exists or
         # whether it is verified.
         raise _generic_login_error()
+
+    # Upgrade legacy bcrypt hashes only after successful verification; existing users remain able to sign in.
+    if needs_password_rehash(user.password_hash):
+        user.password_hash = hash_password(payload.password)
 
     # Successful login: clear failure state for this account and client.
     if settings.is_production:

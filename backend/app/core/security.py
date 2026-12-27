@@ -44,7 +44,9 @@ to deny service to any account (account-DoS).
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import hmac
 import secrets
 import threading
 import time
@@ -53,11 +55,23 @@ from collections import defaultdict, deque
 
 import bcrypt
 
-MIN_PASSWORD_LENGTH = 10
-# bcrypt only accepts up to 72 bytes; a longer input raises ValueError in
-# bcrypt 5.x (registration 500) instead of being silently truncated.
-_MAX_PASSWORD_BYTES = 72
+MIN_PASSWORD_LENGTH = 15
+MAX_PASSWORD_LENGTH = 128
+_SCRYPT_N = 2**14
+_SCRYPT_R = 8
+_SCRYPT_P = 1
+_SCRYPT_DKLEN = 32
 _BCRYPT_ROUNDS = 12
+_COMMON_PASSWORDS = {
+    "password", "password1", "password123", "123456", "123456789", "1234567890",
+    "qwerty", "qwerty123", "letmein", "letmein123", "admin", "admin123",
+    "welcome", "welcome123", "iloveyou", "abc123", "monkey", "dragon",
+    "football", "baseball", "master", "sunshine", "princess", "login",
+    "passw0rd", "trustno1", "654321", "000000", "111111", "qazwsx",
+    "1q2w3e4r", "zaq12wsx", "whatever", "freedom", "shadow", "superman",
+    "michael", "ashley", "jessica", "charlie", "donald", "starwars",
+    "password!", "password123!", "changeme", "changeme123", "iloveyou1",
+}
 
 # Valid cost-12 bcrypt hash of a discarded random secret (never a real
 # account password), used for constant-time verification when an account does
@@ -93,34 +107,61 @@ _CLIENT_GLOBAL_FAILURE_THRESHOLD = 10
 _CLIENT_GLOBAL_BLOCK_S = 60
 
 
+def _normalized_password(password: str) -> bytes:
+    """NFC-normalize Unicode passwords consistently before hashing."""
+    return unicodedata.normalize("NFC", password).encode("utf-8")
+
+
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(rounds=_BCRYPT_ROUNDS)).decode(
-        "utf-8"
+    """Hash the complete password with scrypt; no bcrypt 72-byte truncation."""
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(
+        _normalized_password(password), salt=salt, n=_SCRYPT_N, r=_SCRYPT_R,
+        p=_SCRYPT_P, dklen=_SCRYPT_DKLEN, maxmem=64 * 1024 * 1024,
     )
+    parts = [str(_SCRYPT_N), str(_SCRYPT_R), str(_SCRYPT_P),
+             base64.urlsafe_b64encode(salt).decode("ascii").rstrip("="),
+             base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")]
+    return "scrypt$" + "$".join(parts)
 
 
 def verify_password(password: str, password_hash: str) -> bool:
+    """Verify current scrypt hashes and legacy bcrypt hashes during migration."""
     try:
-        return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
-    except (ValueError, TypeError):
+        if password_hash.startswith("scrypt$"):
+            algorithm, n, r, p, salt_b64, digest_b64 = password_hash.split("$", 5)
+            if algorithm != "scrypt":
+                return False
+            salt = base64.urlsafe_b64decode(salt_b64 + "=" * (-len(salt_b64) % 4))
+            expected = base64.urlsafe_b64decode(digest_b64 + "=" * (-len(digest_b64) % 4))
+            actual = hashlib.scrypt(
+                _normalized_password(password), salt=salt, n=int(n), r=int(r), p=int(p),
+                dklen=len(expected), maxmem=64 * 1024 * 1024,
+            )
+            return hmac.compare_digest(actual, expected)
+        if password_hash.startswith(("$2a$", "$2b$", "$2y$")):
+            return bcrypt.checkpw(password.encode('utf-8'), password_hash.encode('utf-8'))
+        return False
+    except (ValueError, TypeError, UnicodeError, OverflowError):
         return False
 
 
+def needs_password_rehash(password_hash: str) -> bool:
+    """True for legacy bcrypt or unknown formats; false for current scrypt."""
+    return not password_hash.startswith("scrypt$")
+
+
 def password_problems(password: str) -> list[str]:
-    """Return a list of human-readable policy violations (empty = acceptable)."""
+    """NIST-aligned length and blocklist policy; deliberately no composition rules."""
     problems: list[str] = []
     if len(password) < MIN_PASSWORD_LENGTH:
         problems.append(f"Password must be at least {MIN_PASSWORD_LENGTH} characters long.")
-    if len(password.encode("utf-8")) > _MAX_PASSWORD_BYTES:
-        problems.append(f"Password must be at most {_MAX_PASSWORD_BYTES} bytes long.")
-    if not any(char.isalpha() for char in password):
-        problems.append("Password must contain at least one letter.")
-    if not any(char.isdigit() for char in password):
-        problems.append("Password must contain at least one number.")
-    if password.strip().lower() in _COMMON_PASSWORDS:
-        problems.append("Password is too common; choose something less predictable.")
+    if len(password) > MAX_PASSWORD_LENGTH:
+        problems.append(f"Password must be no more than {MAX_PASSWORD_LENGTH} characters long.")
+    normalized = unicodedata.normalize('NFC', password).casefold()
+    if normalized in _COMMON_PASSWORDS:
+        problems.append("Password is too common or compromised; choose a different passphrase.")
     return problems
-
 
 def new_session_token() -> str:
     """256 bits of entropy for the session cookie value."""

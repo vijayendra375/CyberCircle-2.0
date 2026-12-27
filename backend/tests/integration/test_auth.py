@@ -95,7 +95,7 @@ def test_register_creates_student_account_and_secure_session(anon, app):
         user = db.scalar(select(User).where(User.email == "new.student@example.org"))
         assert user is not None
         assert user.role == Role.student
-        assert user.password_hash.startswith("$2b$12$")
+        assert user.password_hash.startswith("scrypt$")
         assert "StrongPass!2026" not in user.password_hash
 
         privacy = db.get(PrivacySettings, user.id)

@@ -24,9 +24,9 @@ from app.core.security import (
 )
 
 
-def test_password_hash_is_bcrypt_and_verifies():
+def test_password_hash_uses_scrypt_and_verifies_full_password():
     hashed = hash_password("Correct-Horse-7")
-    assert hashed.startswith("$2b$12$")
+    assert hashed.startswith("scrypt$")
     assert "Correct-Horse-7" not in hashed
     assert verify_password("Correct-Horse-7", hashed) is True
     assert verify_password("Correct-Horse-8", hashed) is False
@@ -38,6 +38,14 @@ def test_password_hash_is_salted():
     assert first != second
     assert verify_password("Correct-Horse-7", first)
     assert verify_password("Correct-Horse-7", second)
+
+
+def test_legacy_bcrypt_hashes_remain_verifiable_for_opportunistic_upgrade():
+    import bcrypt
+
+    legacy = bcrypt.hashpw(b"correct horse battery staple", bcrypt.gensalt(rounds=12)).decode()
+    assert verify_password("correct horse battery staple", legacy) is True
+    assert verify_password("wrong passphrase entirely", legacy) is False
 
 
 def test_verify_password_handles_malformed_hashes_without_raising():
@@ -58,34 +66,27 @@ def test_dummy_password_hash_is_a_valid_cost_12_bcrypt_hash():
     assert verify_password("any-password", _DUMMY_PASSWORD_HASH) is False
 
 
-def test_password_policy_rejects_passwords_over_bcrypt_byte_limit():
-    """bcrypt 5.x raises ValueError past 72 bytes; password policy must reject
-    them with a validation error rather than allowing a registration 500."""
-    too_long_ascii = "Ab1" + "x" * 70  # 73 bytes
-    assert any("72" in problem for problem in password_problems(too_long_ascii))
-    # Unicode characters count by UTF-8 bytes, not code points.
-    too_long_utf8 = "Ab1" + "\u00e9" * 40  # 3 + 80 bytes
-    assert any("72" in problem for problem in password_problems(too_long_utf8))
-    # Exactly 72 ASCII bytes is allowed.
-    assert password_problems("Ab1" + "x" * 69) == []
+def test_password_policy_accepts_long_passwords_without_bcrypt_truncation():
+    long_ascii = "correct horse battery staple " + "x" * 90
+    long_unicode = "correct horse battery staple " + "é" * 40
+    assert password_problems(long_ascii) == []
+    assert password_problems(long_unicode) == []
+    assert verify_password(long_ascii, hash_password(long_ascii))
+    assert verify_password(long_unicode, hash_password(long_unicode))
 
 
-def test_password_policy_accepts_strong_password():
-    assert password_problems("DemoStudent!2026") == []
+def test_password_policy_accepts_long_passphrase_without_composition_rules():
+    assert password_problems("correct horse battery staple") == []
+    assert password_problems("abcdefghijklmnop") == []
 
 
 def test_password_policy_reports_each_problem():
     short = password_problems("Ab1")
     assert any(str(MIN_PASSWORD_LENGTH) in problem for problem in short)
 
-    no_digit = password_problems("onlyletterspassword")
-    assert any("number" in problem for problem in no_digit)
-
-    no_letter = password_problems("1234567890123")
-    assert any("letter" in problem for problem in no_letter)
-
     common = password_problems("password123")
-    assert any("common" in problem for problem in common)
+    assert any("common" in problem.lower() for problem in common)
+    assert password_problems("correct horse battery staple") == []
 
 
 def test_session_tokens_have_high_entropy_and_are_unique():
