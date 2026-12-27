@@ -230,9 +230,15 @@ _FAMILY_BOSS_EMERGENCY_PAYMENT = (
     r"\b(?:boss|manager|ceo|parent|mother|father|brother|sister|family)\b.{0,80}\b(?:emergency|urgent)\b.{0,100}\b(?:transfer|send\s+money|pay|upi|gift\s+card)\b",
 )
 _PRIVATE_IMAGE_BLACKMAIL = (
-    r"\b(?:share|publish|expose|leak|release)\b.{0,80}\b(?:your\s+)?(?:private|personal)\s+(?:images?|photos?)\b",
-    r"\b(?:blackmail|extort)\w*\b.{0,80}\b(?:money|pay|transfer|private\s+(?:images?|photos?))\b",
-    r"\b(?:send|pay|transfer)\b.{0,100}\b(?:or\s+)?(?:i\s+will|we\s+will|otherwise)\b.{0,80}\b(?:leak|share|publish|expose)\b.{0,60}\b(?:photos?|images?|video)\b",
+    r"\b(?:share|publish|expose|leak|release)\b.{0,80}\b(?:your\s+)?(?:private|personal|intimate)\s+(?:images?|photos?|videos?)\b",
+    r"\b(?:blackmail|extort|sextort)\w*\b.{0,100}\b(?:money|pay|transfer|private|intimate)\b",
+    r"\b(?:send|pay|transfer)\b.{0,100}\b(?:or\s+)?(?:i\s+will|we\s+will|otherwise)\b.{0,80}\b(?:leak|share|publish|expose)\b.{0,60}\b(?:photos?|images?|videos?)\b",
+    r"\b(?:intimate|private|personal)\s+(?:images?|photos?|videos?)\b.{0,100}\b(?:sextort\w*|blackmail|extort\w*|threaten\w*)\b",
+    r"\b(?:sextort\w*|blackmail|extort\w*)\b.{0,100}\b(?:intimate|private|personal)\s+(?:images?|photos?|videos?)\b",
+)
+_COURIER_DELIVERY_PAYMENT = (
+    r"\b(?:courier|parcel|delivery|shipment|package)\b.{0,100}\b(?:held|failed|undelivered|address\s+(?:issue|incomplete)|customs|pending)\b.{0,100}\b(?:pay|fee|upi|otp|click|link|verify)\b",
+    r"\b(?:pay|fee|upi|otp|click|link|verify)\b.{0,100}\b(?:courier|parcel|delivery|shipment|package)\b.{0,100}\b(?:held|failed|undelivered|pending)\b",
 )
 
 _EMBEDDED_URL_RE = re.compile(r"(?i)\b(?:https?://|www\.)[^\s<>\[\]{}\"']+")
@@ -467,6 +473,16 @@ MESSAGE_RULES: list[Rule] = [
         limitations="People legitimately change phone numbers. Confirm the request with the person using a previously known contact method.",
     ),
     Rule(
+        rule_id="MSG.PAYMENT.COURIER_DELIVERY_FEE",
+        category="payment_pressure",
+        title="Courier or parcel delivery fee demand",
+        description="A delivery failure, parcel hold or address issue is paired with a payment, OTP or link instruction.",
+        severity="high",
+        weight=30,
+        patterns=_COURIER_DELIVERY_PAYMENT,
+        limitations="Delivery providers may send genuine status notices; never use an unexpected payment link or share an OTP. Check the order in the provider's official app.",
+    ),
+    Rule(
         rule_id="MSG.PAYMENT.JOB_UPFRONT_FEE",
         category="payment_pressure",
         title="Job or task offer requires upfront payment",
@@ -489,8 +505,8 @@ MESSAGE_RULES: list[Rule] = [
     Rule(
         rule_id="MSG.OTHER.PRIVATE_IMAGE_BLACKMAIL",
         category="other",
-        title="Threat to share private images",
-        description="A message threatens to expose private images or uses that threat for blackmail.",
+        title="Threat to expose private or intimate images (including sextortion)",
+        description="A message uses threatened exposure of private or intimate images as coercion or blackmail.",
         severity="high",
         weight=35,
         patterns=_PRIVATE_IMAGE_BLACKMAIL,
@@ -1281,6 +1297,46 @@ def analyze_message(text: str, language: str = "en") -> DetectionResult:
     evidences.extend(link_evidences)
     evidences.extend(phone_evidences)
     score_breakdown.update(link_breakdown)
+
+    # Cross-signal interaction: only escalate when all four independent
+    # dimensions are present and the embedded URL itself has a scored finding.
+    scored = [finding for finding in findings if finding.weight > 0]
+    has_sender_claim = any(f.category == "impersonation" for f in scored)
+    has_request = any(f.category in {"credential_request", "payment_pressure"} for f in scored)
+    has_pressure = any(f.category == "urgency" for f in scored)
+    has_suspicious_link = any(
+        f.rule_id.startswith("MSG.EMBEDDED_URL.") for f in scored
+    )
+    if has_sender_claim and has_request and has_pressure and has_suspicious_link:
+        composite_id = "MSG.COMPOSITE.SENDER_REQUEST_PRESSURE_LINK"
+        findings.append(
+            Finding(
+                rule_id=composite_id,
+                category="other",
+                title="Combined impersonation, request, pressure and suspicious-link signals",
+                description="Multiple independent scam indicators occur together; the combination is more concerning than any one cue alone.",
+                severity="high",
+                weight=20,
+                params={
+                    "signals": [
+                        "sender_claim",
+                        "credential_or_payment_request",
+                        "urgency_or_pressure",
+                        "scored_embedded_url",
+                    ]
+                },
+            )
+        )
+        evidences.append(
+            Evidence(
+                evidence_class="heuristic_indicator",
+                source="message_composite_analysis",
+                snippet="[combined signal]",
+                notes="Four independent signal classes were present. The embedded URL was analyzed as text only; no network request was made.",
+                finding_rule_id=composite_id,
+            )
+        )
+        score_breakdown[composite_id] = 20
 
     # Risk score: sum of scored weights, capped at 100. Contradictory
     # (safety-context) findings carry weight 0 and never score.
