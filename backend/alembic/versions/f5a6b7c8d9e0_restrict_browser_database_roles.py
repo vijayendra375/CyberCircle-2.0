@@ -1,0 +1,61 @@
+"""Restrict browser-facing Supabase roles from application tables.
+
+Revision ID: f5a6b7c8d9e0
+Revises: e4f5a6b7c8d9
+"""
+from collections.abc import Sequence
+
+import sqlalchemy as sa
+from alembic import op
+
+revision: str = "f5a6b7c8d9e0"
+down_revision: str | None = "e4f5a6b7c8d9"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
+
+_BROWSER_ROLES = ("anon", "authenticated")
+
+
+def upgrade() -> None:
+    connection = op.get_bind()
+
+    # Supabase exposes public-schema objects through PostgREST. This app uses
+    # its FastAPI backend for all data access, so browser roles must not have
+    # direct SQL privileges on application tables or sequences. Check role
+    # existence so the migration also runs unchanged on vanilla PostgreSQL CI.
+    for role in _BROWSER_ROLES:
+        exists = connection.execute(
+            sa.text("SELECT 1 FROM pg_roles WHERE rolname = :role"),
+            {"role": role},
+        ).scalar()
+        if not exists:
+            continue
+
+        quoted_role = '"' + role.replace('"', '""') + '"'
+        op.execute(
+            f"REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {quoted_role}"
+        )
+        op.execute(
+            f"REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM {quoted_role}"
+        )
+        # Apply the same restriction to future tables created by the role
+        # running this migration (the normal Supabase migration owner).
+        op.execute(
+            f"ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+            f"REVOKE ALL ON TABLES FROM {quoted_role}"
+        )
+        op.execute(
+            f"ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+            f"REVOKE ALL ON SEQUENCES FROM {quoted_role}"
+        )
+
+    # The rate-limit table contains only hashed client/account keys and
+    # counters. Enable RLS as defense in depth; no browser-facing policy is
+    # created because clients must use the authenticated FastAPI service.
+    op.execute("ALTER TABLE public.rate_limit_buckets ENABLE ROW LEVEL SECURITY")
+
+
+def downgrade() -> None:
+    # Deliberately do not restore broad browser-role grants or disable RLS.
+    # A schema rollback must not silently weaken database access controls.
+    pass
