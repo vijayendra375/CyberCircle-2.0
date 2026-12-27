@@ -18,6 +18,7 @@ describe("password recovery API", () => {
     expect(options.credentials).toBe("include");
     expect(options.cache).toBe("no-store");
     expect(options.referrerPolicy).toBe("no-referrer");
+    expect(options.signal).toBeInstanceOf(AbortSignal);
     expect(options.body).toBe(JSON.stringify({ email: "student@example.org" }));
   });
 
