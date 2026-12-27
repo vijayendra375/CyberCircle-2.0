@@ -47,6 +47,11 @@ KNOWN_BRANDS = {
     "github", "dropbox", "adobe", "salesforce", "bankofamerica",
     "chase", "wellsfargo", "citibank", "hsbc", "barclays",
     "santander", "icici", "hdfc", "sbi", "axis", "kotak",
+    # Indian banks, payment rails, government identity/services and widely used
+    # consumer platforms. These are brand tokens, not a list of malicious URLs.
+    "paytm", "phonepe", "npci", "irctc", "uidai", "aadhaar", "digilocker",
+    "indiapost", "rbi", "epfo", "incometax", "gst", "mygov", "jio", "airtel",
+    "flipkart", "swiggy", "zomato", "cred", "parivahan", "passportindia",
 }
 
 OFFICIAL_BRAND_DOMAINS = {
@@ -63,6 +68,27 @@ OFFICIAL_BRAND_DOMAINS = {
     "icici": {"icicibank.com", "icici.com"}, "hdfc": {"hdfcbank.com"},
     "sbi": {"sbi.co.in", "onlinesbi.sbi"}, "axis": {"axisbank.com"},
     "kotak": {"kotak.com", "kotak.bank.in"},
+    "paytm": {"paytm.com"},
+    "phonepe": {"phonepe.com"},
+    "npci": {"npci.org.in"},
+    "irctc": {"irctc.co.in"},
+    "uidai": {"uidai.gov.in"},
+    "aadhaar": {"uidai.gov.in"},
+    "digilocker": {"digilocker.gov.in"},
+    "indiapost": {"indiapost.gov.in"},
+    "rbi": {"rbi.org.in"},
+    "epfo": {"epfindia.gov.in"},
+    "incometax": {"incometax.gov.in"},
+    "gst": {"gst.gov.in"},
+    "mygov": {"mygov.in"},
+    "jio": {"jio.com"},
+    "airtel": {"airtel.in"},
+    "flipkart": {"flipkart.com"},
+    "swiggy": {"swiggy.com"},
+    "zomato": {"zomato.com"},
+    "cred": {"cred.club"},
+    "parivahan": {"parivahan.gov.in"},
+    "passportindia": {"passportindia.gov.in"},
 }
 
 # Empty suffix_list_urls disables network refresh; tldextract uses its bundled PSL snapshot.
