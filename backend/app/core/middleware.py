@@ -264,8 +264,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if route_class == "scan":
             is_public_demo = "/scans/demo/" in request.url.path
             if is_public_demo:
-                # Anonymous demo traffic intentionally remains IP-scoped.
-                limiter_keys = [(f"scan:demo:{client_key}", limit)]
+                # Public demo traffic stays IP-scoped, but allow a shared
+                # school NAT to serve a 150-200 student burst. This remains
+                # a hard aggregate ceiling, not an unlimited public endpoint.
+                demo_limit = max(limit * 10, 200)
+                limiter_keys = [(f"scan:demo:{client_key}", demo_limit)]
             else:
                 cookie_token = request.cookies.get(settings.session_cookie_name)
                 user_id = None
