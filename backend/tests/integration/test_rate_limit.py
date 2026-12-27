@@ -3,7 +3,7 @@
 from app.main import create_app
 from fastapi.testclient import TestClient
 
-from conftest import API, STUDENT_EMAIL, STUDENT_PASSWORD
+from conftest import API, MODERATOR_EMAIL, MODERATOR_PASSWORD, STUDENT_EMAIL, STUDENT_PASSWORD
 
 
 def _limited_app(settings, **overrides):
