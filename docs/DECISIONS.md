@@ -578,3 +578,26 @@ settings or provision a preview database.
 **Constraints:** Free-tier projects may pause under inactivity and have quotas; this is a hackathon/demo constraint, not an always-on production guarantee. Do not claim zero-cost indefinitely without checking current provider limits and usage.
 
 **Status:** A separate free-tier preview project is provisioned. Credential handoff to Vercel and live preview validation remain pending.
+
+
+## D-034 — Enforced nonce-based Content Security Policy
+
+**Status:** implemented in release branch; browser verification pending — 2026-12-27
+
+**Context:** The previous static CSP was report-only and allowed unsafe inline
+scripts. That did not provide meaningful script-injection protection.
+
+**Decision:** Generate a fresh cryptographic nonce in the Next.js 16 Proxy for
+each HTML request. Send the enforcing Content-Security-Policy header on both
+the forwarded request and response so Next.js can attach the nonce to its
+rendered scripts. Production script execution is nonce-based with
+strict-dynamic and does not allow unsafe-inline. Development alone permits
+unsafe-eval for the dev runtime. React Flow style attributes are allowed
+separately through style-src-attr; style elements still require the nonce.
+The policy denies objects, framing, and untrusted base/form destinations.
+
+**Verification:** Playwright checks that the enforcing header is present,
+report-only is absent, inline scripts carry the request nonce, and a reload
+receives a different nonce. The full browser suite and production build must
+pass before this policy is considered verified. CSP reports/violations must
+still be reviewed after a real deployment.
