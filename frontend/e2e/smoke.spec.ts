@@ -315,7 +315,12 @@ test("Scam Rescue guides every incident path and redacts complaint notes", async
 test("public landing and no-login demo scanner complete message and URL journeys", async ({ browser }) => {
   // Use a clean browser context: the default Chromium project is authenticated
   // by the shared setup fixture, but this journey must prove public access.
-  const context = await browser.newContext();
+  // Explicitly clear the project's authenticated storageState. A raw
+  // browser.newContext() may inherit Playwright's configured context options
+  // in some runners, which would silently turn this into an authenticated test.
+  const context = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+  });
   try {
     const page = await context.newPage();
     await page.goto("/");
