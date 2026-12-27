@@ -167,7 +167,7 @@ def test_content_length_signs_and_whitespace_are_rejected():
         async def receive():
             raise AssertionError("body should not be read for invalid Content-Length")
 
-        async def send(message):
+        async def send(message, sent=sent):
             sent.append(message)
 
         asyncio.run(
