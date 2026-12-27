@@ -452,6 +452,14 @@ def _check_lookalike_domain(
     """Detect brand tokens in hostile host labels and conservative lookalikes."""
     evidences = []
     registrable = _extract_registrable_domain(domain)
+    # A domain that is explicitly allow-listed for any known brand must not be
+    # treated as a one-edit lookalike of a different, similarly named brand
+    # (for example, official sbi.co.in is one edit from the token "rbi").
+    if any(
+        registrable in official_domains
+        for official_domains in OFFICIAL_BRAND_DOMAINS.values()
+    ):
+        return evidences
     sld = registrable.split(".")[0]
     labels = domain.casefold().split(".")
     reg_labels = registrable.split(".")
