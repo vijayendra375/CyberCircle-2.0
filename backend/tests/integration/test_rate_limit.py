@@ -59,6 +59,20 @@ def test_auth_rate_limit_returns_429_with_retry_after(settings):
         application.state.db.dispose()
 
 
+def test_two_hundred_auth_requests_from_one_shared_ip_are_not_blocked(settings):
+    """A 200-student signup/login burst on one school NAT stays under the cap."""
+    application = _limited_app(settings)
+    try:
+        with TestClient(application) as http:
+            for _ in range(200):
+                response = http.post(f"{API}/auth/register", json={})
+                # Invalid payloads still exercise the auth limiter, without
+                # creating accounts or sending email.
+                assert response.status_code == 422, response.text
+    finally:
+        application.state.db.dispose()
+
+
 def test_registration_shares_the_auth_rate_limit_bucket(settings):
     application = _limited_app(settings, rate_limit_auth_per_minute=1)
     try:
