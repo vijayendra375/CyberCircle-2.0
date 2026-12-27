@@ -1,7 +1,13 @@
 """Integration tests: rate-limiting middleware behaviour on lockout paths."""
 
 from app.main import create_app
+from datetime import timedelta
+
 from fastapi.testclient import TestClient
+
+from app.core.security import hash_token, new_csrf_token, new_session_token
+from app.core.time import utcnow
+from app.models.user import User, UserSession
 
 from conftest import API, MODERATOR_EMAIL, MODERATOR_PASSWORD, STUDENT_EMAIL, STUDENT_PASSWORD
 
@@ -333,5 +339,47 @@ def test_authenticated_scan_limits_are_per_user_behind_shared_nat(settings):
             # A different authenticated user behind the same test-client IP
             # receives an independent scan allowance.
             assert second.post(f"{API}/scans/1", headers=second_headers).status_code == 405
+    finally:
+        application.state.db.dispose()
+
+
+def test_two_hundred_authenticated_users_share_one_ip_without_scan_throttle(settings):
+    """Disposable-database burst simulation for a 200-user shared Wi-Fi NAT."""
+    application = _limited_app(settings, rate_limit_scan_per_minute=30)
+    tokens: list[tuple[str, str]] = []
+    try:
+        with application.state.db.session() as db:
+            now = utcnow()
+            for index in range(200):
+                user = User(
+                    email=f"shared-wifi-{index}@example.test",
+                    display_name=f"Shared Wi-Fi {index}",
+                    password_hash="synthetic-test-hash-not-used-for-auth",
+                    is_verified=True,
+                )
+                db.add(user)
+                db.flush()
+                token = new_session_token()
+                csrf = new_csrf_token()
+                db.add(
+                    UserSession(
+                        user_id=user.id,
+                        token_hash=hash_token(token),
+                        csrf_token=csrf,
+                        expires_at=now + timedelta(days=1),
+                    )
+                )
+                tokens.append((token, csrf))
+
+        with TestClient(application) as http:
+            for token, csrf in tokens:
+                response = http.post(
+                    f"{API}/scans/1",
+                    cookies={settings.session_cookie_name: token},
+                    headers={"X-CSRF-Token": csrf},
+                )
+                # 405 means the request passed both security middleware layers
+                # and reached routing; 429 would mean the shared NAT was blocked.
+                assert response.status_code == 405, response.text
     finally:
         application.state.db.dispose()
