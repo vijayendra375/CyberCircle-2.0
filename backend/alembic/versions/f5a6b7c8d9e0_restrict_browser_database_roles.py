@@ -49,10 +49,14 @@ def upgrade() -> None:
             f"REVOKE ALL ON SEQUENCES FROM {quoted_role}"
         )
 
-    # The rate-limit table contains only hashed client/account keys and
-    # counters. Enable RLS as defense in depth; no browser-facing policy is
-    # created because clients must use the authenticated FastAPI service.
-    op.execute("ALTER TABLE public.rate_limit_buckets ENABLE ROW LEVEL SECURITY")
+    # Enable RLS on every application table in public. Browser roles have
+    # no table grants, and the FastAPI service remains the sole data path.
+    # The migration owner can still perform schema/data migrations; the
+    # separately configured runtime role must be non-owner and least-privilege.
+    preparer = connection.dialect.identifier_preparer
+    for table_name in sa.inspect(connection).get_table_names(schema="public"):
+        quoted_table = preparer.quote(table_name)
+        op.execute(f"ALTER TABLE public.{quoted_table} ENABLE ROW LEVEL SECURITY")
 
 
 def downgrade() -> None:
