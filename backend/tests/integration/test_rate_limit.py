@@ -356,6 +356,21 @@ def test_authenticated_scan_limits_are_per_user_behind_shared_nat(settings):
         application.state.db.dispose()
 
 
+def test_two_hundred_public_demo_scans_share_one_ip(settings):
+    """Public demo keeps an IP abuse ceiling without blocking a 200-user NAT burst."""
+    application = _limited_app(settings, rate_limit_scan_per_minute=30)
+    try:
+        with TestClient(application) as http:
+            for _ in range(200):
+                response = http.post(
+                    f"{API}/scans/demo/message",
+                    json={"text": "A school safety reminder about suspicious messages."},
+                )
+                assert response.status_code == 200, response.text
+    finally:
+        application.state.db.dispose()
+
+
 def test_two_hundred_authenticated_users_share_one_ip_without_scan_throttle(settings):
     """Disposable-database burst simulation for a 200-user shared Wi-Fi NAT."""
     application = _limited_app(settings, rate_limit_scan_per_minute=30)
