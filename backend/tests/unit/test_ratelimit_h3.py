@@ -12,29 +12,30 @@ class FakeHeaders(dict):
 # X-Forwarded-For handling
 # --------------------------------------------------------------------------- #
 
-def test_xff_ignored_when_proxy_not_trusted():
-    headers = FakeHeaders({"x-forwarded-for": "1.2.3.4"})
-    assert client_identifier(headers, "10.0.0.9", trust_proxy=False) == "10.0.0.9"
+def test_xff_ignored_when_direct_peer_is_not_in_trusted_cidrs():
+    headers = FakeHeaders({"x-forwarded-for": "203.0.113.99"})
+    assert client_identifier(headers, "10.0.0.9", "192.0.2.0/24") == "10.0.0.9"
 
 
-def test_xff_used_first_hop_when_trusted():
-    headers = FakeHeaders({"x-forwarded-for": "1.2.3.4, 5.6.7.8"})
-    assert client_identifier(headers, "10.0.0.9", trust_proxy=True) == "1.2.3.4"
+def test_xff_chain_walks_right_to_left_through_trusted_proxies():
+    headers = FakeHeaders({"x-forwarded-for": "203.0.113.99, 198.51.100.7"})
+    trusted = "10.0.0.0/8,198.51.100.0/24"
+    assert client_identifier(headers, "10.0.0.9", trusted) == "203.0.113.99"
 
 
-def test_xff_whitespace_trimmed_when_trusted():
-    headers = FakeHeaders({"x-forwarded-for": "  1.2.3.4  , 5.6.7.8 "})
-    assert client_identifier(headers, "10.0.0.9", trust_proxy=True) == "1.2.3.4"
+def test_xff_does_not_accept_client_prepended_spoofed_address():
+    headers = FakeHeaders({"x-forwarded-for": "192.0.2.123, 203.0.113.44"})
+    assert client_identifier(headers, "10.0.0.9", "10.0.0.0/8") == "203.0.113.44"
 
 
-def test_xff_empty_falls_back_to_peer():
-    headers = FakeHeaders({"x-forwarded-for": "   "})
-    assert client_identifier(headers, "10.0.0.9", trust_proxy=True) == "10.0.0.9"
+def test_xff_malformed_chain_falls_back_to_direct_peer():
+    headers = FakeHeaders({"x-forwarded-for": "spoofed, 203.0.113.44"})
+    assert client_identifier(headers, "10.0.0.9", "10.0.0.0/8") == "10.0.0.9"
 
 
-def test_missing_peer_and_header_is_unknown():
-    assert client_identifier(FakeHeaders(), None, trust_proxy=True) == "unknown"
-    assert client_identifier(FakeHeaders(), None, trust_proxy=False) == "unknown"
+def test_xff_empty_or_missing_peer_is_safe():
+    assert client_identifier(FakeHeaders({"x-forwarded-for": "  "}), "10.0.0.9", "10.0.0.0/8") == "10.0.0.9"
+    assert client_identifier(FakeHeaders(), None, "10.0.0.0/8") == "unknown"
 
 
 # --------------------------------------------------------------------------- #

@@ -344,20 +344,25 @@ def test_login_tracker_shared_ip_does_not_lock_other_accounts():
     assert check_login_lockout(acct, _CLIENT_KEY_B) is None
 
 
-def test_login_tracker_proxy_trust_boundary():
-    """client_key_from_request honors X-Forwarded-For only when
-    trust_proxy is True; otherwise uses the direct peer address."""
-    headers_no_proxy = {}
-    headers_with_proxy = {"x-forwarded-for": "203.0.113.99, 10.0.0.1"}
+def test_login_tracker_ignores_forwarded_header_without_trusted_proxy_cidr():
+    headers = {"x-forwarded-for": "203.0.113.99"}
+    assert client_key_from_request(headers, "198.51.100.42") == "198.51.100.42"
 
-    # Without trusted proxy: direct peer is used, forwarded header ignored.
-    assert client_key_from_request(headers_no_proxy, "198.51.100.42", False) == "198.51.100.42"
-    assert client_key_from_request(headers_with_proxy, "198.51.100.42", False) == "198.51.100.42"
 
-    # With trusted proxy: first X-Forwarded-For entry is used.
-    assert client_key_from_request(headers_no_proxy, "198.51.100.42", True) == "198.51.100.42"
-    assert client_key_from_request(headers_with_proxy, "198.51.100.42", True) == "203.0.113.99"
+def test_login_tracker_uses_forwarded_chain_only_from_trusted_peer():
+    headers = {"x-forwarded-for": "203.0.113.99, 198.51.100.7"}
+    trusted = "10.0.0.0/8,198.51.100.0/24"
+    assert client_key_from_request(headers, "10.0.0.9", trusted) == "203.0.113.99"
 
+
+def test_login_tracker_stops_at_first_untrusted_forwarded_hop():
+    headers = {"x-forwarded-for": "192.0.2.123, 203.0.113.44"}
+    assert client_key_from_request(headers, "10.0.0.9", "10.0.0.0/8") == "203.0.113.44"
+
+
+def test_login_tracker_rejects_malformed_forwarded_chain():
+    headers = {"x-forwarded-for": "spoofed, 203.0.113.44"}
+    assert client_key_from_request(headers, "10.0.0.9", "10.0.0.0/8") == "10.0.0.9"
 
 # --------------------------------------------------------------------------- #
 # Lockout expiry and concurrency

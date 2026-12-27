@@ -1,5 +1,6 @@
 """Application settings loaded from environment variables / .env (server-side only)."""
 
+import ipaddress
 from functools import lru_cache
 
 from pydantic import model_validator
@@ -95,9 +96,19 @@ class Settings(BaseSettings):
     ai_daily_request_limit: int = 200
     ai_user_hourly_limit: int = 20
 
-    # Rate limiting: honour X-Forwarded-For ONLY when a trusted proxy is
-    # configured (H3). Default false => the direct peer address is used.
-    trust_proxy: bool = False
+    # Forwarded client IPs are trusted only behind explicitly listed proxy
+    # networks. Empty by default: ignore X-Forwarded-For entirely.
+    trusted_proxy_cidrs: str = ""
+
+    @model_validator(mode="after")
+    def _validate_trusted_proxy_cidrs(self) -> "Settings":
+        try:
+            for value in self.trusted_proxy_cidrs.split(","):
+                if value.strip():
+                    ipaddress.ip_network(value.strip(), strict=False)
+        except ValueError:
+            raise ValueError("TRUSTED_PROXY_CIDRS must contain valid IP networks") from None
+        return self
 
     # --- Email delivery (server-side only; OPTIONAL — app must work without it) ---
     # When SMTP_HOST is empty, delivery is an honest no-op and accounts remain

@@ -217,7 +217,7 @@ def login(
     client_key = client_key_from_request(
         request.headers,
         request.client.host if request.client else None,
-        settings.trust_proxy,
+        settings.trusted_proxy_cidrs,
     )
 
     # Check lockout BEFORE any user lookup or password verification. All

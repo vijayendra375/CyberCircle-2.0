@@ -163,3 +163,17 @@ def test_vercel_production_enforces_production_mode_without_environment_override
     assert settings.environment == "production"
     assert settings.is_production is True
     assert settings.session_cookie_secure is True
+
+
+
+def test_trusted_proxy_cidrs_must_be_valid_networks():
+    with pytest.raises(ValidationError, match="TRUSTED_PROXY_CIDRS"):
+        Settings(environment="test", trusted_proxy_cidrs="10.0.0.0/8,not-a-network")
+
+
+def test_trusted_proxy_cidrs_accept_multiple_ipv4_and_ipv6_networks():
+    settings = Settings(
+        environment="test",
+        trusted_proxy_cidrs="10.0.0.0/8,2001:db8::/32",
+    )
+    assert settings.trusted_proxy_cidrs == "10.0.0.0/8,2001:db8::/32"

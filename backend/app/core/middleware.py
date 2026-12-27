@@ -20,7 +20,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
 
 from app.core.ratelimit import persistent_hit
-from app.core.security import hash_token
+from app.core.security import client_ip_from_request, hash_token
 from app.models.user import UserSession
 
 logger = logging.getLogger("cybercircle.request")
@@ -119,22 +119,11 @@ def _route_class(path: str) -> str | None:
     return None
 
 
-def client_identifier(headers, remote_host: str | None, trust_proxy: bool) -> str:
-    """Resolve the rate-limit client identity (H3).
-
-    X-Forwarded-For is honoured ONLY when the operator has declared a
-    trusted proxy (``TRUST_PROXY=true``); otherwise the direct peer
-    address is used, so an attacker cannot bypass per-client limits by
-    spoofing the header.
-    """
-    if trust_proxy:
-        forwarded = headers.get("x-forwarded-for", "")
-        if forwarded:
-            first = forwarded.split(",")[0].strip()
-            if first:
-                return first
-    return remote_host or "unknown"
-
+def client_identifier(
+    headers, remote_host: str | None, trusted_proxy_cidrs: str = ""
+) -> str:
+    """Resolve the client identity using only explicitly trusted proxy hops."""
+    return client_ip_from_request(headers, remote_host, trusted_proxy_cidrs)
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
@@ -157,7 +146,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         client = client_identifier(
             request.headers,
             request.client.host if request.client else None,
-            settings.trust_proxy,
+            settings.trusted_proxy_cidrs,
         )
         client_key = hashlib.sha256(client.encode("utf-8")).hexdigest()[:16]
         limiter_key = f"{route_class}:{client_key}"

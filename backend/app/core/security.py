@@ -47,6 +47,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import secrets
 import threading
 import time
@@ -204,22 +205,51 @@ def hash_identifier(value: str) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def client_key_from_request(headers, remote_host: str | None, trust_proxy: bool) -> str:
-    """Resolve the client identifier for login-attempt tracking.
+def client_ip_from_request(
+    headers, remote_host: str | None, trusted_proxy_cidrs: str = ""
+) -> str:
+    """Resolve the client IP using only explicitly trusted proxy hops.
 
-    X-Forwarded-For is honoured ONLY when the operator has declared a
-    trusted proxy (``TRUST_PROXY=true``); otherwise the direct peer
-    address is used, so an attacker cannot bypass per-client limits by
-    spoofing the header. Never blindly trust forwarded IP headers.
+    The forwarded chain is walked right-to-left and stops at the first
+    untrusted hop, ignoring client-supplied values prepended to X-Forwarded-For.
+    Invalid proxy configuration or headers fail closed to the direct peer.
     """
-    if trust_proxy:
-        forwarded = headers.get("x-forwarded-for", "")
-        if forwarded:
-            first = forwarded.split(",")[0].strip()
-            if first:
-                return first
-    return remote_host or "unknown"
+    if not remote_host:
+        return "unknown"
+    try:
+        peer = ipaddress.ip_address(remote_host)
+    except ValueError:
+        return remote_host
+    try:
+        networks = [
+            ipaddress.ip_network(value.strip(), strict=False)
+            for value in (trusted_proxy_cidrs or "").split(",")
+            if value.strip()
+        ]
+    except ValueError:
+        return peer.compressed
+    if not networks or not any(peer in network for network in networks):
+        return peer.compressed
+    forwarded = headers.get("x-forwarded-for", "")
+    if not forwarded or len(forwarded) > 512:
+        return peer.compressed
+    try:
+        hops = [ipaddress.ip_address(value.strip()) for value in forwarded.split(",")]
+    except ValueError:
+        return peer.compressed
+    current = peer
+    for hop in reversed(hops):
+        if not any(current in network for network in networks):
+            break
+        current = hop
+    return current.compressed
 
+
+def client_key_from_request(
+    headers, remote_host: str | None, trusted_proxy_cidrs: str = ""
+) -> str:
+    """Resolve the client identifier used by login-attempt tracking."""
+    return client_ip_from_request(headers, remote_host, trusted_proxy_cidrs)
 
 # --------------------------------------------------------------------------- #
 # Multi-dimensional login-attempt tracker (two dimensions)
