@@ -311,26 +311,34 @@ test("Scam Rescue guides every incident path and redacts complaint notes", async
 });
 
 
-test("public landing and no-login demo scanner complete message and URL journeys", async ({ page, context }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Pause before you trust a message or link." })).toBeVisible();
-  await page.getByRole("link", { name: "Try a free demo scan" }).click();
-  await expect(page).toHaveURL(/\/demo$/);
-  await expect(page.getByRole("heading", { name: "Try a scam scan" })).toBeVisible();
+test("public landing and no-login demo scanner complete message and URL journeys", async ({ browser }) => {
+  // Use a clean browser context: the default Chromium project is authenticated
+  // by the shared setup fixture, but this journey must prove public access.
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Pause before you trust a message or link." })).toBeVisible();
+    await page.getByRole("link", { name: "Try a free demo scan" }).click();
+    await expect(page).toHaveURL(/\\/demo$/);
+    await expect(page.getByRole("heading", { name: "Try a scam scan" })).toBeVisible();
 
-  await page.getByLabel("Message text").fill(
-    "Your SBI account will be blocked today. Complete KYC and share your OTP at https://sbi-kyc-update.xyz/login",
-  );
-  await page.getByRole("button", { name: "Analyze" }).click();
-  await expect(page.getByTestId("demo-result")).toBeVisible();
-  await expect(page.getByRole("heading", { name: /HIGH|CRITICAL/ })).toBeVisible();
+    await page.getByLabel("Message text").fill(
+      "Your SBI account will be blocked today. Complete KYC and share your OTP at https://sbi-kyc-update.xyz/login",
+    );
+    await page.getByRole("button", { name: "Analyze" }).click();
+    await expect(page.getByTestId("demo-result")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /HIGH|CRITICAL/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "Link" }).click();
-  await page.getByLabel("URL string").fill("https://paytm-kyc-update.xyz/login");
-  await page.getByRole("button", { name: "Analyze" }).click();
-  await expect(page.getByTestId("demo-result")).toBeVisible();
-  await expect(page.getByText("Brand token combined with account lure")).toBeVisible();
+    await page.getByRole("button", { name: "Link" }).click();
+    await page.getByLabel("URL string").fill("https://paytm-kyc-update.xyz/login");
+    await page.getByRole("button", { name: "Analyze" }).click();
+    await expect(page.getByTestId("demo-result")).toBeVisible();
+    await expect(page.getByText("Brand token combined with account lure")).toBeVisible();
 
-  const cookies = await context.cookies();
-  expect(cookies.some((cookie) => cookie.name === "cybercircle_session")).toBe(false);
+    const cookies = await context.cookies();
+    expect(cookies.some((cookie) => cookie.name === "cybercircle_session")).toBe(false);
+  } finally {
+    await context.close();
+  }
 });
