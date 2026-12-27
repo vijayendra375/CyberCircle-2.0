@@ -132,10 +132,10 @@ def verify_password(password: str, password_hash: str) -> bool:
             if len(salt_b64) != 22 or len(digest_b64) != 43:
                 return False
             salt = base64.b64decode(
-                salt_b64 + "=", altchars=b"-_", validate=True
+                salt_b64 + "=" * (-len(salt_b64) % 4), altchars=b"-_", validate=True
             )
             expected = base64.b64decode(
-                digest_b64 + "=", altchars=b"-_", validate=True
+                digest_b64 + "=" * (-len(digest_b64) % 4), altchars=b"-_", validate=True
             )
             if len(salt) != 16 or len(expected) != _SCRYPT_DKLEN:
                 return False
