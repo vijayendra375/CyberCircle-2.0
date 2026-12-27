@@ -87,24 +87,22 @@ class RequestSizeLimitMiddleware:
         length_headers = [
             value for name, value in scope.get("headers", []) if name.lower() == b"content-length"
         ]
-        if len(set(length_headers)) > 1:
+        # RFC framing ambiguity: reject duplicates even when byte-identical.
+        if len(length_headers) > 1:
             await self._reject(
                 scope, send, 400, "request.invalid_length", "Invalid Content-Length header."
             )
             return
         if length_headers:
-            try:
-                declared_length = int(length_headers[0].decode("ascii"))
-            except (UnicodeDecodeError, ValueError):
+            raw_length = length_headers[0]
+            # Accept only a non-empty sequence of ASCII decimal digits. int()
+            # alone also accepts signs and surrounding whitespace.
+            if not raw_length or any(byte < 48 or byte > 57 for byte in raw_length):
                 await self._reject(
                     scope, send, 400, "request.invalid_length", "Invalid Content-Length header."
                 )
                 return
-            if declared_length < 0:
-                await self._reject(
-                    scope, send, 400, "request.invalid_length", "Invalid Content-Length header."
-                )
-                return
+            declared_length = int(raw_length)
             if declared_length > self.max_body_bytes:
                 await self._reject(
                     scope, send, 413, "request.too_large", "Request body exceeds the allowed size."
