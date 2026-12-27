@@ -237,13 +237,13 @@ def test_login_tracker_client_global_block_after_many_accounts():
     reset_login_tracker_for_tests()
     client = _CLIENT_KEY_A
 
-    # 9 failures against 9 different accounts: still allowed (threshold is 10).
-    for i in range(9):
+    # 499 failures across distinct accounts remain below the shared-NAT cap.
+    for i in range(499):
         record_login_failure(_hash(f"account{i}@example.org"), client)
-    assert check_login_lockout(_hash("account9@example.org"), client) is None
+    assert check_login_lockout(_hash("account499@example.org"), client) is None
 
-    # 10th failure: client is globally blocked.
-    record_login_failure(_hash("account10@example.org"), client)
+    # The 500th failure reaches the abuse ceiling.
+    record_login_failure(_hash("account500@example.org"), client)
     remaining = check_login_lockout(_hash("any@example.org"), client)
     assert remaining is not None
     assert 0 < remaining <= 60
@@ -313,19 +313,16 @@ def test_login_tracker_shared_ip_clients_accumulate_failures():
     protects individual accounts from being locked out by one client."""
     reset_login_tracker_for_tests()
     shared_ip = "school-nat.example.org"
-    acct_a = _hash("student-a@example.org")
-    acct_b = _hash("student-b@example.org")
+    # 200 distinct users each fail once from the shared IP; this must not
+    # block the entire school network.
+    for index in range(200):
+        record_login_failure(_hash(f"student-{index}@example.org"), shared_ip)
+    assert check_login_lockout(_hash("new-student@example.org"), shared_ip) is None
 
-    # 5 failures from student-a + 5 failures from student-b (same IP) =
-    # 10 total against the client-global threshold.
-    for _ in range(5):
-        record_login_failure(acct_a, shared_ip)
-    for _ in range(5):
-        record_login_failure(acct_b, shared_ip)
-
-    # Client is now globally blocked: all users behind the NAT are affected.
-    assert check_login_lockout(acct_a, shared_ip) is not None
-    assert check_login_lockout(acct_b, shared_ip) is not None
+    # The global abuse ceiling still activates after 500 distinct failures.
+    for index in range(200, 500):
+        record_login_failure(_hash(f"student-{index}@example.org"), shared_ip)
+    assert check_login_lockout(_hash("new-student@example.org"), shared_ip) is not None
 
 
 def test_login_tracker_shared_ip_does_not_lock_other_accounts():
