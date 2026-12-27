@@ -72,25 +72,41 @@ def test_populated_postgres_user_table_upgrades_to_email_verification(monkeypatc
         assert column["default"] is None
 
         with engine.connect() as connection:
+            public_tables = sa.inspect(connection).get_table_names(schema="public")
+            public_sequences = connection.execute(
+                sa.text(
+                    "SELECT sequencename FROM pg_sequences WHERE schemaname = 'public'"
+                )
+            ).scalars().all()
             for role in ("anon", "authenticated"):
-                for table_name in ("users", "scans", "rate_limit_buckets"):
+                for table_name in public_tables:
                     has_select = connection.execute(
                         sa.text(
                             "SELECT has_table_privilege(:role, :table_name, 'SELECT')"
                         ),
-                        {"role": role, "table_name": table_name},
+                        {"role": role, "table_name": f"public.{table_name}"},
                     ).scalar_one()
                     assert has_select is False, (role, table_name)
-            rls_enabled = connection.execute(
+                for sequence_name in public_sequences:
+                    has_usage = connection.execute(
+                        sa.text(
+                            "SELECT has_sequence_privilege(:role, :sequence_name, 'USAGE')"
+                        ),
+                        {"role": role, "sequence_name": f"public.{sequence_name}"},
+                    ).scalar_one()
+                    assert has_usage is False, (role, sequence_name)
+            rls_tables = connection.execute(
                 sa.text(
                     """
-                    SELECT relrowsecurity
-                    FROM pg_class
-                    WHERE oid = 'public.rate_limit_buckets'::regclass
+                    SELECT c.relname
+                    FROM pg_class AS c
+                    JOIN pg_namespace AS n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public' AND c.relkind = 'r'
+                      AND c.relrowsecurity = false
                     """
                 )
-            ).scalar_one()
-            assert rls_enabled is True
+            ).scalars().all()
+            assert rls_tables == []
 
         # The same database key must be serialized across independent
         # connections: exactly the configured number of concurrent requests
