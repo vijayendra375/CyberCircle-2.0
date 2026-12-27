@@ -502,6 +502,8 @@ def _check_brand_token_in_suspicious_label(
     lure_terms = {
         "kyc", "verify", "verification", "update", "login", "secure",
         "account", "support", "otp", "payment", "refund", "claim", "wallet",
+        "benefit", "subsidy", "challan", "fine", "traffic", "delivery", "pension",
+        "recharge", "electricity", "disconnection", "customs", "reward",
     }
     matched_brands = sorted(tokens.intersection(KNOWN_BRANDS))
     matched_lures = sorted(tokens.intersection(lure_terms))
