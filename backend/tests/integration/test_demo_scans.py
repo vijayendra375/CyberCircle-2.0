@@ -1,8 +1,7 @@
 """Integration tests for the public, stateless, no-login demo scanner."""
 
-from sqlalchemy import func, select
-
 from app.models.scan import Scan
+from sqlalchemy import func, select
 
 from conftest import API
 
