@@ -401,3 +401,30 @@ test("public pages pass WCAG 2.1 AA checks and fit a 360px viewport", async ({ b
     await context.close();
   }
 });
+
+test.describe("password recovery request UI", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("shows the same confirmation after a reset request", async ({ page }) => {
+    let requests = 0;
+    await page.route("**/password-reset/request", async (route) => {
+      requests += 1;
+      await route.fulfill({
+        status: 202,
+        contentType: "application/json",
+        body: JSON.stringify({
+          message: "If an eligible account exists for this address, reset instructions will be sent.",
+        }),
+      });
+    });
+
+    await page.goto("/forgot-password");
+    await page.getByLabel("Email address").fill("unknown@example.org");
+    await page.getByRole("button", { name: "Send reset instructions" }).click();
+    await expect(page.getByRole("alert")).toContainText(
+      "The response is the same whether or not an account exists.",
+    );
+    expect(requests).toBe(1);
+  });
+});
+
