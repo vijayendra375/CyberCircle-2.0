@@ -102,11 +102,6 @@ def test_invalid_content_length_is_rejected():
     async def downstream(scope, receive, send):
         raise AssertionError("invalid request must not reach the application")
 
-    messages = []
-    sent, _ = _run(RequestSizeLimitMiddleware(downstream, 5), messages, downstream)
-    # _run uses no Content-Length by default; the dedicated invalid-length
-    # branch is exercised below with a handcrafted ASGI scope.
-    assert sent == []
     sent = []
 
     async def receive():
