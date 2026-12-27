@@ -16,7 +16,7 @@ The committed application currently uses:
 Consequences:
 
 1. **Persistent disk is mandatory for SQLite.** An ephemeral filesystem can erase the database on restart or redeploy. Attach a persistent volume and set an absolute `DATABASE_URL` path inside it.
-2. **Use one backend process/replica.** Multiple workers or replicas do not share in-memory limits/quotas and may behave inconsistently.
+2. **Keep one backend replica for the initial release.** Production HTTP rate limits, login lockouts and AI quota reservations use atomic PostgreSQL-backed counters shared across instances. A single replica remains the conservative starting point until all remaining process-local state, connection pooling and serverless lifecycle behavior are verified.
 3. **Do not put frontend and API on unrelated sites.** SameSite=Lax cookies generally do not accompany cross-site fetches. Prefer same-origin routing (frontend reverse-proxies `/api/*` to the backend) or a verified same-site subdomain arrangement. Test login, CSRF and authenticated requests in a real browser.
 4. **SQLite is suitable only for a small demonstration workload here.** Do not claim horizontally scalable or multi-tenant production infrastructure.
 5. **Age and account eligibility matter.** Some hosting providers require account holders to be at least 16 or 18, and some require a payment method even on a free tier. Do not enter a false birth date or bypass eligibility. A parent/guardian must own and supervise any account where the provider requires an adult or older account holder, and must approve any payment method.
@@ -76,8 +76,8 @@ Set these server-side environment variables in the host dashboard's secret/confi
 | `GROQ_API_KEY` | Optional secret; only if enabling live AI |
 | `GROQ_MODEL` | Optional model identifier approved for the account |
 | `GROQ_BASE_URL` | Usually the configured Groq OpenAI-compatible endpoint |
-| `AI_DAILY_REQUEST_LIMIT` | Optional quota cap; in-memory only |
-| `AI_USER_HOURLY_LIMIT` | Optional quota cap; in-memory only |
+| `AI_DAILY_REQUEST_LIMIT` | Optional daily AI quota cap; reserved in shared PostgreSQL storage |
+| `AI_USER_HOURLY_LIMIT` | Optional per-user hourly AI quota cap; reserved in shared PostgreSQL storage |
 | `SMTP_HOST/PORT/USER/PASSWORD/FROM/USE_TLS` | Only if a real SMTP provider is configured and tested |
 | `TRUSTED_PROXY_CIDRS` | Optional comma-separated CIDRs for verified reverse-proxy hops only; leave empty to ignore X-Forwarded-For |
 
@@ -162,13 +162,13 @@ Record results and timestamps. A health endpoint alone does not prove the whole 
 - Demo mode disabled; demo account credentials reviewed/disabled/rotated as appropriate.
 - No real student data in screenshots, logs, sample content or demo recordings.
 - Database stored on persistent disk and backed up.
-- Single backend worker/replica while in-memory controls remain.
+- Start with one backend replica; validate remaining process-local controls and database connection limits before scaling.
 - Rate limits, AI quotas, moderation, email verification and account recovery behaviour reviewed.
 - No claim of independent penetration testing or production certification.
 
 ## 8. Known limitations to disclose
 
-- Production HTTP rate limits and login lockouts use shared database counters; AI quota/circuit-breaker state must be assessed separately.
+- Production HTTP rate limits, login lockouts and AI quota reservations use shared PostgreSQL counters. Review any remaining process-local circuit-breaker or cache state separately.
 - Live SMTP email delivery has not been verified; with no SMTP host the no-op sender does not deliver messages.
 - Feature 19 reputation lookup is not configured.
 - Threat intelligence may be synthetic/sample depending on source configuration.
