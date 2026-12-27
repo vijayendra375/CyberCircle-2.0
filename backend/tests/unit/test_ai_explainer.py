@@ -331,3 +331,25 @@ def test_invented_cited_rule_ids_are_rejected():
     outcome = explainer.explain(make_context())
     assert isinstance(outcome, AiExplanationFailed)
     assert outcome.message == "unknown_cited_rule_ids"
+
+
+def test_reasoning_content_is_never_used_as_a_user_facing_explanation():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": None,
+                            "reasoning_content": good_payload(),
+                        }
+                    }
+                ]
+            },
+        )
+
+    explainer, _calls = make_explainer(handler, max_retries=0)
+    outcome = explainer.explain(make_context())
+    assert isinstance(outcome, AiExplanationFailed)
+    assert outcome.message == "malformed_json_output"
