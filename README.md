@@ -1,4 +1,4 @@
-> **Release status (27 Dec 2026):** Release branch `gate1/release-hardening-2026-12-26`, commit `350812f566efa5ca43c274846f8011012249179b`. CI run [#209 passed](https://github.com/vijayendra375/CyberCircle-2.0/actions/runs/52085082156) on that exact commit. **Production release remains on HOLD:** production migrations, real backup/restore, live email/auth journey, exact-head Vercel deployment, independent detector benchmark and independent penetration testing are not verified. PR [#8](https://github.com/vijayendra375/CyberCircle-2.0/pull/8) is draft and unmerged. Do not interpret CI success as production readiness.
+> **Release status (27 Dec 2026):** Release code commit `e0a40f21364d09715069d28841440b70765013ed`; latest code CI run [#304 passed](https://github.com/vijayendra375/CyberCircle-2.0/actions/runs/52140018391). The current branch also contains documentation synchronization commits; the newest branch-head CI run is tracked separately. **Production release remains on HOLD:** production schema migration, real backup/restore, live SMTP/auth journey, exact-head Vercel deployment, independent detector benchmark, and independent penetration testing are not verified. PR [#8](https://github.com/vijayendra375/CyberCircle-2.0/pull/8) remains draft and unmerged. CI success is not production readiness.
 
 # CyberCircle 2.0
 
@@ -12,7 +12,7 @@ CyberCircle 2.0 is an educational digital-safety application that helps students
 
 **Release status: NOT VERIFIED.** The current hardening branch is `gate1/release-hardening-2026-12-26`; its latest verified CI run is recorded separately. The most recently inspected Vercel production frontend and backend deployments reference different commits. The hardening branch has not been merged to `main`, and no production deployment or database migration is authorized by this status. A READY deployment artifact is not proof that the live aliases, database schema, email delivery, authentication, scans and AI integration work end to end.
 
-The latest hardening CI run (`52084201299`, commit `ddfda1965ddf1342cd613c8e3cb06c42b0517fb8`) passed: 798 backend tests, 1 skipped, frontend checks/build, and 8/8 browser smoke tests. This is CI evidence, not an independent security certification or production verification. See [build status](docs/BUILD_STATUS.md), [release verification](docs/RELEASE_VERIFICATION_2026-12-24.md), and [deployment guide](docs/DEPLOYMENT.md).
+The latest code CI run [#304](https://github.com/vijayendra375/CyberCircle-2.0/actions/runs/52140018391) passed on code commit `e0a40f2`: **845 backend tests passed, 1 skipped**, PostgreSQL migration and disposable backup/restore checks passed, all frontend checks/build passed, and **12/12 Playwright browser tests passed**. Gitleaks and Python/frontend dependency audits also passed. The current branch head includes a review-brief documentation update; its branch-head CI is being rerun. This is CI evidence, not an independent security certification or production verification. See [build status](docs/BUILD_STATUS.md), [release verification](docs/RELEASE_VERIFICATION_2026-12-24.md), [deployment guide](docs/DEPLOYMENT.md), and [independent review brief](docs/CLAUDE_RATING_BRIEF.md).
 
 ## What it does
 
@@ -27,7 +27,7 @@ The latest hardening CI run (`52084201299`, commit `ddfda1965ddf1342cd613c8e3cb0
 - A **low risk score is not proof that a message or URL is safe or legitimate**. It means the current rules found few indicators.
 - Heuristic findings are warning signs, not a verified attribution of a sender, bank, website or person.
 - External domain-reputation lookup is not configured. A well-formed URL can still be malicious.
-- The optional AI provider in the current code is **Groq**, not NVIDIA. If no valid provider key/model is configured, deterministic explanations remain available.
+- The optional AI provider is **Groq only**. It provides a secondary explanation; deterministic findings remain authoritative and Groq cannot lower the risk result. NVIDIA and OpenAI are not configured as app providers. If no valid Groq key/model is configured, deterministic explanations remain available.
 - The product is English-only.
 - Demo examples and reserved `.example` domains are synthetic. Do not submit real passwords, OTPs, private messages or sensitive student information.
 - SMTP delivery, the complete live signup → verification → login → scan journey, and independent penetration testing have not been independently verified in this review.
@@ -109,6 +109,9 @@ npm.cmd run build
 - [Testing strategy](docs/TESTING_STRATEGY.md)
 - [Detection evaluation protocol](docs/DETECTION_EVALUATION_PROTOCOL.md)
 - [Scoring methodology](docs/SCORING.md)
+- [Demo script](docs/DEMO_SCRIPT.md)
+- [Judge Q&A](docs/JUDGE_QA.md)
+- [Independent review brief](docs/CLAUDE_RATING_BRIEF.md)
 - [Release verification](docs/RELEASE_VERIFICATION_2026-12-24.md)
 
 The evaluation protocol requires a separate holdout set, benign controls, per-archetype precision/recall and disclosed sample counts. A passing unit-test suite is not a real-world accuracy benchmark.
