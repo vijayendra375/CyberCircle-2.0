@@ -495,11 +495,12 @@ def test_login_lockout_account_independence(anon, app):
 
 def test_login_lockout_client_global_block(anon, app, monkeypatch):
     """Client-global dimension blocks a client after its configured failure ceiling."""
-    from app.core import security
+    from app.core import ratelimit, security
 
     # Keep this HTTP-path test fast and deterministic. The default production
-    # ceiling (500) is covered by the dedicated tracker unit tests.
+    # ceilings (500) are covered by the dedicated tracker unit tests.
     monkeypatch.setattr(security, "_CLIENT_GLOBAL_FAILURE_THRESHOLD", 10)
+    monkeypatch.setattr(ratelimit, "PERSISTENT_CLIENT_GLOBAL_FAILURE_THRESHOLD", 10)
     wrong_password = "DefinitelyWrong!2026"
 
     # 9 failures against 9 different accounts: still allowed (threshold 10).
