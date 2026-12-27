@@ -16,8 +16,8 @@ from app.core.logging import setup_logging
 from app.core.middleware import (
     CSRFMiddleware,
     RateLimitMiddleware,
-    RequestSizeLimitMiddleware,
     RequestContextMiddleware,
+    RequestSizeLimitMiddleware,
     SecurityHeadersMiddleware,
 )
 from app.core.ratelimit import SlidingWindowLimiter
