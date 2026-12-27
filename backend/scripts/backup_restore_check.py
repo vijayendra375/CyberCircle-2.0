@@ -105,7 +105,7 @@ def main() -> int:
         dump = temp / "cybercircle.dump"
 
         run([
-            "pg_dump", "--format=custom", "--no-owner", "--no-acl",
+            "pg_dump", "--format=custom", "--schema=public", "--no-owner", "--no-acl",
             "--host", source["host"], "--port", source["port"],
             "--username", source["username"], "--dbname", source["database"],
             "--file", str(dump),
