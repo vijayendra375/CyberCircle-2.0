@@ -50,6 +50,12 @@ describe("API client", () => {
     expect(lastCall().url).toBe("/api/v1/auth/me");
   });
 
+  it("applies a finite timeout signal to API requests", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({}));
+    await api.auth.me();
+    expect(lastCall().init.signal).toBeInstanceOf(AbortSignal);
+  });
+
   it("attaches the in-memory CSRF token to unsafe requests only", async () => {
     setCsrfToken("csrf-token-1");
     fetchMock.mockResolvedValueOnce(
