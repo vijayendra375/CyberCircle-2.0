@@ -207,10 +207,23 @@ def build_email_sender(
     return NoopEmailSender()
 
 
-def send_verification_email(sender: EmailSender, to_email: str, token: str) -> EmailSendResult:
-    """Send a verification email through the configured sender.
+def _safe_send(send, to_email: str, token: str) -> EmailSendResult:
+    """Contain provider exceptions so committed auth flows do not become 500s.
 
-    The raw token is passed to the sender but is never logged by this
-    wrapper or included in the returned result.
+    Tokens are passed only to the sender and are never included in error
+    messages, audit details, or returned results.
     """
-    return sender.send_verification_email(to_email, token)
+    try:
+        return send(to_email, token)
+    except Exception:
+        return EmailSendResult(sent=False, provider="unknown", message="Email delivery failed.")
+
+
+def send_verification_email(sender: EmailSender, to_email: str, token: str) -> EmailSendResult:
+    """Send a verification email without leaking tokens or provider exceptions."""
+    return _safe_send(sender.send_verification_email, to_email, token)
+
+
+def send_password_reset_email(sender: EmailSender, to_email: str, token: str) -> EmailSendResult:
+    """Send a reset email without leaking tokens or provider exceptions."""
+    return _safe_send(sender.send_password_reset_email, to_email, token)
