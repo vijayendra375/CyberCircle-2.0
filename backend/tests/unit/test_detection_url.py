@@ -507,3 +507,69 @@ def test_known_official_domains_are_not_brand_lookalikes():
     for url in ("https://google.co.uk/", "https://sbi.co.in/", "https://hdfcbank.com/"):
         result = analyze_url(url)
         assert "lookalike_domain" not in _categories(result), url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://paytm-kyc-update.xyz/login",
+        "https://phonepe-refund.xyz/claim",
+        "https://irctc-refund.xyz/claim",
+        "https://uidai-kyc.xyz/update",
+        "https://aadhaar-kyc.xyz/verify",
+        "https://digilocker-update.xyz/login",
+        "https://indiapost-delivery.xyz/track",
+        "https://rbi-kyc.xyz/update",
+        "https://epfo-pension.xyz/claim",
+        "https://incometax-refund.xyz/claim",
+        "https://gst-refund.xyz/claim",
+        "https://mygov-subsidy.xyz/claim",
+        "https://jio-sim-update.xyz/verify",
+        "https://airtel-kyc.xyz/verify",
+        "https://flipkart-refund.xyz/claim",
+        "https://swiggy-refund.xyz/claim",
+        "https://zomato-refund.xyz/claim",
+        "https://cred-reward.xyz/claim",
+        "https://parivahan-challan.xyz/pay",
+        "https://passportindia-update.xyz/verify",
+    ],
+)
+def test_indian_brand_plus_scam_lure_domains_are_high_risk(url):
+    result = analyze_url(url)
+    findings = {
+        finding.rule_id: finding
+        for finding in result.findings
+    }
+    finding = findings["URL.LOOKALIKE.BRAND_TOKEN_WITH_LURE"]
+    assert finding.severity == "high"
+    assert finding.weight >= 50
+    assert result.assessment.risk_level in {"high", "critical"}
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://paytm.com/",
+        "https://phonepe.com/",
+        "https://irctc.co.in/",
+        "https://uidai.gov.in/",
+        "https://digilocker.gov.in/",
+        "https://indiapost.gov.in/",
+        "https://rbi.org.in/",
+        "https://epfindia.gov.in/",
+        "https://incometax.gov.in/",
+        "https://gst.gov.in/",
+        "https://mygov.in/",
+        "https://jio.com/",
+        "https://airtel.in/",
+        "https://flipkart.com/",
+        "https://swiggy.com/",
+        "https://zomato.com/",
+        "https://cred.club/",
+        "https://parivahan.gov.in/",
+        "https://passportindia.gov.in/",
+    ],
+)
+def test_official_indian_brand_domains_are_not_flagged_as_lookalikes(url):
+    result = analyze_url(url)
+    assert "lookalike_domain" not in _categories(result)
