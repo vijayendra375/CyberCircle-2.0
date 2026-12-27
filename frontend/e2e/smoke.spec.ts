@@ -223,3 +223,32 @@ test.describe("CyberCircle workspace smoke", () => {
     await expect(page.getByText("Typosquatting (edit distance 1)").first()).toBeVisible();
   });
 });
+
+test("enforces a fresh nonce-based Content Security Policy", async ({ page }) => {
+  const response = await page.goto("/");
+  expect(response).not.toBeNull();
+  const headers = response!.headers();
+  const policy = headers["content-security-policy"];
+  expect(policy).toBeTruthy();
+  expect(headers["content-security-policy-report-only"]).toBeUndefined();
+  expect(policy).toContain("object-src 'none'");
+  expect(policy).toContain("frame-ancestors 'none'");
+  expect(policy).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+
+  const nonceMatch = policy.match(/script-src[^;]*'nonce-([^']+)'/);
+  expect(nonceMatch).not.toBeNull();
+  const expectedNonce = nonceMatch![1];
+  const inlineScripts = await page.locator("script:not([src])").evaluateAll((scripts) =>
+    scripts
+      .filter((script) => (script.textContent ?? "").trim().length > 0)
+      .map((script) => script.getAttribute("nonce")),
+  );
+  expect(inlineScripts.length).toBeGreaterThan(0);
+  expect(inlineScripts.every((nonce) => nonce === expectedNonce)).toBe(true);
+
+  const secondResponse = await page.reload();
+  const secondPolicy = secondResponse?.headers()["content-security-policy"] ?? "";
+  const secondNonce = secondPolicy.match(/script-src[^;]*'nonce-([^']+)'/)?.[1];
+  expect(secondNonce).toBeTruthy();
+  expect(secondNonce).not.toBe(expectedNonce);
+});
