@@ -228,8 +228,8 @@ test("enforces a fresh nonce-based Content Security Policy", async ({ page }) =>
   const response = await page.goto("/");
   expect(response).not.toBeNull();
   const headers = response!.headers();
-  const policy = headers["content-security-policy"];
-  expect(policy).toBeTruthy();
+  const policy = headers["content-security-policy"] ?? "";
+  expect(policy.length).toBeGreaterThan(0);
   expect(headers["content-security-policy-report-only"]).toBeUndefined();
   expect(policy).toContain("object-src 'none'");
   expect(policy).toContain("frame-ancestors 'none'");
