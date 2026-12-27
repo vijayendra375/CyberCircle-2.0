@@ -166,7 +166,7 @@ def test_normalize_email_folds_fullwidth_compatibility_characters():
 # Two dimensions are evaluated together:
 #   1. Per (account_hash, client_key): 3 failures lock that client out of
 #      that account only (other clients can still attempt).
-#   2. Per client_key globally: 10 failures across all accounts block that
+#   2. Per client_key globally: 500 failures across all accounts block that
 #      client from all login attempts.
 #
 # Account-wide lockout based solely on unauthenticated failures is
@@ -175,7 +175,7 @@ def test_normalize_email_folds_fullwidth_compatibility_characters():
 #
 # Shared-IP limitation: clients behind a school NAT or corporate proxy share
 # one client_key. Their failures accumulate together against the client-global
-# threshold, so 10 collective failures block all users behind that IP for the
+# threshold, so 500 collective failures block all users behind that IP for the
 # lockout window. This is an inherent trade-off of IP-based controls in NAT
 # environments; per-account lockout (dimension 1) still protects individual
 # accounts from being locked out by a single malicious client.
@@ -308,9 +308,9 @@ def test_login_tracker_different_clients_independent():
 
 def test_login_tracker_shared_ip_clients_accumulate_failures():
     """Clients behind the same NAT share a client_key: their failures
-    accumulate against the client-global threshold. This is an inherent
-    trade-off of IP-based controls; per-account lockout (dimension 1) still
-    protects individual accounts from being locked out by one client."""
+    accumulate against the client-global threshold. The high ceiling is intended to tolerate shared school networks while retaining
+    an aggregate abuse backstop; per-account lockout (dimension 1) still
+    limits repeated failures against one account from that client."""
     reset_login_tracker_for_tests()
     shared_ip = "school-nat.example.org"
     # 200 distinct users each fail once from the shared IP; this must not
