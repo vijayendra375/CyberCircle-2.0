@@ -8,6 +8,8 @@ from conftest import API
 
 
 def test_public_message_demo_scan_needs_no_login_and_does_not_persist(client, app):
+    with app.state.db.session() as db:
+        baseline_count = db.scalar(select(func.count(Scan.id)))
     response = client.post(
         f"{API}/scans/demo/message",
         json={
@@ -26,10 +28,12 @@ def test_public_message_demo_scan_needs_no_login_and_does_not_persist(client, ap
     assert "share your OTP" not in response.text
 
     with app.state.db.session() as db:
-        assert db.scalar(select(func.count(Scan.id))) == 0
+        assert db.scalar(select(func.count(Scan.id))) == baseline_count
 
 
 def test_public_url_demo_scan_needs_no_login_and_does_not_persist(client, app):
+    with app.state.db.session() as db:
+        baseline_count = db.scalar(select(func.count(Scan.id)))
     response = client.post(
         f"{API}/scans/demo/url",
         json={"url": "https://paytm-kyc-update.xyz/login"},
@@ -42,7 +46,7 @@ def test_public_url_demo_scan_needs_no_login_and_does_not_persist(client, app):
     assert "paytm-kyc-update.xyz" not in response.text
 
     with app.state.db.session() as db:
-        assert db.scalar(select(func.count(Scan.id))) == 0
+        assert db.scalar(select(func.count(Scan.id))) == baseline_count
 
 
 def test_public_demo_scan_rejects_empty_message(client):
