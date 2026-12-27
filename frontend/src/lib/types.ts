@@ -361,6 +361,24 @@ export interface ScanCreateResponse {
   message: string;
 }
 
+export interface DemoScanFinding {
+  rule_id: string;
+  category: FindingCategory;
+  title: string;
+  description: string;
+  severity: Severity;
+  weight: number;
+}
+
+export interface DemoScanResult {
+  kind: ScanKind;
+  risk_score: number;
+  risk_level: RiskLevel;
+  confidence: number;
+  explanation: string;
+  findings: DemoScanFinding[];
+}
+
 export interface CompareMessagesRequest {
   a: string;
   b: string;
