@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import app.api.v1.auth as auth_api
 from app.core.security import hash_token
-from app.models.user import User, UserSession
+from app.models.user import AuditLog, User, UserSession
 from app.services.email import EmailSendResult
 from sqlalchemy import select
 
@@ -60,3 +60,23 @@ def test_expired_reset_token_is_rejected(client, student, app, monkeypatch):
     expired = client.post(f"{API}/auth/password-reset/complete",
         json={"token": sender.token, "password": "Changed!Password2026"})
     assert expired.status_code == 401
+
+def test_email_provider_exception_keeps_reset_response_generic(client, student, app, monkeypatch):
+    class BrokenSender:
+        def send_password_reset_email(self, to_email, token):
+            raise RuntimeError("provider internals must not reach the response")
+
+    monkeypatch.setattr(auth_api, "_get_email_sender", lambda settings: BrokenSender())
+    response = client.post(
+        f"{API}/auth/password-reset/request",
+        json={"email": student.user["email"]},
+    )
+    assert response.status_code == 202
+    assert response.json()["message"].startswith("If an eligible account exists")
+    with app.state.db.session() as db:
+        delivery = db.scalar(
+            select(AuditLog).where(AuditLog.action == "auth.password_reset.delivery")
+        )
+        assert delivery is not None
+        assert delivery.detail == {"delivery_attempted": False, "provider": "unknown"}
+
