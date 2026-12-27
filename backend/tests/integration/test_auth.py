@@ -495,7 +495,6 @@ def test_login_lockout_account_independence(anon, app):
 
 def test_login_lockout_client_global_block(anon, app, monkeypatch):
     """Client-global dimension blocks a client after its configured failure ceiling."""
-    from app import core as app_core
     from app.core import security
 
     # Keep this HTTP-path test fast and deterministic. The default production
