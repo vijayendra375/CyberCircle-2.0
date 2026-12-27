@@ -330,17 +330,20 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     }
   }, [loading, user, pathname, sessionError]);
 
+  // The root route is public. Render it immediately while session restoration
+  // runs in the background; an authenticated session replaces it with the
+  // dashboard as soon as the provider resolves. This avoids trapping first-time
+  // visitors on a session spinner before they can reach the public demo.
+  if (pathname === "/" && !user) {
+    return <PublicLanding />;
+  }
+
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center p-6">
         <PageLoading label={t("auth.sessionChecking")} />
       </main>
     );
-  }
-
-  // The root route is public. Protected workspace routes still redirect to sign-in.
-  if (pathname === "/" && !user) {
-    return <PublicLanding />;
   }
 
   if (!user && sessionError) {
