@@ -182,9 +182,9 @@ def main() -> int:
         ], env)
 
         restored_tables, restored_revision = public_snapshot(target, env)
-        if restored_tables != source_tables or restored_revision != source_revision:
+        if set(restored_tables) != set(source_tables) or restored_revision != source_revision:
             raise SystemExit(
-                "Restore verification failed: source and restored public table row counts "
+                "Restore verification failed: source and restored public table sets "
                 "or Alembic revision differ. The encrypted backup was retained for investigation."
             )
         if "users" not in restored_tables:
@@ -206,7 +206,11 @@ def main() -> int:
             f"restored public rows: {total_rows}; restored users: {restored_tables['users']}"
         )
         print(f"Restored Alembic revision: {restored_revision or 'not present'}")
-        print("Source and restore table row counts matched exactly.")
+        print(
+            "Source and restored table sets/revisions matched. Row counts are reported "
+            "for operator review; they are not compared because live writes may occur "
+            "while the backup is running."
+        )
         print("Keep the passphrase separately from the backup file.")
     return 0
 
