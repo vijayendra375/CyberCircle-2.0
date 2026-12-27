@@ -753,7 +753,7 @@ URL_RULES: list[UrlRule] = [
         title="Brand token combined with account lure",
         description="A known brand token appears in the registrable domain alongside a KYC, login, verification or payment lure term.",
         severity="high",
-        weight=30,
+        weight=50,
         check=_check_brand_token_in_suspicious_label,
         limitations="This local token heuristic can flag unrelated domains that happen to use the same words. It does not verify ownership or reputation.",
     ),
