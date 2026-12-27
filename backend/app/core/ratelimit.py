@@ -202,7 +202,7 @@ def persistent_login_failure(database, account_hash: str, client_key: str) -> No
         _record_persistent_login_failure(
             session,
             _persistent_login_key_client(client_key),
-            threshold=10,
+            threshold=500,
             window_seconds=300,
             lockout_seconds=60,
         )
