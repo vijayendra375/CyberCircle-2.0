@@ -8,7 +8,7 @@ The committed application currently uses:
 
 - FastAPI backend and Next.js 16 frontend.
 - SQLite by default (`sqlite:///./cybercircle.db`).
-- In-memory rate limiting, circuit-breaker state and AI quota counters.
+- PostgreSQL-backed shared rate-limit and login-lockout counters in production; AI reliability guards are separate controls.
 - Session cookies configured as HttpOnly and SameSite=Lax; Secure is forced in production.
 - Optional Groq API calls from the backend only.
 - Optional SMTP delivery; no live SMTP delivery has been verified.
@@ -79,7 +79,7 @@ Set these server-side environment variables in the host dashboard's secret/confi
 | `AI_DAILY_REQUEST_LIMIT` | Optional quota cap; in-memory only |
 | `AI_USER_HOURLY_LIMIT` | Optional quota cap; in-memory only |
 | `SMTP_HOST/PORT/USER/PASSWORD/FROM/USE_TLS` | Only if a real SMTP provider is configured and tested |
-| `TRUST_PROXY` | Enable only when the app is behind a trusted proxy and deployment topology is understood |
+| `TRUSTED_PROXY_CIDRS` | Optional comma-separated CIDRs for verified reverse-proxy hops only; leave empty to ignore X-Forwarded-For |
 
 Never put `GROQ_API_KEY`, `SECRET_KEY`, SMTP passwords or database credentials in `NEXT_PUBLIC_*`, frontend build arguments, source files, logs or screenshots. Do not paste secrets into chat.
 
@@ -168,7 +168,7 @@ Record results and timestamps. A health endpoint alone does not prove the whole 
 
 ## 8. Known limitations to disclose
 
-- Rate limits and AI quota/circuit-breaker state are in-memory and process-local.
+- Production HTTP rate limits and login lockouts use shared database counters; AI quota/circuit-breaker state must be assessed separately.
 - Live SMTP email delivery has not been verified; with no SMTP host the no-op sender does not deliver messages.
 - Feature 19 reputation lookup is not configured.
 - Threat intelligence may be synthetic/sample depending on source configuration.

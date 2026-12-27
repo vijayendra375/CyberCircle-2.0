@@ -346,7 +346,7 @@ controls and closes the stale open items of §10/§11.
 - No independent penetration test or formal security audit (Phase 8).
 - Rate limiting, AI caps and breaker state are in-memory/single-process
   (D-005/D-028); multi-worker correctness NOT VERIFIED.
-- CSP is report-only; nonce-based enforcing policy is follow-up work.
+- Frontend CSP enforcement uses a per-request nonce; runtime browser verification on the deployed build remains required.
 - Live Groq provider behaviour NOT VERIFIED; no real calls made.
 - Cross-machine backup restore NOT VERIFIED; no WAL/continuous backup.
 - HTTPS/TLS termination, reverse-proxy deployment, process managers:
