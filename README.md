@@ -93,7 +93,7 @@ Never commit `.env`, API keys, private credentials, local database files, backup
 Backend (from `backend/`):
 
 ```powershell
-.\.venv\Scripts\python.exe -m ruff check app tests
+.\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m pytest
 ```
 
