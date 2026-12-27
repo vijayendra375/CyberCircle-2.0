@@ -1,13 +1,12 @@
 """Integration tests: rate-limiting middleware behaviour on lockout paths."""
 
-from app.main import create_app
 from datetime import timedelta
-
-from fastapi.testclient import TestClient
 
 from app.core.security import hash_token, new_csrf_token, new_session_token
 from app.core.time import utcnow
+from app.main import create_app
 from app.models.user import User, UserSession
+from fastapi.testclient import TestClient
 
 from conftest import API, MODERATOR_EMAIL, MODERATOR_PASSWORD, STUDENT_EMAIL, STUDENT_PASSWORD
 
