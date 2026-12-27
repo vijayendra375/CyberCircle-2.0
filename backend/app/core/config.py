@@ -3,7 +3,7 @@
 import ipaddress
 from functools import lru_cache
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -82,6 +82,7 @@ class Settings(BaseSettings):
     rate_limit_community_per_minute: int = 10
     rate_limit_quiz_per_minute: int = 60
     rate_limit_privacy_per_minute: int = 5
+    max_request_body_bytes: int = Field(default=131072, ge=4096, le=1048576)
 
     # Groq AI — optional. Empty key => deterministic fallbacks only.
     groq_api_key: str = ""

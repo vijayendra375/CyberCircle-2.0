@@ -177,3 +177,12 @@ def test_trusted_proxy_cidrs_accept_multiple_ipv4_and_ipv6_networks():
         trusted_proxy_cidrs="10.0.0.0/8,2001:db8::/32",
     )
     assert settings.trusted_proxy_cidrs == "10.0.0.0/8,2001:db8::/32"
+
+
+
+def test_request_body_limit_is_bounded():
+    with pytest.raises(ValidationError):
+        Settings(environment="test", max_request_body_bytes=1024)
+    with pytest.raises(ValidationError):
+        Settings(environment="test", max_request_body_bytes=2_000_000)
+    assert Settings(environment="test", max_request_body_bytes=65536).max_request_body_bytes == 65536

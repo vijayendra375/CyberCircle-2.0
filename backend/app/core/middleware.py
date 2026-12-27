@@ -7,6 +7,7 @@ outermost, which is why they are added in reverse below.
 """
 
 import hashlib
+import json
 import logging
 import re
 import secrets
@@ -43,6 +44,103 @@ _CSRF_EXEMPT_SUFFIXES = (
 # Client-supplied request ids are untrusted: only echo one that is a safe
 # correlation token; anything else gets a generated id (log-injection guard).
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+
+
+
+class RequestSizeLimitMiddleware:
+    """Bound request-body memory use, including requests without Content-Length."""
+
+    def __init__(self, app, max_body_bytes: int) -> None:
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+
+    async def _reject(self, scope, send, status_code: int, code: str, message: str) -> None:
+        request_id = (scope.get("state") or {}).get("request_id")
+        body = json.dumps(
+            {
+                "error": {
+                    "code": code,
+                    "message": message,
+                    "details": [],
+                    "request_id": request_id,
+                }
+            }
+        ).encode("utf-8")
+        await send(
+            {
+                "type": "http.response.start",
+                "status": status_code,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode("ascii")),
+                    (b"cache-control", b"no-store"),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        length_headers = [
+            value for name, value in scope.get("headers", []) if name.lower() == b"content-length"
+        ]
+        if len(set(length_headers)) > 1:
+            await self._reject(
+                scope, send, 400, "request.invalid_length", "Invalid Content-Length header."
+            )
+            return
+        if length_headers:
+            try:
+                declared_length = int(length_headers[0].decode("ascii"))
+            except (UnicodeDecodeError, ValueError):
+                await self._reject(
+                    scope, send, 400, "request.invalid_length", "Invalid Content-Length header."
+                )
+                return
+            if declared_length < 0:
+                await self._reject(
+                    scope, send, 400, "request.invalid_length", "Invalid Content-Length header."
+                )
+                return
+            if declared_length > self.max_body_bytes:
+                await self._reject(
+                    scope, send, 413, "request.too_large", "Request body exceeds the allowed size."
+                )
+                return
+
+        buffered = []
+        total_bytes = 0
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            if message["type"] != "http.request":
+                buffered.append(message)
+                continue
+            total_bytes += len(message.get("body", b""))
+            if total_bytes > self.max_body_bytes:
+                await self._reject(
+                    scope, send, 413, "request.too_large", "Request body exceeds the allowed size."
+                )
+                return
+            buffered.append(message)
+            if not message.get("more_body", False):
+                break
+
+        index = 0
+
+        async def replay_receive():
+            nonlocal index
+            if index < len(buffered):
+                message = buffered[index]
+                index += 1
+                return message
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
 
 
 def _error_response(
