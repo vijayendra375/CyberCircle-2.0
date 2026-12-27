@@ -51,7 +51,11 @@ from app.schemas.auth import (
     VerifyEmailRequest,
 )
 from app.services.audit import record_audit
-from app.services.email import build_email_sender, send_verification_email
+from app.services.email import (
+    build_email_sender,
+    send_password_reset_email,
+    send_verification_email,
+)
 from app.services.verification import (
     generate_verification_token,
     hash_verification_token,
@@ -439,7 +443,7 @@ def request_password_reset(payload: PasswordResetRequest, request: Request, db: 
         user.password_reset_token_expires_at = token.expires_at
         record_audit(db, "auth.password_reset.request", user_id=user.id)
         db.commit()
-        result = _get_email_sender(request.app.state.settings).send_password_reset_email(email, token.raw)
+        result = send_password_reset_email(_get_email_sender(request.app.state.settings), email, token.raw)
         record_audit(db, "auth.password_reset.delivery", user_id=user.id,
                      detail={"delivery_attempted": result.sent, "provider": result.provider}, commit=True)
     return PasswordResetAccepted(message="If an eligible account exists for this address, password reset instructions will be sent.")
