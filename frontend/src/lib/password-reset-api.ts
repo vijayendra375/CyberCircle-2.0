@@ -5,6 +5,7 @@
 import { apiBaseUrl } from "@/lib/api";
 
 const GENERIC_FAILURE = "Unable to complete this request. Please try again.";
+const REQUEST_TIMEOUT_MS = 20_000;
 
 async function post(path: string, payload: Record<string, string>): Promise<{ message: string }> {
   let response: Response;
@@ -14,6 +15,7 @@ async function post(path: string, payload: Record<string, string>): Promise<{ me
       credentials: "include",
       cache: "no-store",
       referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: { Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
