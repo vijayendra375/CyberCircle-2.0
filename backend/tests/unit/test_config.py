@@ -22,6 +22,16 @@ def test_test_environment_allows_its_own_secret():
     )
     assert settings.is_production is False
 
+def test_runtime_and_migration_database_urls_are_separate():
+    settings = Settings(
+        environment="test",
+        database_url="postgresql://runtime.example/cybercircle",
+        migration_database_url="postgresql://owner.example/cybercircle",
+    )
+    assert settings.database_url == "postgresql://runtime.example/cybercircle"
+    assert settings.migration_database_url == "postgresql://owner.example/cybercircle"
+
+
 
 def test_production_rejects_the_default_secret_key(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
