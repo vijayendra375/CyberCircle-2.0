@@ -269,9 +269,9 @@ def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str,
                 "title": finding.title,
                 "severity": finding.severity,
                 "weight": finding.weight,
-                "description": finding.description[:240],
+                "description": finding.description[:100],
             }
-            for finding in result.findings[:20]
+            for finding in result.findings[:5]
         ],
         "evidence_count": len(result.evidences),
     }

@@ -16,6 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 logger = logging.getLogger("cybercircle.ai.classifier")
 MAX_MODEL_EXPLANATION_CHARS = 1800
+MAX_SUBMITTED_CONTENT_CHARS = 2400
+MAX_CONTEXT_FINDINGS = 5
 
 
 class GroqClassification(BaseModel):
@@ -76,7 +78,7 @@ class GroqClassifier:
                 )},
             ],
             "temperature": 0.1,
-            "max_tokens": 220,
+            "max_tokens": 160,
             "response_format": {"type": "json_object"},
         }
         try:
@@ -95,6 +97,37 @@ class GroqClassifier:
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, ValidationError) as exc:
             logger.warning("groq_classification_unavailable reason=%s", type(exc).__name__)
             return None
+
+
+
+def _bounded_content(content: str) -> str:
+    """Bound prompt size while preserving both ends of long submissions."""
+    if len(content) <= MAX_SUBMITTED_CONTENT_CHARS:
+        return content
+    head = content[:1800]
+    tail = content[-600:]
+    return f"{head}\n[...middle section omitted for token-budget safety...]\n{tail}"
+
+
+def _bounded_context(context: dict | None) -> dict:
+    """Send only the strongest, compact pipeline evidence to the model."""
+    if not isinstance(context, dict):
+        return {}
+    bounded = dict(context)
+    findings = bounded.get("findings")
+    if isinstance(findings, list):
+        compact = []
+        for finding in findings[:MAX_CONTEXT_FINDINGS]:
+            if not isinstance(finding, dict):
+                continue
+            item = dict(finding)
+            if isinstance(item.get("description"), str):
+                item["description"] = item["description"][:100]
+            if isinstance(item.get("title"), str):
+                item["title"] = item["title"][:100]
+            compact.append(item)
+        bounded["findings"] = compact
+    return bounded
 
 
 def fuse_risk_scores(deterministic_score: int, model_score: int) -> int:

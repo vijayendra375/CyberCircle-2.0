@@ -79,3 +79,34 @@ def test_classifier_prompt_receives_pipeline_extraction() -> None:
     user_message = json.loads(captured["messages"][1]["content"])
     assert user_message["pipeline_extraction"]["risk_score"] == 48
     assert user_message["pipeline_extraction"]["findings"][0]["rule_id"] == "MSG.SIM_KYC"
+
+
+
+def test_classifier_bounds_long_content_and_pipeline_context() -> None:
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(request.content))
+        return httpx.Response(200, json=_body(json.dumps({
+            "risk_score": 40, "confidence": 0.5,
+            "explanation": "Some suspicious indicators are present.",
+            "indicators": [],
+        })))
+
+    classifier = GroqClassifier(
+        "test-key", "https://api.groq.com/openai/v1", "test-model",
+        transport=httpx.MockTransport(handler),
+    )
+    result = classifier.analyze(
+        "message",
+        "A" * 5000,
+        {"risk_score": 50, "findings": [
+            {"rule_id": f"R{i}", "description": "B" * 500} for i in range(12)
+        ]},
+    )
+    assert result is not None
+    user_message = json.loads(captured["messages"][1]["content"])
+    assert len(user_message["submitted_content"]) <= 2400
+    assert len(user_message["pipeline_extraction"]["findings"]) == 5
+    assert all(len(f["description"]) <= 100 for f in user_message["pipeline_extraction"]["findings"])
+    assert captured["max_tokens"] == 160
