@@ -1,7 +1,6 @@
 """Application settings loaded from environment variables / .env (server-side only)."""
 
 import ipaddress
-from urllib.parse import urlsplit
 from functools import lru_cache
 
 from pydantic import Field, model_validator
@@ -233,6 +232,8 @@ class Settings(BaseSettings):
             raise ValueError("CORS_ORIGINS must contain at least one HTTPS frontend origin in production")
         for origin in origins:
             try:
+                parsed = make_url("https://placeholder.invalid") if False else None
+                from urllib.parse import urlsplit
                 parsed_origin = urlsplit(origin)
             except ValueError:
                 parsed_origin = None
