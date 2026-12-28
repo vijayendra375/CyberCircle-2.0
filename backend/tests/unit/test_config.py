@@ -9,6 +9,10 @@ from app.core.config import Settings
 from pydantic import ValidationError
 
 
+PRODUCTION_DATABASE = "postgresql://runtime:placeholder@db.example.test:5432/cybercircle"
+PRODUCTION_CORS = "https://cybercircle.example"
+
+
 def test_development_allows_the_default_secret_key(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("SECRET_KEY", raising=False)
@@ -54,7 +58,7 @@ def test_production_rejects_an_empty_secret():
 
 
 def test_production_accepts_a_strong_unique_secret():
-    settings = Settings(environment="production", secret_key="x" * 48)
+    settings = Settings(environment="production", secret_key="x" * 48, database_url=PRODUCTION_DATABASE, cors_origins=PRODUCTION_CORS)
     assert settings.is_production is True
 
 
@@ -168,6 +172,8 @@ def test_vercel_production_enforces_production_mode_without_environment_override
     settings = Settings(
         vercel_env="production",
         secret_key="vercel-production-secret-" + "x" * 32,
+        database_url=PRODUCTION_DATABASE,
+        cors_origins=PRODUCTION_CORS,
         session_cookie_secure=False,
     )
     assert settings.environment == "production"
@@ -196,3 +202,33 @@ def test_request_body_limit_is_bounded():
     with pytest.raises(ValidationError):
         Settings(environment="test", max_request_body_bytes=2_000_000)
     assert Settings(environment="test", max_request_body_bytes=65536).max_request_body_bytes == 65536
+
+
+def test_production_rejects_default_sqlite_database():
+    with pytest.raises(ValidationError, match="DATABASE_URL must target a PostgreSQL"):
+        Settings(
+            environment="production",
+            secret_key="production-secret-" + "x" * 40,
+            cors_origins=PRODUCTION_CORS,
+        )
+
+
+def test_production_rejects_http_or_localhost_cors_origins():
+    for origin in ("http://cybercircle.example", "https://localhost:3000"):
+        with pytest.raises(ValidationError, match="CORS_ORIGINS"):
+            Settings(
+                environment="production",
+                secret_key="production-secret-" + "x" * 40,
+                database_url=PRODUCTION_DATABASE,
+                cors_origins=origin,
+            )
+
+
+def test_production_accepts_postgres_and_https_frontend_origin():
+    settings = Settings(
+        environment="production",
+        secret_key="production-secret-" + "x" * 40,
+        database_url=PRODUCTION_DATABASE,
+        cors_origins=PRODUCTION_CORS,
+    )
+    assert settings.is_production

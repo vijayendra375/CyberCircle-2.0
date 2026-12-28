@@ -212,6 +212,40 @@ class Settings(BaseSettings):
             )
         return self
 
+    @model_validator(mode="after")
+    def _require_production_database_and_cors(self) -> "Settings":
+        """Fail closed when production would otherwise boot with unsafe defaults."""
+        if not self.is_production:
+            return self
+        try:
+            database = make_url(self.database_url)
+        except (ArgumentError, ValueError, TypeError):
+            raise ValueError("DATABASE_URL must be a valid PostgreSQL SQLAlchemy URL in production") from None
+        if (
+            database.drivername.split("+", maxsplit=1)[0].lower() != "postgresql"
+            or not database.host
+            or not database.database
+        ):
+            raise ValueError("DATABASE_URL must target a PostgreSQL database in production")
+        origins = self.cors_origin_list
+        if not origins:
+            raise ValueError("CORS_ORIGINS must contain at least one HTTPS frontend origin in production")
+        for origin in origins:
+            try:
+                parsed = make_url("https://placeholder.invalid") if False else None
+                from urllib.parse import urlsplit
+                parsed_origin = urlsplit(origin)
+            except ValueError:
+                parsed_origin = None
+            if (
+                parsed_origin is None
+                or parsed_origin.scheme != "https"
+                or not parsed_origin.netloc
+                or parsed_origin.hostname in {"localhost", "127.0.0.1", "::1"}
+            ):
+                raise ValueError("CORS_ORIGINS must contain only HTTPS origins in production")
+        return self
+
 
 @lru_cache
 def get_settings() -> Settings:
