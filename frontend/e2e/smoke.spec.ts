@@ -143,7 +143,7 @@ test.describe("CyberCircle workspace smoke", () => {
     // Validation state: nothing to analyse yet, so the action is disabled.
     await expect(page.getByRole("button", { name: "Analyze message" })).toBeDisabled();
 
-    await page.getByLabel("Message text").fill(
+    await page.getByRole("textbox", { name: "Message text", exact: true }).fill(
       "Send me your OTP immediately to verify your account.",
     );
     await page.getByRole("button", { name: "Analyze message" }).click();
@@ -161,7 +161,7 @@ test.describe("CyberCircle workspace smoke", () => {
     // A new scan resets the form (the button appears in the result header and
     // at the bottom — use the first).
     await page.getByRole("button", { name: "New scan" }).first().click();
-    await expect(page.getByLabel("Message text")).toHaveValue("");
+    await expect(page.getByRole("textbox", { name: "Message text", exact: true })).toHaveValue("");
     await expect(page.getByRole("button", { name: "Analyze message" })).toBeDisabled();
   });
 
@@ -172,7 +172,7 @@ test.describe("CyberCircle workspace smoke", () => {
     // The safety note is visible before submitting.
     await expect(page.getByText(/never visits, fetches, or resolves/)).toBeVisible();
 
-    await page.getByLabel("URL").fill("https://paypa1.com/secure-login");
+    await page.getByRole("textbox", { name: "URL", exact: true }).fill("https://paypa1.com/secure-login");
     await page.getByRole("button", { name: "Analyze URL" }).click();
 
     await expect(page.locator("[data-scan-id]")).toBeVisible();

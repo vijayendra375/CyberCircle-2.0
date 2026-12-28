@@ -208,10 +208,10 @@ def create_url_scan(
 
 def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str, db: Session, user_id: int | None = None) -> DetectionResult:
     """Apply an explicitly consented Groq second opinion before persistence."""
-    from app.core.config import get_settings
-    from app.services.ai.classifier import GroqClassifier, fuse_risk_scores
-    from app.core.ratelimit import persistent_hit
     from app.ai.reliability import get_breaker
+    from app.core.config import get_settings
+    from app.core.ratelimit import persistent_hit
+    from app.services.ai.classifier import GroqClassifier, fuse_risk_scores
 
     settings = get_settings()
     classifier = GroqClassifier(
