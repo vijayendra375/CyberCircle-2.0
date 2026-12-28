@@ -1336,10 +1336,10 @@ def analyze_message(text: str, language: str = "en") -> DetectionResult:
             Evidence(
                 evidence_class="heuristic_indicator",
                 source="message_composite_analysis",
-                snippet=f"[combined {signal_count}-signal pattern]",
+                snippet=text[:160],
                 notes=(
                     f"{signal_count} independent signal classes were present. "
-                    "Embedded URLs were analyzed as text only; no network request was made."
+                    "Limitations: embedded URLs were analyzed as text only; no network request was made. This combination is an indicator, not proof of malicious intent."
                 ),
                 finding_rule_id=composite_id,
             )
