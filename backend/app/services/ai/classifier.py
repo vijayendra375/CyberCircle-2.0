@@ -73,7 +73,8 @@ class GroqClassifier:
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": json.dumps(
-                    {"content_type": kind, "submitted_content": content, "pipeline_extraction": deterministic_context or {}},
+                    {"content_type": kind, "submitted_content": _bounded_content(content),
+                    "pipeline_extraction": _bounded_context(deterministic_context)},
                     ensure_ascii=True,
                 )},
             ],
