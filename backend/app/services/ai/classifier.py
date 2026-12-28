@@ -105,7 +105,7 @@ def _bounded_content(content: str) -> str:
     """Bound prompt size while preserving both ends of long submissions."""
     if len(content) <= MAX_SUBMITTED_CONTENT_CHARS:
         return content
-    head = content[:1800]
+    head = content[:1700]
     tail = content[-600:]
     return f"{head}\n[...middle section omitted for token-budget safety...]\n{tail}"
 
