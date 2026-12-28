@@ -276,13 +276,24 @@ def main() -> int:
         # This is safe only for the dedicated restore target checked earlier.
         psql_query(target, env, 'DROP SCHEMA public')
 
-        # The archive contains RLS policies granted to this application role.
         # PostgreSQL roles are cluster-scoped and are not included in pg_dump.
-        # Provision the least-privilege, non-login role in the isolated restore
-        # cluster before restoring policy definitions; never create a login.
+        # Recreate the non-login Supabase browser roles referenced by restored
+        # RLS policies, with no privileges in this isolated restore cluster.
+        # Also provision the application's NOLOGIN group role before restoring
+        # its policy definitions. Never create a login or grant table access.
         psql_query(
             target, env,
             "DO $restore$ BEGIN "
+            "IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles "
+            "WHERE rolname = 'anon') THEN "
+            "EXECUTE 'CREATE ROLE anon NOLOGIN NOSUPERUSER NOCREATEDB "
+            "NOCREATEROLE NOREPLICATION NOBYPASSRLS'; "
+            "END IF; "
+            "IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles "
+            "WHERE rolname = 'authenticated') THEN "
+            "EXECUTE 'CREATE ROLE authenticated NOLOGIN NOSUPERUSER NOCREATEDB "
+            "NOCREATEROLE NOREPLICATION NOBYPASSRLS'; "
+            "END IF; "
             "IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles "
             "WHERE rolname = 'cybercircle_app') THEN "
             "EXECUTE 'CREATE ROLE cybercircle_app NOLOGIN NOSUPERUSER "

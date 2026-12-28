@@ -172,6 +172,9 @@ jobs:
           # backend origin available to the running Next.js server as well.
           NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:8000/api/v1"
           E2E_USE_PRODUCTION_SERVER: "true"
+          # Keep the browser and API on the same loopback site. Their
+          # localhost/127.0.0.1 mismatch suppresses the SameSite=Lax cookie.
+          E2E_BASE_URL: "http://127.0.0.1:3000"
         run: npm run e2e -- e2e/smoke.spec.ts --project=chromium
       - name: Upload Playwright screenshots and traces
         if: always()
