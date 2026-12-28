@@ -155,10 +155,16 @@ def main() -> int:
 
     source = parse_database_url(source_url, "SOURCE_DATABASE_URL")
     target = parse_database_url(restore_url, "RESTORE_DATABASE_URL")
-    if source["host"].casefold() == target["host"].casefold():
-        raise SystemExit("Restore target must be a different database host/project.")
-    if source["database"] == target["database"] and source["host"] == target["host"]:
-        raise SystemExit("Source and restore target must be different databases.")
+    source_endpoint = (
+        source["host"].casefold(), source["port"], source["database"]
+    )
+    target_endpoint = (
+        target["host"].casefold(), target["port"], target["database"]
+    )
+    if source_endpoint == target_endpoint:
+        raise SystemExit(
+            "Restore target must be a different PostgreSQL database endpoint."
+        )
 
     output = Path(os.environ.get(
         "BACKUP_OUTPUT",
