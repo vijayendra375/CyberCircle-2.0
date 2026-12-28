@@ -30,13 +30,13 @@ export function PipelineStages({
         ? "Not requested"
         : "Unavailable — deterministic result retained";
 
-  const finalState = pipelineKind === "comparison"
-    ? "Deterministic comparison completed"
-    : isRunning
+  const finalState = isRunning
     ? "Waiting for analysis"
-    : aiStatus === "succeeded"
-      ? "Combined risk assessment completed"
-      : "Deterministic risk assessment completed";
+    : pipelineKind === "comparison"
+      ? "Deterministic comparison completed"
+      : aiStatus === "succeeded"
+        ? "Combined risk assessment completed"
+        : "Deterministic risk assessment completed";
 
   const stages = [
     {
