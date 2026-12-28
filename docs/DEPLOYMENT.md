@@ -83,6 +83,19 @@ Set these server-side environment variables in the host dashboard's secret/confi
 
 Never put `GROQ_API_KEY`, `SECRET_KEY`, SMTP passwords or database credentials in `NEXT_PUBLIC_*`, frontend build arguments, source files, logs or screenshots. Do not paste secrets into chat.
 
+### Supabase PostgreSQL role separation
+
+For the Supabase deployment, use the dedicated `cybercircle_runtime` login for
+`DATABASE_URL`. It inherits only the `cybercircle_app` group role's application
+DML privileges and RLS policies; it must not own tables or bypass RLS.
+
+`MIGRATION_DATABASE_URL` is the separate schema-owner connection used only by
+Alembic during an explicitly approved migration. Keep it in the operator's
+private migration environment, not in the running Vercel backend environment.
+Production Alembic commands refuse to run when this separate URL is absent.
+The operator sets the runtime login password privately; never store it in the
+repository or this document.
+
 ### Persistent volume and SQLite
 
 1. Create and attach a persistent volume to the backend service.
