@@ -31,6 +31,19 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      postgres_restore:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cybercircle_restore
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cybercircle_restore"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
@@ -68,6 +81,19 @@ jobs:
             test "$restored_users" = "1"
             test "$restored_revision" = "f5a6b7c8d9e0"
           '
+      - name: Verify encrypted backup and isolated PostgreSQL restore
+        env:
+          PGPASSWORD: postgres
+          SOURCE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cybercircle_test
+          RESTORE_DATABASE_URL: postgresql://postgres:postgres@localhost:5433/cybercircle_restore
+          BACKUP_OUTPUT: /tmp/cybercircle-ci.dump.gpg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16 gnupg
+          export BACKUP_PASSPHRASE="$(openssl rand -hex 32)"
+          python scripts/backup_restore_check.py
+          test -s "$BACKUP_OUTPUT"
+          rm -f "$BACKUP_OUTPUT"
       - name: Run Ruff
         run: ruff check .
 
