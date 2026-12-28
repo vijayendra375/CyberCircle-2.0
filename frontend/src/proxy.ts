@@ -28,6 +28,22 @@ export function proxy(request: NextRequest) {
     connectOrigins.add("http://localhost:8000");
     connectOrigins.add("http://127.0.0.1:8000");
   }
+  // Production-build E2E runs deliberately call an isolated loopback API.
+  // Keep this exception behind the explicit test-server flag and accept only
+  // loopback HTTP origins; never broaden CSP for deployed environments.
+  if (process.env.E2E_USE_PRODUCTION_SERVER === "true" && configuredApiBase) {
+    try {
+      const testApiUrl = new URL(configuredApiBase);
+      if (
+        testApiUrl.protocol === "http:" &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(testApiUrl.hostname)
+      ) {
+        connectOrigins.add(testApiUrl.origin);
+      }
+    } catch {
+      // Invalid test API configuration must not broaden the policy.
+    }
+  }
 
   const connectSrc = ["'self'", ...connectOrigins].join(" ");
 
