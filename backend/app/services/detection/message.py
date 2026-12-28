@@ -60,7 +60,8 @@ _IMPERSONATION_AUTHORITY = (
 )
 
 _IMPERSONATION_BRAND = (
-    r"\b(?:impersonat\w*|spoof\w*|fakes?|fraudulent)\b",
+    r"\b(?:impersonat\w*|spoof\w*|fraudulent)\b",
+    r"\bfake\s+(?:bank|government|agency|company|support|security|official|billing|customer\s+service)\b",
     r"\b(?:on behalf of|representing)\b.{0,40}\b(?:company|organization|organisation|bank|government|agency)\b",
 )
 
