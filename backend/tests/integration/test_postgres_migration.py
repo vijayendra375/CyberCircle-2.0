@@ -143,18 +143,39 @@ def test_populated_postgres_user_table_upgrades_to_email_verification(monkeypatc
             ).scalar_one() is True
 
         with engine.begin() as connection:
-            connection.execute(sa.text("GRANT USAGE ON SCHEMA public TO anon"))
-            connection.execute(sa.text("GRANT SELECT ON public.users TO anon"))
-            connection.execute(sa.text('SET LOCAL ROLE "anon"'))
-            visible_users = connection.execute(
-                sa.text("SELECT id FROM public.users WHERE id = 1")
-            ).scalars().all()
-            assert visible_users == []
+            # Simulate PostgREST grants for both browser-facing roles. RLS must
+            # still return no rows from every public application table.
+            connection.execute(sa.text("GRANT USAGE ON SCHEMA public TO anon, authenticated"))
+            connection.execute(sa.text("GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon, authenticated"))
+            for role in ("anon", "authenticated"):
+                connection.execute(sa.text(f'SET LOCAL ROLE "{role}"'))
+                for table_name in public_tables:
+                    quoted_table = table_name.replace('"', '""')
+                    visible_rows = connection.execute(
+                        sa.text(f'SELECT count(*) FROM public."{quoted_table}"')
+                    ).scalar_one()
+                    assert visible_rows == 0, (role, table_name)
+                connection.execute(sa.text("RESET ROLE"))
 
-        # The non-login backend group role can access application rows through
-        # its explicit RLS policy, without bypassing RLS or owning the table.
+        # The login role is intentionally created without a password. The
+        # operator supplies it privately; it inherits only the NOLOGIN group.
+        with engine.connect() as connection:
+            runtime_role = connection.execute(
+                sa.text(
+                    "SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, "
+                    "rolreplication, rolbypassrls FROM pg_roles "
+                    "WHERE rolname = 'cybercircle_runtime'"
+                )
+            ).one()
+            assert tuple(runtime_role) == (True, False, False, False, False, False)
+            assert connection.execute(
+                sa.text("SELECT pg_has_role('cybercircle_runtime', 'cybercircle_app', 'MEMBER')")
+            ).scalar_one() is True
+
+        # The runtime login inherits the narrow group role's table privileges
+        # and RLS policy; it does not own tables or bypass row security.
         with engine.begin() as connection:
-            connection.execute(sa.text('SET LOCAL ROLE "cybercircle_app"'))
+            connection.execute(sa.text('SET LOCAL ROLE "cybercircle_runtime"'))
             visible_users = connection.execute(
                 sa.text("SELECT id FROM public.users WHERE id = 1")
             ).scalars().all()
