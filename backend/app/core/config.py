@@ -2,12 +2,12 @@
 
 import ipaddress
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
-from urllib.parse import urlsplit
 
 # Keys that must never be accepted in production (the shipped development
 # default and other well-known placeholders). Compared case-insensitively;
