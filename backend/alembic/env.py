@@ -13,7 +13,14 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+settings = get_settings()
+migration_url = settings.migration_database_url.strip()
+if settings.is_production and not migration_url:
+    raise RuntimeError(
+        "MIGRATION_DATABASE_URL is required for production Alembic operations; "
+        "the runtime DATABASE_URL must not be used as the migration owner."
+    )
+config.set_main_option("sqlalchemy.url", migration_url or settings.database_url)
 target_metadata = Base.metadata
 
 
