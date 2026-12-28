@@ -49,6 +49,13 @@ def pgpass_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace(":", "\\:")
 
 
+def sslmode_for(db: dict[str, str]) -> str:
+    """Require TLS for remote PostgreSQL; allow plaintext only on loopback CI services."""
+    if db["host"].casefold() in {"localhost", "127.0.0.1", "::1"}:
+        return "disable"
+    return "require"
+
+
 def run(command: list[str], env: dict[str, str], *, input_bytes: bytes | None = None) -> str:
     try:
         result = subprocess.run(
@@ -62,12 +69,14 @@ def run(command: list[str], env: dict[str, str], *, input_bytes: bytes | None = 
 
 
 def psql_query(db: dict[str, str], env: dict[str, str], query: str) -> str:
+    connection_env = env.copy()
+    connection_env["PGSSLMODE"] = sslmode_for(db)
     return run([
         "psql", "--no-psqlrc", "--tuples-only", "--no-align",
         "--host", db["host"], "--port", db["port"],
         "--username", db["username"], "--dbname", db["database"],
         "--command", query,
-    ], env)
+    ], connection_env)
 
 
 def public_snapshot(db: dict[str, str], env: dict[str, str]) -> tuple[dict[str, int], str | None]:
@@ -100,7 +109,7 @@ def exported_source_snapshot(db: dict[str, str]):
         dbname=db["database"],
         user=db["username"],
         password=db["password"],
-        sslmode="require",
+        sslmode=sslmode_for(db),
         connect_timeout=15,
     )
     connection.set_session(
@@ -188,7 +197,7 @@ def main() -> int:
         )
         passfile.chmod(0o600)
         env = os.environ.copy()
-        env.update({"PGPASSFILE": str(passfile), "PGSSLMODE": "require", "PGCONNECT_TIMEOUT": "15"})
+        env.update({"PGPASSFILE": str(passfile), "PGCONNECT_TIMEOUT": "15"})
 
         source_connection, snapshot_id, source_tables, source_revision = (
             exported_source_snapshot(source)
@@ -200,13 +209,15 @@ def main() -> int:
 
         dump = temp / "cybercircle.dump"
         try:
+            source_env = env.copy()
+            source_env["PGSSLMODE"] = sslmode_for(source)
             run([
                 "pg_dump", "--format=custom", "--schema=public", "--no-owner", "--no-acl",
                 f"--snapshot={snapshot_id}",
                 "--host", source["host"], "--port", source["port"],
                 "--username", source["username"], "--dbname", source["database"],
                 "--file", str(dump),
-            ], env)
+            ], source_env)
         finally:
             # The exported snapshot remains valid until its owning transaction
             # ends. Release it immediately after pg_dump has consumed it.
@@ -239,13 +250,15 @@ def main() -> int:
             "--decrypt", str(output),
         ], env, input_bytes=(passphrase + "\n").encode())
 
+        target_env = env.copy()
+        target_env["PGSSLMODE"] = sslmode_for(target)
         run([
             "pg_restore", "--exit-on-error", "--single-transaction",
             "--no-owner", "--no-acl",
             "--host", target["host"], "--port", target["port"],
             "--username", target["username"], "--dbname", target["database"],
             str(restored_dump),
-        ], env)
+        ], target_env)
 
         restored_tables, restored_revision = public_snapshot(target, env)
         if set(restored_tables) != set(source_tables):
