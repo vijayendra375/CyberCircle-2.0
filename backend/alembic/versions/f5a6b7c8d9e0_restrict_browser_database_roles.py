@@ -73,6 +73,26 @@ def upgrade() -> None:
             "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
         )
 
+    # The runtime login is separate from the migration owner. It is created
+    # without a password; the operator sets its credential privately in
+    # Supabase and configures DATABASE_URL in the deployment secret manager.
+    runtime_role = "cybercircle_runtime"
+    runtime_exists = connection.execute(
+        sa.text("SELECT 1 FROM pg_roles WHERE rolname = :role"),
+        {"role": runtime_role},
+    ).scalar()
+    if not runtime_exists:
+        op.execute(
+            "CREATE ROLE cybercircle_runtime LOGIN INHERIT NOSUPERUSER NOCREATEDB "
+            "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        )
+    else:
+        op.execute(
+            "ALTER ROLE cybercircle_runtime LOGIN INHERIT NOSUPERUSER NOCREATEDB "
+            "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        )
+    op.execute("GRANT cybercircle_app TO cybercircle_runtime")
+
     preparer = connection.dialect.identifier_preparer
     quoted_backend_role = preparer.quote(_BACKEND_ROLE)
     op.execute("GRANT USAGE ON SCHEMA public TO cybercircle_app")
