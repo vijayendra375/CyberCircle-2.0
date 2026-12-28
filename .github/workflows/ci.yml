@@ -131,6 +131,8 @@ jobs:
       DATABASE_URL: sqlite:///./cybercircle-ci.db
       ENVIRONMENT: test
       SECRET_KEY: ${{ github.run_id }}-not-for-production-${{ github.run_attempt }}-test-key
+      # The browser now runs at 127.0.0.1:3000; explicitly allow that CI origin.
+      CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
