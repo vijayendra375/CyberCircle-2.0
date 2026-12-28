@@ -270,10 +270,8 @@ def main() -> int:
                 "Restore target public schema contains database objects. "
                 "No restore was attempted; choose a dedicated empty restore database."
             )
-        psql_query(
-            target, env,
-            "DROP SCHEMA public; CREATE SCHEMA public AUTHORIZATION CURRENT_USER",
-        )
+        # Leave the schema absent: pg_restore's archive contains the
+        # CREATE SCHEMA public entry and must be allowed to create it once.
 
         run([
             "pg_restore", "--exit-on-error", "--single-transaction",
