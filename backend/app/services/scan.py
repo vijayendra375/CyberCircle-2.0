@@ -117,10 +117,13 @@ def create_message_scan(
     user_id: int,
     text: str,
     language: str,
+    ai_analysis_consent: bool = False,
 ) -> Scan:
     """Create a new message scan from text analysis."""
     # Run detection (input problems raise ValidationFailed → 422 envelope)
     result = _run_message(text, language)
+    if ai_analysis_consent:
+        result = _apply_groq_second_opinion(result, "message", text)
 
     # Create scan record
     scan = Scan(
@@ -159,10 +162,13 @@ def create_url_scan(
     db: Session,
     user_id: int,
     url: str,
+    ai_analysis_consent: bool = False,
 ) -> Scan:
     """Create a new URL scan from URL analysis."""
     # Run detection (input problems raise ValidationFailed → 422 envelope)
     result = _run_url(url)
+    if ai_analysis_consent:
+        result = _apply_groq_second_opinion(result, "url", url)
 
     # Create scan record
     scan = Scan(
@@ -197,6 +203,52 @@ def create_url_scan(
     db.commit()
     db.refresh(scan)
     return scan
+
+
+
+def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str) -> DetectionResult:
+    """Apply an explicitly consented Groq second opinion before persistence."""
+    from app.core.config import get_settings
+    from app.services.ai.classifier import GroqClassifier, fuse_risk_scores
+
+    settings = get_settings()
+    classifier = GroqClassifier(
+        api_key=settings.groq_api_key,
+        base_url=settings.groq_base_url,
+        model=settings.groq_model,
+        timeout_s=settings.groq_timeout_s,
+    )
+    assessment = result.assessment
+    if not classifier.is_configured:
+        assessment.ai_status = "unconfigured"
+        return result
+    model_result = classifier.analyze(kind, content)
+    if model_result is None:
+        assessment.ai_status = "failed"
+        return result
+
+    deterministic_score = assessment.risk_score
+    fused_score = fuse_risk_scores(deterministic_score, model_result.risk_score)
+    assessment.risk_score = fused_score
+    assessment.risk_level = (
+        "critical" if fused_score >= 75 else
+        "high" if fused_score >= 50 else
+        "medium" if fused_score >= 25 else "low"
+    )
+    assessment.confidence_factors = {
+        **(assessment.confidence_factors or {}),
+        "groq_model_estimated_confidence": model_result.confidence,
+        "groq_second_opinion_used": 1.0,
+    }
+    assessment.ai_explanation_text = model_result.explanation
+    assessment.ai_status = "succeeded"
+    assessment.explanation_source = "ai"
+    assessment.scoring_version = f"{assessment.scoring_version}+groq1"
+    assessment.score_breakdown = {
+        **(assessment.score_breakdown or {}),
+        "GROQ.SECOND_OPINION": max(0, fused_score - deterministic_score),
+    }
+    return result
 
 
 def _persist_findings(db: Session, scan_id: int, result: DetectionResult) -> None:

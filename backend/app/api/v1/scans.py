@@ -120,6 +120,7 @@ def create_message_scan_endpoint(
         user_id=ctx.user.id,
         text=payload.text,
         language=payload.language,
+        ai_analysis_consent=payload.ai_analysis_consent,
     )
     return ScanCreateResponse(
         scan_id=scan.id,
@@ -149,6 +150,7 @@ def create_url_scan_endpoint(
         db=db,
         user_id=ctx.user.id,
         url=payload.url,
+        ai_analysis_consent=payload.ai_analysis_consent,
     )
     return ScanCreateResponse(
         scan_id=scan.id,

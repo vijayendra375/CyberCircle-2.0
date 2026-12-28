@@ -30,6 +30,7 @@ class MessageScanCreate(BaseModel):
 
     text: Annotated[str, StringConstraints(min_length=1, max_length=10000)]
     language: Literal["en"] = "en"
+    ai_analysis_consent: bool = False
 
     model_config = ConfigDict(extra="forbid")
 
@@ -38,6 +39,7 @@ class UrlScanCreate(BaseModel):
     """Request to scan a URL."""
 
     url: Annotated[str, StringConstraints(min_length=1, max_length=2048)]
+    ai_analysis_consent: bool = False
     # Note: HttpUrl would validate but we want to analyze *any* string as URL,
     # including suspicious ones. Validation happens in the detection engine.
 
