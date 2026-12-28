@@ -383,7 +383,10 @@ test("public landing and no-login demo scanner complete message and URL journeys
 
 
 test("public pages pass WCAG 2.1 AA checks and fit a 360px viewport", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const context = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+    viewport: { width: 360, height: 800 },
+  });
   try {
     const page = await context.newPage();
     const pages = [
