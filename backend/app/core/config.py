@@ -65,6 +65,8 @@ class Settings(BaseSettings):
     preview_smtp_use_tls: bool = True
     api_prefix: str = "/api/v1"
     database_url: str = "sqlite:///./cybercircle.db"
+    # Alembic-only owner connection. Runtime requests always use DATABASE_URL.
+    migration_database_url: str = ""
 
     # Signs internal tokens; must be replaced in any real deployment.
     secret_key: str = "insecure-development-key-change-me"
