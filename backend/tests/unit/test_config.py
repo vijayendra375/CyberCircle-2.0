@@ -4,9 +4,10 @@ Development and test environments must keep working with defaults; only
 production is gated. The error message must never contain the key itself.
 """
 
-import pytest
-from app.core.config import Settings
 from pydantic import ValidationError
+import pytest
+
+from app.core.config import Settings
 
 
 PRODUCTION_DATABASE = "postgresql://runtime:placeholder@db.example.test:5432/cybercircle"

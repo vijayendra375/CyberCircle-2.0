@@ -7,6 +7,7 @@ from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
+from urllib.parse import urlsplit
 
 # Keys that must never be accepted in production (the shipped development
 # default and other well-known placeholders). Compared case-insensitively;
@@ -232,8 +233,6 @@ class Settings(BaseSettings):
             raise ValueError("CORS_ORIGINS must contain at least one HTTPS frontend origin in production")
         for origin in origins:
             try:
-                parsed = make_url("https://placeholder.invalid") if False else None
-                from urllib.parse import urlsplit
                 parsed_origin = urlsplit(origin)
             except ValueError:
                 parsed_origin = None
