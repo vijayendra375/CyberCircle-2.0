@@ -7,6 +7,7 @@ interface PipelineStagesProps {
   aiExplanation?: string | null;
   consentGiven: boolean;
   isRunning?: boolean;
+  pipelineKind?: "scan" | "comparison";
 }
 
 /** Honest UI representation of the server-side scan stages; never invents progress. */
@@ -15,8 +16,11 @@ export function PipelineStages({
   aiExplanation,
   consentGiven,
   isRunning = false,
+  pipelineKind = "scan",
 }: PipelineStagesProps) {
-  const aiState = isRunning
+  const aiState = pipelineKind === "comparison"
+    ? "Not used for comparison"
+    : isRunning
     ? consentGiven
       ? "Runs after deterministic analysis"
       : "Not requested — consent not provided"
@@ -26,7 +30,9 @@ export function PipelineStages({
         ? "Not requested"
         : "Unavailable — deterministic result retained";
 
-  const finalState = isRunning
+  const finalState = pipelineKind === "comparison"
+    ? "Deterministic comparison completed"
+    : isRunning
     ? "Waiting for analysis"
     : aiStatus === "succeeded"
       ? "Combined risk assessment completed"
@@ -41,8 +47,10 @@ export function PipelineStages({
     },
     {
       number: "2",
-      title: "Optional Groq second opinion",
-      detail: aiStatus === "succeeded"
+      title: pipelineKind === "comparison" ? "Groq second opinion" : "Optional Groq second opinion",
+      detail: pipelineKind === "comparison"
+        ? "Both sides are evaluated by the deterministic detector"
+        : aiStatus === "succeeded"
         ? "AI explanation and risk review received"
         : aiStatus === "not_requested"
           ? "Submitted content was not sent to Groq"
@@ -51,8 +59,10 @@ export function PipelineStages({
     },
     {
       number: "3",
-      title: "Final risk assessment",
-      detail: isRunning ? "Waiting for the backend response" : "Risk score and safety guidance are ready",
+      title: pipelineKind === "comparison" ? "Side-by-side comparison" : "Final risk assessment",
+      detail: pipelineKind === "comparison"
+        ? "Shared and differing indicators are shown for both inputs"
+        : isRunning ? "Waiting for the backend response" : "Risk score and safety guidance are ready",
       state: finalState,
     },
   ];
