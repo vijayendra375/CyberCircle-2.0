@@ -131,7 +131,7 @@ def exported_source_snapshot(db: dict[str, str]):
                 cursor.execute(
                     "SELECT version_num FROM public.alembic_version ORDER BY version_num"
                 )
-                revision = "\\n".join(row[0] for row in cursor.fetchall())
+                revision = "\n".join(row[0] for row in cursor.fetchall())
         return connection, snapshot_id, counts, revision
     except Exception:
         connection.rollback()
