@@ -123,6 +123,7 @@ export default function PublicDemoPage() {
           <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
             <input
               type="checkbox"
+                aria-label="Send demo content to Groq for optional review"
               checked={aiConsent}
               onChange={(event) => setAiConsent(event.target.checked)}
               disabled={loading}

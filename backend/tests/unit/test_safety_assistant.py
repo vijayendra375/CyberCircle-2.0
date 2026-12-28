@@ -249,7 +249,7 @@ def test_safety_assistant_no_attribute_error_for_daily_limit():
     assert hasattr(settings, "ai_daily_request_limit"), "Settings must have ai_daily_request_limit"
     assert hasattr(settings, "ai_user_hourly_limit"), "Settings must have ai_user_hourly_limit"
     assert settings.ai_daily_request_limit == 100
-    assert settings.ai_user_hourly_limit == 20
+    assert settings.ai_user_hourly_limit == 10
 
     # Verify there is no attribute named ai_daily_limit anywhere:
     assert not hasattr(settings, "ai_daily_limit"), (

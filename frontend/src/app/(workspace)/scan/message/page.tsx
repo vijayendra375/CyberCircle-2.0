@@ -147,6 +147,7 @@ export default function ScanMessagePage() {
             <label className="flex items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
               <input
                 type="checkbox"
+                aria-label="Send message text to Groq for optional review"
                 checked={aiConsent}
                 onChange={(event) => setAiConsent(event.target.checked)}
                 disabled={isSubmitting}
