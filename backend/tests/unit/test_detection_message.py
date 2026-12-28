@@ -967,3 +967,48 @@ def test_courier_status_without_payment_or_credential_request_is_not_escalated()
     assert "MSG.PAYMENT.COURIER_DELIVERY_FEE" not in {
         finding.rule_id for finding in result.findings
     }
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Hey mum, I've broken my phone. Please contact my new number on WhatsApp; it's urgent.",
+        "Hello mum, my phone is smashed. Please message my new number on WhatsApp.",
+        "Hi mum, I'm using a friend's phone because mine is damaged. WhatsApp my new number.",
+    ],
+)
+def test_family_new_number_impersonation_pattern_is_detected(message):
+    result = analyze_message(message)
+    assert "MSG.IMPERSONATION.FAMILY_NEW_NUMBER_SHIFT" in {
+        finding.rule_id for finding in result.findings
+    }
+    assert result.assessment.risk_score >= 25
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Dear customer, your SIM KYC has been suspended. Your SIM will be blocked soon. Call immediately.",
+        "Your SIM documents are pending and your mobile service will be deactivated. Please call customer care.",
+        "Your mobile number verification has expired and the SIM will be blocked.",
+    ],
+)
+def test_sim_kyc_block_pressure_is_detected(message):
+    result = analyze_message(message)
+    assert "MSG.URGENCY.SIM_KYC_BLOCK_PRESSURE" in {
+        finding.rule_id for finding in result.findings
+    }
+    assert result.assessment.risk_score >= 25
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "My mother changed her phone number. I will call her tomorrow.",
+        "The carrier confirms your SIM registration is complete. Check the official app.",
+        "A school lesson explains how to recognise fake SIM KYC messages.",
+    ],
+)
+def test_new_number_and_sim_rules_do_not_flag_benign_controls(message):
+    result = analyze_message(message)
+    assert not any(finding.weight > 0 for finding in result.findings)

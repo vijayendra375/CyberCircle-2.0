@@ -229,6 +229,15 @@ _FAMILY_BOSS_EMERGENCY_PAYMENT = (
     r"\b(?:new|changed)\s+(?:phone\s+)?number\b.{0,100}\b(?:boss|manager|ceo|parent|mother|father|brother|sister|family)\b.{0,100}\b(?:urgent|emergency|transfer|send\s+money|pay|upi|gift\s+card)\b",
     r"\b(?:boss|manager|ceo|parent|mother|father|brother|sister|family)\b.{0,80}\b(?:emergency|urgent)\b.{0,100}\b(?:transfer|send\s+money|pay|upi|gift\s+card)\b",
 )
+_FAMILY_NEW_NUMBER_SHIFT = (
+    r"\b(?:hey|hello|hi)\s+(?:mum|mom|mother|dad|father|parent|brother|sister)\b.{0,100}\b(?:phone|mobile)\b.{0,40}\b(?:broken|smashed|lost|stolen|damaged|dead|battery)\b.{0,100}\b(?:new|temporary|temp)\s+(?:phone\s+)?number\b",
+    r"\b(?:hey|hello|hi)\s+(?:mum|mom|mother|dad|father|parent|brother|sister)\b.{0,100}\b(?:message|text|contact|whats?app)\b.{0,60}\b(?:my|this)\s+(?:new|temporary|temp)\s+(?:phone\s+)?number\b",
+)
+_SIM_KYC_BLOCK_PRESSURE = (
+    r"\b(?:sim(?:\s+card)?|mobile\s+(?:number|service))\b.{0,100}\b(?:kyc|documents?|verification|expired|suspended|pending)\b.{0,100}\b(?:block(?:ed)?|deactivat(?:ed|ion)|disconnect(?:ed|ion)|stop(?:ped)?)\b",
+    r"\b(?:kyc|documents?|verification)\b.{0,100}\b(?:sim(?:\s+card)?|mobile\s+(?:number|service))\b.{0,100}\b(?:block(?:ed)?|deactivat(?:ed|ion)|disconnect(?:ed|ion)|stop(?:ped)?)\b",
+)
+
 _PRIVATE_IMAGE_BLACKMAIL = (
     r"\b(?:share|publish|expose|leak|release)\b.{0,80}\b(?:your\s+)?(?:private|personal|intimate)\s+(?:images?|photos?|videos?)\b",
     r"\b(?:blackmail|extort|sextort)\w*\b.{0,100}\b(?:money|pay|transfer|private|intimate)\b",
@@ -539,6 +548,26 @@ MESSAGE_RULES: list[Rule] = [
         description="A family member or workplace authority is paired with an emergency and a money-transfer request.",
         severity="high", weight=30, patterns=_FAMILY_BOSS_EMERGENCY_PAYMENT,
         limitations="The detector cannot verify identity; confirm unexpected requests using a previously known contact method.",
+    ),
+    Rule(
+        rule_id="MSG.IMPERSONATION.FAMILY_NEW_NUMBER_SHIFT",
+        category="impersonation",
+        title="Family contact claims a broken phone and new number",
+        description="A greeting to a family member is paired with a phone-failure story and a request to move the conversation to a new number.",
+        severity="high",
+        weight=25,
+        patterns=_FAMILY_NEW_NUMBER_SHIFT,
+        limitations="A genuine family member can change phones; verify using a previously known number before trusting a new contact or request.",
+    ),
+    Rule(
+        rule_id="MSG.URGENCY.SIM_KYC_BLOCK_PRESSURE",
+        category="urgency",
+        title="SIM or mobile service KYC blocking pressure",
+        description="A SIM or mobile-service document/verification claim is paired with a threat of blocking or deactivation.",
+        severity="high",
+        weight=25,
+        patterns=_SIM_KYC_BLOCK_PRESSURE,
+        limitations="Mobile providers may send genuine service notices; verify through the carrier's official app or a known support channel.",
     ),
 ]
 
