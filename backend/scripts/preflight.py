@@ -10,12 +10,10 @@ from urllib.parse import urlsplit
 def inspect_environment(
     env: Mapping[str, str], *, frontend: bool = False, release: bool = False
 ) -> tuple[list[tuple[str, bool, str]], bool]:
-    checks: list[tuple[str, bool, str]] = []
+    checks: list[tuple[str, bool, bool]] = []
 
     def add(name: str, required: bool, valid: bool, note: str = "") -> None:
         checks.append((name, required, valid))
-        if note:
-            checks[-1] = (name, required, valid, note)  # type: ignore[assignment]
 
     if frontend:
         proxy = env.get("NEXT_PUBLIC_API_PROXY", "").strip().lower()
@@ -57,7 +55,7 @@ def inspect_environment(
             for name in ("SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"):
                 add(name, True, bool(env.get(name, "").strip()))
 
-    failed = any(required and not valid for _, required, valid, *_ in checks)
+    failed = any(required and not valid for _, required, valid in checks)
     return checks, failed
 
 
@@ -68,7 +66,7 @@ def main() -> int:
     args = parser.parse_args()
     checks, failed = inspect_environment(os.environ, frontend=args.frontend, release=args.release)
     print("CyberCircle configuration preflight (values are never displayed)")
-    for name, required, valid, *_ in checks:
+    for name, required, valid in checks:
         status = "SET/VALID" if valid else ("MISSING/INVALID" if required else "OPTIONAL — not set")
         print(f"{name}: {status}")
     print("PREFLIGHT: FAIL" if failed else "PREFLIGHT: PASS")
