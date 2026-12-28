@@ -5,7 +5,6 @@ production is gated. The error message must never contain the key itself.
 """
 
 import pytest
-
 from app.core.config import Settings
 from pydantic import ValidationError
 
