@@ -135,12 +135,28 @@ def test_populated_postgres_user_table_upgrades_to_email_verification(monkeypatc
                     "AND policyname = 'allow_backend_service'"
                 )
             ).scalar_one() == len(public_tables)
+            for table_name in public_tables:
+                quoted_table = table_name.replace('"', '""')
+                assert connection.execute(
+                    sa.text(
+                        "SELECT has_table_privilege('cybercircle_app', "
+                        ":table_name, 'SELECT,INSERT,UPDATE,DELETE')"
+                    ),
+                    {"table_name": f"public.{quoted_table}"},
+                ).scalar_one() is True, table_name
+            for sequence_name in public_sequences:
+                quoted_sequence = sequence_name.replace('"', '""')
+                assert connection.execute(
+                    sa.text(
+                        "SELECT has_sequence_privilege('cybercircle_app', "
+                        ":sequence_name, 'USAGE,SELECT,UPDATE')"
+                    ),
+                    {"sequence_name": f"public.{quoted_sequence}"},
+                ).scalar_one() is True, sequence_name
+            # The application group must not have schema ownership/DDL rights.
             assert connection.execute(
-                sa.text(
-                    "SELECT has_table_privilege('cybercircle_app', "
-                    "'public.users', 'SELECT,INSERT,UPDATE,DELETE')"
-                )
-            ).scalar_one() is True
+                sa.text("SELECT has_schema_privilege('cybercircle_app', 'public', 'CREATE')")
+            ).scalar_one() is False
 
         with engine.begin() as connection:
             # Simulate PostgREST grants for both browser-facing roles. RLS must
