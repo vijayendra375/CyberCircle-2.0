@@ -8,7 +8,6 @@ import pytest
 from app.core.config import Settings
 from pydantic import ValidationError
 
-
 PRODUCTION_DATABASE = "postgresql://runtime:placeholder@db.example.test:5432/cybercircle"
 PRODUCTION_CORS = "https://cybercircle.example"
 
