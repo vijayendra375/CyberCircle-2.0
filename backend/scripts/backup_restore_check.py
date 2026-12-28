@@ -23,6 +23,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+import psycopg2
+from psycopg2 import sql as psycopg_sql
+
 
 def parse_database_url(value: str, name: str) -> dict[str, str]:
     parsed = urlsplit(value.replace("postgresql+psycopg2://", "postgresql://", 1))
@@ -89,6 +92,53 @@ def public_snapshot(db: dict[str, str], env: dict[str, str]) -> tuple[dict[str, 
     return counts, revision
 
 
+def exported_source_snapshot(db: dict[str, str]):
+    """Hold a repeatable-read snapshot for both pg_dump and source row counts."""
+    connection = psycopg2.connect(
+        host=db["host"],
+        port=db["port"],
+        dbname=db["database"],
+        user=db["username"],
+        password=db["password"],
+        sslmode="require",
+        connect_timeout=15,
+    )
+    connection.set_session(
+        isolation_level="REPEATABLE READ",
+        readonly=True,
+        autocommit=False,
+    )
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_export_snapshot()")
+            snapshot_id = cursor.fetchone()[0]
+            cursor.execute(
+                "SELECT tablename FROM pg_catalog.pg_tables "
+                "WHERE schemaname = 'public' ORDER BY tablename"
+            )
+            table_names = [row[0] for row in cursor.fetchall()]
+            counts: dict[str, int] = {}
+            for table_name in table_names:
+                cursor.execute(
+                    psycopg_sql.SQL("SELECT count(*) FROM {}.{}").format(
+                        psycopg_sql.Identifier("public"),
+                        psycopg_sql.Identifier(table_name),
+                    )
+                )
+                counts[table_name] = int(cursor.fetchone()[0])
+            revision = None
+            if "alembic_version" in counts:
+                cursor.execute(
+                    "SELECT version_num FROM public.alembic_version ORDER BY version_num"
+                )
+                revision = "\\n".join(row[0] for row in cursor.fetchall())
+        return connection, snapshot_id, counts, revision
+    except Exception:
+        connection.rollback()
+        connection.close()
+        raise
+
+
 def main() -> int:
     for executable in ("pg_dump", "pg_restore", "psql", "gpg"):
         if shutil.which(executable) is None:
@@ -134,17 +184,28 @@ def main() -> int:
         env = os.environ.copy()
         env.update({"PGPASSFILE": str(passfile), "PGSSLMODE": "require", "PGCONNECT_TIMEOUT": "15"})
 
-        source_tables, source_revision = public_snapshot(source, env)
+        source_connection, snapshot_id, source_tables, source_revision = (
+            exported_source_snapshot(source)
+        )
         if not source_tables:
+            source_connection.rollback()
+            source_connection.close()
             raise SystemExit("Source public schema has no base tables; refusing an empty backup.")
 
         dump = temp / "cybercircle.dump"
-        run([
-            "pg_dump", "--format=custom", "--schema=public", "--no-owner", "--no-acl",
-            "--host", source["host"], "--port", source["port"],
-            "--username", source["username"], "--dbname", source["database"],
-            "--file", str(dump),
-        ], env)
+        try:
+            run([
+                "pg_dump", "--format=custom", "--schema=public", "--no-owner", "--no-acl",
+                f"--snapshot={snapshot_id}",
+                "--host", source["host"], "--port", source["port"],
+                "--username", source["username"], "--dbname", source["database"],
+                "--file", str(dump),
+            ], env)
+        finally:
+            # The exported snapshot remains valid until its owning transaction
+            # ends. Release it immediately after pg_dump has consumed it.
+            source_connection.rollback()
+            source_connection.close()
 
         # GPG authenticates the encrypted archive; plaintext exists only in the
         # private temporary directory and is removed when this process exits.
@@ -225,7 +286,7 @@ def main() -> int:
         print(f"Restored Alembic revision: {restored_revision or 'not present'}")
         print(
             "Source and restored table sets, per-table row counts, and Alembic "
-            "revision matched."
+            "revision matched against the same exported PostgreSQL snapshot."
         )
         print("Keep the passphrase separately from the backup file.")
     return 0
