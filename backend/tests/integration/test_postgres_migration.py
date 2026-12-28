@@ -121,6 +121,27 @@ def test_populated_postgres_user_table_upgrades_to_email_verification(monkeypatc
             ).scalar_one()
             assert policy_rows == len(public_tables) * 2
 
+            backend_role = connection.execute(
+                sa.text(
+                    "SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, "
+                    "rolreplication, rolbypassrls FROM pg_roles "
+                    "WHERE rolname = 'cybercircle_app'"
+                )
+            ).one()
+            assert tuple(backend_role) == (False, False, False, False, False, False)
+            assert connection.execute(
+                sa.text(
+                    "SELECT count(*) FROM pg_policies WHERE schemaname = 'public' "
+                    "AND policyname = 'allow_backend_service'"
+                )
+            ).scalar_one() == len(public_tables)
+            assert connection.execute(
+                sa.text(
+                    "SELECT has_table_privilege('cybercircle_app', "
+                    "'public.users', 'SELECT,INSERT,UPDATE,DELETE')"
+                )
+            ).scalar_one() is True
+
         with engine.begin() as connection:
             connection.execute(sa.text("GRANT USAGE ON SCHEMA public TO anon"))
             connection.execute(sa.text("GRANT SELECT ON public.users TO anon"))
@@ -129,6 +150,15 @@ def test_populated_postgres_user_table_upgrades_to_email_verification(monkeypatc
                 sa.text("SELECT id FROM public.users WHERE id = 1")
             ).scalars().all()
             assert visible_users == []
+
+        # The non-login backend group role can access application rows through
+        # its explicit RLS policy, without bypassing RLS or owning the table.
+        with engine.begin() as connection:
+            connection.execute(sa.text('SET LOCAL ROLE "cybercircle_app"'))
+            visible_users = connection.execute(
+                sa.text("SELECT id FROM public.users WHERE id = 1")
+            ).scalars().all()
+            assert visible_users == [1]
 
         # The same database key must be serialized across independent
         # connections: exactly the configured number of concurrent requests
