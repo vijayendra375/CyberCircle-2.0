@@ -91,6 +91,9 @@ def demo_message_scan(payload: MessageScanCreate, db: Session = Depends(get_db))
         if payload.ai_analysis_consent:
             from app.services.scan import _apply_groq_second_opinion
             result = _apply_groq_second_opinion(result, "message", payload.text, db)
+            # Demo scans are not persisted, but their shared AI quota reservation
+            # must survive request teardown and be visible across instances.
+            db.commit()
         return _demo_result_payload(result)
     except ValueError as exc:
         raise ValidationFailed(str(exc)) from exc
@@ -104,6 +107,9 @@ def demo_url_scan(payload: UrlScanCreate, db: Session = Depends(get_db)) -> dict
         if payload.ai_analysis_consent:
             from app.services.scan import _apply_groq_second_opinion
             result = _apply_groq_second_opinion(result, "url", payload.url, db)
+            # Demo scans are not persisted, but their shared AI quota reservation
+            # must survive request teardown and be visible across instances.
+            db.commit()
         return _demo_result_payload(result)
     except ValueError as exc:
         raise ValidationFailed(str(exc)) from exc
