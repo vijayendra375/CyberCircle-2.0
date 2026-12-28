@@ -228,14 +228,14 @@ def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str,
     quota = db.begin_nested()
     try:
         minute_ok, _ = persistent_hit(
-            db, "groq:classification:minute", settings.ai_classification_minute_limit, 60
+            db, "ai:minute", settings.ai_classification_minute_limit, 60
         )
         daily_ok, _ = persistent_hit(
-            db, "groq:classification:daily", settings.ai_classification_daily_limit, 86400
+            db, "ai:daily", settings.ai_daily_request_limit, 86400
         )
         user_ok, _ = persistent_hit(
-            db, f"groq:classification:user:{user_id}",
-            settings.ai_classification_user_hourly_limit, 3600
+            db, f"ai:user:{user_id}",
+            settings.ai_user_hourly_limit, 3600
         )
         if not (minute_ok and daily_ok and user_ok):
             quota.rollback()
