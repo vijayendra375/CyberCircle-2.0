@@ -261,29 +261,28 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         client_key = hashlib.sha256(client.encode("utf-8")).hexdigest()[:16]
         limiter_keys: list[tuple[str, int]] = [(f"{route_class}:{client_key}", limit)]
 
-        if route_class == "scan":
-            is_public_demo = "/scans/demo/" in request.url.path
-            if is_public_demo:
-                # Public demo traffic stays IP-scoped, but allow a shared
-                # school NAT to serve a 150-200 student burst. This remains
-                # a hard aggregate ceiling, not an unlimited public endpoint.
-                demo_limit = max(limit * 10, 200)
-                limiter_keys = [(f"scan:demo:{client_key}", demo_limit)]
-            else:
-                cookie_token = request.cookies.get(settings.session_cookie_name)
-                user_id = None
-                if cookie_token:
-                    user_id = await run_in_threadpool(
-                        _authenticated_user_id, request.app.state.db, cookie_token
-                    )
-                if user_id is not None:
-                    # A school/shared NAT must not make one student's scans
-                    # consume another student's personal allowance. Keep a
-                    # separate generous aggregate ceiling for abuse control.
-                    limiter_keys = [
-                        (f"scan:user:{user_id}", limit),
-                        (f"scan:ip-ceiling:{client_key}", limit * 40),
-                    ]
+        is_public_demo = route_class == "scan" and "/scans/demo/" in request.url.path
+        if is_public_demo:
+            # Public demo traffic stays IP-scoped, but allow a shared
+            # school NAT to serve a 150-200 student burst. This remains
+            # a hard aggregate ceiling, not an unlimited public endpoint.
+            demo_limit = max(limit * 10, 200)
+            limiter_keys = [(f"scan:demo:{client_key}", demo_limit)]
+        elif route_class != "auth":
+            # All authenticated feature limits are per account, not per NAT.
+            # Retain a generous per-IP ceiling to contain abuse across many
+            # accounts without letting one student exhaust another's quota.
+            cookie_token = request.cookies.get(settings.session_cookie_name)
+            user_id = None
+            if cookie_token:
+                user_id = await run_in_threadpool(
+                    _authenticated_user_id, request.app.state.db, cookie_token
+                )
+            if user_id is not None:
+                limiter_keys = [
+                    (f"{route_class}:user:{user_id}", limit),
+                    (f"{route_class}:ip-ceiling:{client_key}", limit * 40),
+                ]
 
         try:
             for limiter_key, limiter_limit in limiter_keys:

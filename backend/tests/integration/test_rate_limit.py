@@ -411,3 +411,64 @@ def test_two_hundred_authenticated_users_share_one_ip_without_scan_throttle(sett
                 assert response.status_code == 405, response.text
     finally:
         application.state.db.dispose()
+
+
+
+def test_authenticated_feature_limits_are_per_user_behind_shared_nat(settings):
+    """A user's community/privacy quota must not consume another user's quota."""
+    application = _limited_app(settings, rate_limit_privacy_per_minute=1)
+    sessions: list[tuple[str, str]] = []
+    try:
+        with application.state.db.session() as db:
+            now = utcnow()
+            for index in range(2):
+                user = User(
+                    email=f"shared-privacy-{index}@example.test",
+                    display_name=f"Shared Privacy {index}",
+                    password_hash="synthetic-test-hash-not-used-for-auth",
+                    is_verified=True,
+                )
+                db.add(user)
+                db.flush()
+                token = new_session_token()
+                csrf = new_csrf_token()
+                db.add(
+                    UserSession(
+                        user_id=user.id,
+                        token_hash=hash_token(token),
+                        csrf_token=csrf,
+                        expires_at=now + timedelta(days=1),
+                    )
+                )
+                sessions.append((token, csrf))
+
+        with TestClient(application) as http:
+            first_token, first_csrf = sessions[0]
+            second_token, second_csrf = sessions[1]
+            first = http.post(
+                f"{API}/safety-assistant/ask",
+                json={"question": "Is this link safe?", "topic": "suspicious_links"},
+                cookies={settings.session_cookie_name: first_token},
+                headers={"X-CSRF-Token": first_csrf},
+            )
+            assert first.status_code == 200, first.text
+
+            # The first account is throttled after its own allowance is used.
+            first_again = http.post(
+                f"{API}/safety-assistant/ask",
+                json={"question": "Is this suspicious?", "topic": "suspicious_links"},
+                cookies={settings.session_cookie_name: first_token},
+                headers={"X-CSRF-Token": first_csrf},
+            )
+            assert first_again.status_code == 429
+
+            # A second account on the same client IP has an independent bucket.
+            second = http.post(
+                f"{API}/safety-assistant/ask",
+                json={"question": "Is this link safe?", "topic": "suspicious_links"},
+                cookies={settings.session_cookie_name: second_token},
+                headers={"X-CSRF-Token": second_csrf},
+            )
+            assert second.status_code == 200, second.text
+    finally:
+        application.state.db.dispose()
