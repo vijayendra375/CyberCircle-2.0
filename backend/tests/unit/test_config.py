@@ -67,6 +67,8 @@ def test_production_forces_the_secure_cookie_flag(tmp_path, monkeypatch):
     settings = Settings(
         environment="production",
         secret_key="x" * 48,
+        database_url=PRODUCTION_DATABASE,
+        cors_origins=PRODUCTION_CORS,
         session_cookie_secure=False,
     )
     assert settings.session_cookie_secure is True

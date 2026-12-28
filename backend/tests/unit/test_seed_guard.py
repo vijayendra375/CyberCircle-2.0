@@ -11,6 +11,8 @@ def test_seed_refuses_production(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["seed"])  # no pytest args reach argparse
     monkeypatch.setenv("ENVIRONMENT", "production")
     monkeypatch.setenv("SECRET_KEY", "x" * 48)  # pass the prod key guard
+    monkeypatch.setenv("DATABASE_URL", "postgresql://runtime:placeholder@db.example.test:5432/cybercircle")
+    monkeypatch.setenv("CORS_ORIGINS", "https://cybercircle.example")
     get_settings.cache_clear()
     try:
         with pytest.raises(SystemExit) as excinfo:
