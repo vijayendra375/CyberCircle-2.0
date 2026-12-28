@@ -344,12 +344,14 @@ export interface ScanGraph {
 
 export interface MessageScanCreate {
   text: string;
+  ai_analysis_consent?: boolean;
   // English-only product (D-024): the API records language "en" by default;
   // there is no language input any more.
 }
 
 export interface UrlScanCreate {
   url: string;
+  ai_analysis_consent?: boolean;
 }
 
 export interface ScanCreateResponse {
