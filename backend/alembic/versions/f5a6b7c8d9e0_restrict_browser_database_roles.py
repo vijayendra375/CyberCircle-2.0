@@ -14,6 +14,7 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 _BROWSER_ROLES = ("anon", "authenticated")
+_BACKEND_ROLE = "cybercircle_app"
 
 
 def upgrade() -> None:
@@ -49,19 +50,56 @@ def upgrade() -> None:
             f"REVOKE ALL ON SEQUENCES FROM {quoted_role}"
         )
 
-    # Enable RLS on every application table in public. Browser roles have
-    # no table grants, and the FastAPI service remains the sole data path.
-    # The migration owner can still perform schema/data migrations; the
-    # separately configured runtime role must be non-owner and least-privilege.
+    # A NOLOGIN group role receives only application DML privileges. A separate
+    # login role must be provisioned out-of-band and granted membership after
+    # its credential is stored in the deployment secret manager. Never put a
+    # password in a migration or repository.
+    backend_role = connection.execute(
+        sa.text("SELECT 1 FROM pg_roles WHERE rolname = :role"),
+        {"role": _BACKEND_ROLE},
+    ).scalar()
+    if not backend_role:
+        op.execute(
+            "CREATE ROLE cybercircle_app NOLOGIN NOSUPERUSER NOCREATEDB "
+            "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        )
+    else:
+        op.execute(
+            "ALTER ROLE cybercircle_app NOLOGIN NOSUPERUSER NOCREATEDB "
+            "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        )
+
     preparer = connection.dialect.identifier_preparer
+    quoted_backend_role = preparer.quote(_BACKEND_ROLE)
+    op.execute("GRANT USAGE ON SCHEMA public TO cybercircle_app")
+    op.execute(
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public "
+        "TO cybercircle_app"
+    )
+    op.execute(
+        "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public "
+        "TO cybercircle_app"
+    )
+    op.execute(
+        "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, "
+        "UPDATE, DELETE ON TABLES TO cybercircle_app"
+    )
+    op.execute(
+        "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, "
+        "UPDATE ON SEQUENCES TO cybercircle_app"
+    )
+
+    # The trusted FastAPI role receives CRUD through RLS. Per-user ownership
+    # remains enforced by FastAPI authorization; auth.uid() is not suitable
+    # because this application uses its own session model, not Supabase Auth.
     for table_name in sa.inspect(connection).get_table_names(schema="public"):
         quoted_table = preparer.quote(table_name)
         op.execute(f"ALTER TABLE public.{quoted_table} ENABLE ROW LEVEL SECURITY")
-        # Keep browser roles explicitly denied even if a later change
-        # accidentally reintroduces table grants. The application uses its
-        # FastAPI session model, not Supabase Auth JWTs, so auth.uid()-based
-        # ownership policies would be incorrect here. Backend access is
-        # deliberately separate from browser-facing PostgREST access.
+        op.execute(
+            f"CREATE POLICY {preparer.quote('allow_backend_service')} "
+            f"ON public.{quoted_table} FOR ALL TO {quoted_backend_role} "
+            "USING (true) WITH CHECK (true)"
+        )
         for role in _BROWSER_ROLES:
             exists = connection.execute(
                 sa.text("SELECT 1 FROM pg_roles WHERE rolname = :role"),
