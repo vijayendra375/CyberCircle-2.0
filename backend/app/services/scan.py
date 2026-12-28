@@ -250,7 +250,24 @@ def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str,
         quota.rollback()
         raise
 
-    model_result = classifier.analyze(kind, content)
+    pipeline_context = {
+        "risk_score": assessment.risk_score,
+        "risk_level": assessment.risk_level,
+        "confidence_estimate": assessment.confidence,
+        "findings": [
+            {
+                "rule_id": finding.rule_id,
+                "category": finding.category,
+                "title": finding.title,
+                "severity": finding.severity,
+                "weight": finding.weight,
+                "description": finding.description[:240],
+            }
+            for finding in result.findings[:20]
+        ],
+        "evidence_count": len(result.evidences),
+    }
+    model_result = classifier.analyze(kind, content, pipeline_context)
     if model_result is None:
         assessment.ai_status = "failed"
         return result

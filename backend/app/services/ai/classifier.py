@@ -52,7 +52,7 @@ class GroqClassifier:
     def is_configured(self) -> bool:
         return bool(self.api_key.strip() and self.model.strip())
 
-    def analyze(self, kind: Literal["message", "url"], content: str) -> GroqClassification | None:
+    def analyze(self, kind: Literal["message", "url"], content: str, deterministic_context: dict | None = None) -> GroqClassification | None:
         if not self.is_configured:
             return None
         system = (
@@ -71,7 +71,7 @@ class GroqClassifier:
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": json.dumps(
-                    {"content_type": kind, "submitted_content": content},
+                    {"content_type": kind, "submitted_content": content, "pipeline_extraction": deterministic_context or {}},
                     ensure_ascii=True,
                 )},
             ],
