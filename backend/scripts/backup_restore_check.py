@@ -252,6 +252,29 @@ def main() -> int:
 
         target_env = env.copy()
         target_env["PGSSLMODE"] = sslmode_for(target)
+        # PostgreSQL creates the public schema in every new database. A
+        # pg_dump custom archive also contains a CREATE SCHEMA public entry,
+        # so an otherwise empty target would fail with "schema public already
+        # exists". The target has already been proven to contain no public
+        # tables; remove only that empty default schema and recreate it under
+        # the restore account before applying the archive.
+        public_objects = psql_query(
+            target, env,
+            "SELECT count(*) FROM pg_catalog.pg_class c "
+            "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+            "WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m','S','f')",
+        )
+        if public_objects != "0":
+            output.unlink(missing_ok=True)
+            raise SystemExit(
+                "Restore target public schema contains database objects. "
+                "No restore was attempted; choose a dedicated empty restore database."
+            )
+        psql_query(
+            target, env,
+            "DROP SCHEMA public; CREATE SCHEMA public AUTHORIZATION CURRENT_USER",
+        )
+
         run([
             "pg_restore", "--exit-on-error", "--single-transaction",
             "--no-owner", "--no-acl",
