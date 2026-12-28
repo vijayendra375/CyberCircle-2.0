@@ -65,6 +65,8 @@ jobs:
         run: python -m compileall -q scripts
       - name: Run backend tests
         run: python -m pytest
+      - name: Report development-only message detection diagnostics
+        run: python scripts/development_corpus_report.py
       - name: Test populated-user migration against PostgreSQL
         env:
           POSTGRES_TEST_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/cybercircle_test
