@@ -278,6 +278,14 @@ test("enforces a fresh nonce-based Content Security Policy without browser viola
   expect(inlineScripts.length).toBeGreaterThan(0);
   expect(inlineScripts.every((nonce) => nonce === expectedNonce)).toBe(true);
 
+  const firstViolations = await page.evaluate(() => {
+    const state = window as unknown as {
+      __cspViolations?: Array<{ directive: string; blockedURI: string }>;
+    };
+    return state.__cspViolations ?? [];
+  });
+  expect(firstViolations).toEqual([]);
+
   const secondResponse = await page.reload();
   const secondPolicy = secondResponse?.headers()["content-security-policy"] ?? "";
   const secondNonce = secondPolicy.match(/script-src[^;]*'nonce-([^']+)'/)?.[1];
