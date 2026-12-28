@@ -108,6 +108,28 @@ def test_populated_postgres_user_table_upgrades_to_email_verification(monkeypatc
             ).scalars().all()
             assert rls_tables == []
 
+            # Every public table has an explicit deny-all policy for both
+            # browser roles. Verify that the policy still denies reads even
+            # when a temporary grant is introduced inside a rolled-back test
+            # transaction (the production migration also revokes the grant).
+            policy_rows = connection.execute(
+                sa.text(
+                    "SELECT count(*) FROM pg_policies WHERE schemaname = 'public' "
+                    "AND policyname IN ('deny_anon_direct_access', "
+                    "'deny_authenticated_direct_access')"
+                )
+            ).scalar_one()
+            assert policy_rows == len(public_tables) * 2
+
+        with engine.begin() as connection:
+            connection.execute(sa.text("GRANT USAGE ON SCHEMA public TO anon"))
+            connection.execute(sa.text("GRANT SELECT ON public.users TO anon"))
+            connection.execute(sa.text('SET LOCAL ROLE "anon"'))
+            visible_users = connection.execute(
+                sa.text("SELECT id FROM public.users WHERE id = 1")
+            ).scalars().all()
+            assert visible_users == []
+
         # The same database key must be serialized across independent
         # connections: exactly the configured number of concurrent requests
         # are admitted, not one limit per worker/process.
