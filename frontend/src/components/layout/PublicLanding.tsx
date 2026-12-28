@@ -27,7 +27,7 @@ export function PublicLanding() {
             Understand common scam tactics, inspect suspicious wording and URLs, and learn practical ways to stay safer online.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/demo" className="inline-flex min-h-12 items-center rounded-xl bg-blue-500 px-5 py-3 text-sm font-bold text-white hover:bg-blue-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+            <Link href="/demo" className="inline-flex min-h-12 items-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
               Try a free demo scan
             </Link>
             <Link href="/rescue" className="inline-flex min-h-12 items-center rounded-xl border border-slate-500 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
