@@ -2,7 +2,7 @@
 
 The scoring of record for the Phase 2 detection engines. Scoring is
 **deterministic, documented and versioned** (`scoring_version` is stored on
-every assessment; current version **"1.0"** — pre-release, never published as
+every assessment; current version **"1.1"** — pre-release, never published as
 a calibrated model). AI never computes or alters scores (AGENTS.md §6,
 D-006/D-007).
 
@@ -60,7 +60,7 @@ carry it; D-023.)
 | MSG.PAYMENT.GIFT_CARD_CRYPTO | payment_pressure | high | 35 |
 | MSG.PAYMENT.COURIER_DELIVERY_FEE | payment_pressure | high | 30 |
 | MSG.OTHER.PRIVATE_IMAGE_BLACKMAIL | other | high | 35 |
-| MSG.COMPOSITE.SENDER_REQUEST_PRESSURE_LINK | other | high | 20 |
+| MSG.COMPOSITE.MULTI_SIGNAL | other | medium/high | 8 (2 signals), 14 (3), 20 (4) |
 | MSG.CONTEXT.UNEXPECTED_OFFER | context | medium | 15 |
 | MSG.CONTEXT.CONGRATULATIONS_CLAIM | context | medium | 15 |
 | MSG.CONTEXT.SECRET_DEAL | context | low | 10 |
@@ -89,11 +89,12 @@ Design notes:
 - **Private-image coercion** includes explicit intimate-image threats and
   sextortion/blackmail wording. The rule detects coercive text only; it does
   not assess or reproduce any private material.
-- **Cross-signal interaction** adds 20 points only when a sender/authority
-  claim, credential/payment request, urgency/pressure cue, and a scored
-  suspicious embedded URL all occur in the same message. The URL is analyzed
-  as a string and is never fetched. This is a hand-set heuristic, not a
-  statistically calibrated interaction model.
+- **Cross-signal interaction (v1.1)** adds a tiered bonus when at least two
+  independent dimensions are present: sender/authority claim, credential or
+  payment request, urgency/pressure, and a scored suspicious embedded URL.
+  Two dimensions add 8 points, three add 14, and all four add 20. The URL is
+  analyzed as a string and is never fetched. This is a hand-set heuristic,
+  not a statistically calibrated interaction model.
 
 ### 1.4 Normalization before matching (feature 12)
 
@@ -254,7 +255,7 @@ values are ever produced; `services/reputation.py` returns
 
 ## 3. Versioning and change control
 
-- `risk_assessments.scoring_version` stores the version used ("1.0").
+- `risk_assessments.scoring_version` stores the version used ("1.1" for the current scorer).
 - Any weight, threshold, pattern-family or formula change requires:
   1. a DECISIONS.md entry,
   2. an update to this document,
