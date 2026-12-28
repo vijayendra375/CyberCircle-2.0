@@ -89,7 +89,7 @@ jobs:
           BACKUP_OUTPUT: /tmp/cybercircle-ci.dump.gpg
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-client-16 gnupg
+          sudo apt-get install -y postgresql-client gnupg
           export BACKUP_PASSPHRASE="$(openssl rand -hex 32)"
           python scripts/backup_restore_check.py
           test -s "$BACKUP_OUTPUT"
@@ -152,6 +152,11 @@ jobs:
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
+      - name: Build frontend for production browser tests
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_DEMO_MODE: "true"
+        run: npm run build
       - name: Install Chromium for Playwright
         working-directory: frontend
         run: npx playwright install --with-deps chromium
@@ -159,6 +164,7 @@ jobs:
         working-directory: frontend
         env:
           NEXT_PUBLIC_DEMO_MODE: "true"
+          E2E_USE_PRODUCTION_SERVER: "true"
         run: npm run e2e -- e2e/smoke.spec.ts --project=chromium
       - name: Upload Playwright screenshots and traces
         if: always()
