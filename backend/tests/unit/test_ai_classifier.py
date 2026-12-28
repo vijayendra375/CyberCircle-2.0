@@ -53,3 +53,30 @@ def test_fusion_never_downgrades_deterministic_score() -> None:
     assert fuse_risk_scores(45, 100) >= 45
     assert fuse_risk_scores(0, 100) > 0
     assert fuse_risk_scores(100, 100) == 100
+
+
+
+def test_classifier_prompt_receives_pipeline_extraction() -> None:
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(request.content))
+        return httpx.Response(200, json=_body(json.dumps({
+            "risk_score": 64, "confidence": 0.7,
+            "explanation": "The evidence indicates possible impersonation.",
+            "indicators": ["authority claim"],
+        })))
+
+    classifier = GroqClassifier(
+        "test-key", "https://api.groq.com/openai/v1", "test-model",
+        transport=httpx.MockTransport(handler),
+    )
+    result = classifier.analyze(
+        "message",
+        "SBI account blocked. Verify KYC at a link.",
+        {"risk_score": 48, "findings": [{"rule_id": "MSG.SIM_KYC"}]},
+    )
+    assert result is not None
+    user_message = json.loads(captured["messages"][1]["content"])
+    assert user_message["pipeline_extraction"]["risk_score"] == 48
+    assert user_message["pipeline_extraction"]["findings"][0]["rule_id"] == "MSG.SIM_KYC"

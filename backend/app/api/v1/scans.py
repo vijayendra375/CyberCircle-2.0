@@ -67,6 +67,8 @@ def _demo_result_payload(result) -> dict:
         "risk_level": result.assessment.risk_level,
         "confidence": result.assessment.confidence,
         "explanation": result.assessment.explanation_text,
+        "ai_explanation": result.assessment.ai_explanation_text,
+        "ai_status": result.assessment.ai_status,
         "findings": [
             {
                 "rule_id": finding.rule_id,
@@ -82,19 +84,27 @@ def _demo_result_payload(result) -> dict:
 
 
 @router.post("/demo/message")
-def demo_message_scan(payload: MessageScanCreate) -> dict:
+def demo_message_scan(payload: MessageScanCreate, db: Session = Depends(get_db)) -> dict:
     """Run a no-login, non-persistent message scan; middleware rate-limits it."""
     try:
-        return _demo_result_payload(analyze_message(payload.text, payload.language))
+        result = analyze_message(payload.text, payload.language)
+        if payload.ai_analysis_consent:
+            from app.services.scan import _apply_groq_second_opinion
+            result = _apply_groq_second_opinion(result, "message", payload.text, db)
+        return _demo_result_payload(result)
     except ValueError as exc:
         raise ValidationFailed(str(exc)) from exc
 
 
 @router.post("/demo/url")
-def demo_url_scan(payload: UrlScanCreate) -> dict:
+def demo_url_scan(payload: UrlScanCreate, db: Session = Depends(get_db)) -> dict:
     """Run a no-login, non-persistent URL-string scan; never fetches the URL."""
     try:
-        return _demo_result_payload(analyze_url(payload.url))
+        result = analyze_url(payload.url)
+        if payload.ai_analysis_consent:
+            from app.services.scan import _apply_groq_second_opinion
+            result = _apply_groq_second_opinion(result, "url", payload.url, db)
+        return _demo_result_payload(result)
     except ValueError as exc:
         raise ValidationFailed(str(exc)) from exc
 

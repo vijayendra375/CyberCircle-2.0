@@ -206,11 +206,12 @@ def create_url_scan(
 
 
 
-def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str, db: Session, user_id: int) -> DetectionResult:
+def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str, db: Session, user_id: int | None = None) -> DetectionResult:
     """Apply an explicitly consented Groq second opinion before persistence."""
     from app.core.config import get_settings
     from app.services.ai.classifier import GroqClassifier, fuse_risk_scores
     from app.core.ratelimit import persistent_hit
+    from app.ai.reliability import get_breaker
 
     settings = get_settings()
     classifier = GroqClassifier(
@@ -223,6 +224,11 @@ def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str,
     if not classifier.is_configured:
         assessment.ai_status = "unconfigured"
         return result
+    breaker = get_breaker()
+    if breaker.is_open:
+        assessment.ai_status = "failed"
+        assessment.ai_explanation_text = "AI review is temporarily paused. The deterministic assessment remains authoritative."
+        return result
     # Reserve shared organization-level quotas in the database before calling
     # Groq. A savepoint makes the three counters all-or-nothing on denial.
     quota = db.begin_nested()
@@ -233,10 +239,12 @@ def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str,
         daily_ok, _ = persistent_hit(
             db, "ai:daily", settings.ai_daily_request_limit, 86400
         )
-        user_ok, _ = persistent_hit(
-            db, f"ai:user:{user_id}",
-            settings.ai_user_hourly_limit, 3600
-        )
+        user_ok = True
+        if user_id is not None:
+            user_ok, _ = persistent_hit(
+                db, f"ai:user:{user_id}",
+                settings.ai_user_hourly_limit, 3600
+            )
         if not (minute_ok and daily_ok and user_ok):
             quota.rollback()
             assessment.ai_status = "failed"
@@ -269,8 +277,10 @@ def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str,
     }
     model_result = classifier.analyze(kind, content, pipeline_context)
     if model_result is None:
+        breaker.record_failure()
         assessment.ai_status = "failed"
         return result
+    breaker.record_success()
 
     deterministic_score = assessment.risk_score
     fused_score = fuse_risk_scores(deterministic_score, model_result.risk_score)
