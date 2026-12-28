@@ -19,6 +19,10 @@ _BACKEND_ROLE = "cybercircle_app"
 
 def upgrade() -> None:
     connection = op.get_bind()
+    # RLS, PostgreSQL roles and grants are PostgreSQL-specific. SQLite is used
+    # for fast unit/migration-shape tests and must not attempt catalog queries.
+    if connection.dialect.name != "postgresql":
+        return
 
     # Supabase exposes public-schema objects through PostgREST. This app uses
     # its FastAPI backend for all data access, so browser roles must not have
