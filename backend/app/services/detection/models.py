@@ -48,6 +48,7 @@ class RiskAssessment:
     explanation_source: str = "deterministic"  # ExplanationSource value
     ai_status: str = "not_requested"  # AiStatus value
     scoring_version: str = "1.1"
+    ai_explanation_text: str | None = None
 
 
 @dataclass(slots=True)

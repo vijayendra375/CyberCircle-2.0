@@ -93,6 +93,10 @@ class Settings(BaseSettings):
     groq_model: str = ""
     groq_timeout_s: float = 10.0
     groq_max_retries: int = 1
+    groq_classification_model: str = "openai/gpt-oss-20b"
+    ai_classification_daily_limit: int = 100
+    ai_classification_minute_limit: int = 8
+    ai_classification_user_hourly_limit: int = 10
 
     # AI reliability guards (H2): process-lifetime quota caps for the
     # optional explainer. Reaching a cap falls back to the deterministic

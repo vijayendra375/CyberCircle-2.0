@@ -123,7 +123,7 @@ def create_message_scan(
     # Run detection (input problems raise ValidationFailed → 422 envelope)
     result = _run_message(text, language)
     if ai_analysis_consent:
-        result = _apply_groq_second_opinion(result, "message", text)
+        result = _apply_groq_second_opinion(result, "message", text, db, user_id)
 
     # Create scan record
     scan = Scan(
@@ -168,7 +168,7 @@ def create_url_scan(
     # Run detection (input problems raise ValidationFailed → 422 envelope)
     result = _run_url(url)
     if ai_analysis_consent:
-        result = _apply_groq_second_opinion(result, "url", url)
+        result = _apply_groq_second_opinion(result, "url", url, db, user_id)
 
     # Create scan record
     scan = Scan(
@@ -206,22 +206,50 @@ def create_url_scan(
 
 
 
-def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str) -> DetectionResult:
+def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str, db: Session, user_id: int) -> DetectionResult:
     """Apply an explicitly consented Groq second opinion before persistence."""
     from app.core.config import get_settings
     from app.services.ai.classifier import GroqClassifier, fuse_risk_scores
+    from app.core.ratelimit import persistent_hit
 
     settings = get_settings()
     classifier = GroqClassifier(
         api_key=settings.groq_api_key,
         base_url=settings.groq_base_url,
-        model=settings.groq_model,
+        model=settings.groq_classification_model,
         timeout_s=settings.groq_timeout_s,
     )
     assessment = result.assessment
     if not classifier.is_configured:
         assessment.ai_status = "unconfigured"
         return result
+    # Reserve shared organization-level quotas in the database before calling
+    # Groq. A savepoint makes the three counters all-or-nothing on denial.
+    quota = db.begin_nested()
+    try:
+        minute_ok, _ = persistent_hit(
+            db, "groq:classification:minute", settings.ai_classification_minute_limit, 60
+        )
+        daily_ok, _ = persistent_hit(
+            db, "groq:classification:daily", settings.ai_classification_daily_limit, 86400
+        )
+        user_ok, _ = persistent_hit(
+            db, f"groq:classification:user:{user_id}",
+            settings.ai_classification_user_hourly_limit, 3600
+        )
+        if not (minute_ok and daily_ok and user_ok):
+            quota.rollback()
+            assessment.ai_status = "failed"
+            assessment.ai_explanation_text = (
+                "AI review was skipped because the service usage limit was reached. "
+                "The deterministic assessment remains authoritative."
+            )
+            return result
+        quota.commit()
+    except Exception:
+        quota.rollback()
+        raise
+
     model_result = classifier.analyze(kind, content)
     if model_result is None:
         assessment.ai_status = "failed"
@@ -240,7 +268,8 @@ def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str)
         "groq_model_estimated_confidence": model_result.confidence,
         "groq_second_opinion_used": 1.0,
     }
-    assessment.ai_explanation_text = model_result.explanation
+    indicator_text = "; ".join(model_result.indicators) or "No additional indicators returned."
+    assessment.ai_explanation_text = f"{model_result.explanation}\n\nAI-identified indicators: {indicator_text}"
     assessment.ai_status = "succeeded"
     assessment.explanation_source = "ai"
     assessment.scoring_version = f"{assessment.scoring_version}+groq1"
@@ -302,6 +331,7 @@ def _persist_assessment(db: Session, scan_id: int, result: DetectionResult) -> N
         confidence_factors=a.confidence_factors,
         score_breakdown=a.score_breakdown,
         explanation_text=a.explanation_text,
+        ai_explanation_text=a.ai_explanation_text,
         explanation_source=ExplanationSource(a.explanation_source),
         ai_status=a.ai_status,
         scoring_version=a.scoring_version,
