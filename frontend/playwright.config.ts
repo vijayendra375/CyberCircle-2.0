@@ -5,7 +5,10 @@ const apiURL = process.env.E2E_API_URL ?? "http://127.0.0.1:8000/api/v1";
 const backendCommand = process.platform === "win32"
   ? ".venv\\Scripts\\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000"
   : ".venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000";
-const frontendCommand = process.platform === "win32" ? "cmd /c npm run dev" : "npm run dev";
+const useProductionServer = process.env.E2E_USE_PRODUCTION_SERVER === "true";
+const frontendCommand = useProductionServer
+  ? (process.platform === "win32" ? "cmd /c npm run start" : "npm run start")
+  : (process.platform === "win32" ? "cmd /c npm run dev" : "npm run dev");
 
 export default defineConfig({
   testDir: "./e2e",
