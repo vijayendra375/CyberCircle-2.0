@@ -168,6 +168,9 @@ jobs:
         working-directory: frontend
         env:
           NEXT_PUBLIC_DEMO_MODE: "true"
+          # proxy.ts evaluates the CSP API allowlist at request time; keep the
+          # backend origin available to the running Next.js server as well.
+          NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:8000/api/v1"
           E2E_USE_PRODUCTION_SERVER: "true"
         run: npm run e2e -- e2e/smoke.spec.ts --project=chromium
       - name: Upload Playwright screenshots and traces
