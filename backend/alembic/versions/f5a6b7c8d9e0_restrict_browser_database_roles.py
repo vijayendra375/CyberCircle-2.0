@@ -57,6 +57,25 @@ def upgrade() -> None:
     for table_name in sa.inspect(connection).get_table_names(schema="public"):
         quoted_table = preparer.quote(table_name)
         op.execute(f"ALTER TABLE public.{quoted_table} ENABLE ROW LEVEL SECURITY")
+        # Keep browser roles explicitly denied even if a later change
+        # accidentally reintroduces table grants. The application uses its
+        # FastAPI session model, not Supabase Auth JWTs, so auth.uid()-based
+        # ownership policies would be incorrect here. Backend access is
+        # deliberately separate from browser-facing PostgREST access.
+        for role in _BROWSER_ROLES:
+            exists = connection.execute(
+                sa.text("SELECT 1 FROM pg_roles WHERE rolname = :role"),
+                {"role": role},
+            ).scalar()
+            if not exists:
+                continue
+            policy_name = f"deny_{role}_direct_access"
+            quoted_policy = preparer.quote(policy_name)
+            quoted_role = preparer.quote(role)
+            op.execute(
+                f"CREATE POLICY {quoted_policy} ON public.{quoted_table} "
+                f"FOR ALL TO {quoted_role} USING (false) WITH CHECK (false)"
+            )
 
 
 def downgrade() -> None:
