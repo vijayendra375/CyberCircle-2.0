@@ -20,7 +20,7 @@ describe("scan analysis pipeline", () => {
         aiExplanation="Additional review completed."
       />,
     );
-    expect(screen.getByText("Completed")).toBeTruthy();
+    expect(screen.getAllByText("Completed")).toHaveLength(2);
     expect(screen.getByText("Combined risk assessment completed")).toBeTruthy();
     expect(screen.getByText("Additional review completed.")).toBeTruthy();
     expect(screen.getByText("Model confidence is an estimate, not a measured accuracy rate.")).toBeTruthy();
