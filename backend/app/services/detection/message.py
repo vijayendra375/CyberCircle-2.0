@@ -1298,45 +1298,53 @@ def analyze_message(text: str, language: str = "en") -> DetectionResult:
     evidences.extend(phone_evidences)
     score_breakdown.update(link_breakdown)
 
-    # Cross-signal interaction: only escalate when all four independent
-    # dimensions are present and the embedded URL itself has a scored finding.
+    # Cross-signal interaction: strong pairs and triples also count. The four
+    # dimensions are independently derived from scored findings; no submitted
+    # URL is fetched. The bonus is deliberately tiered to avoid treating a
+    # two-signal message as equivalent to the full four-signal combination.
     scored = [finding for finding in findings if finding.weight > 0]
-    has_sender_claim = any(f.category == "impersonation" for f in scored)
-    has_request = any(f.category in {"credential_request", "payment_pressure"} for f in scored)
-    has_pressure = any(f.category == "urgency" for f in scored)
-    has_suspicious_link = any(
-        f.rule_id.startswith("MSG.EMBEDDED_URL.") for f in scored
-    )
-    if has_sender_claim and has_request and has_pressure and has_suspicious_link:
-        composite_id = "MSG.COMPOSITE.SENDER_REQUEST_PRESSURE_LINK"
+    signal_flags = {
+        "sender_claim": any(f.category == "impersonation" for f in scored),
+        "credential_or_payment_request": any(
+            f.category in {"credential_request", "payment_pressure"} for f in scored
+        ),
+        "urgency_or_pressure": any(f.category == "urgency" for f in scored),
+        "scored_embedded_url": any(
+            f.rule_id.startswith("MSG.EMBEDDED_URL.") for f in scored
+        ),
+    }
+    signal_names = [name for name, present in signal_flags.items() if present]
+    signal_count = len(signal_names)
+    if signal_count >= 2:
+        composite_id = "MSG.COMPOSITE.MULTI_SIGNAL"
+        composite_weight = {2: 8, 3: 14, 4: 20}[signal_count]
         findings.append(
             Finding(
                 rule_id=composite_id,
                 category="other",
-                title="Combined impersonation, request, pressure and suspicious-link signals",
-                description="Multiple independent scam indicators occur together; the combination is more concerning than any one cue alone.",
-                severity="high",
-                weight=20,
-                params={
-                    "signals": [
-                        "sender_claim",
-                        "credential_or_payment_request",
-                        "urgency_or_pressure",
-                        "scored_embedded_url",
-                    ]
-                },
+                title=f"Combined scam indicators ({signal_count} independent signals)",
+                description=(
+                    "Multiple independent scam indicators occur together; "
+                    "the combination is more concerning than any one cue alone."
+                ),
+                severity="high" if signal_count >= 3 else "medium",
+                weight=composite_weight,
+                params={"signals": signal_names, "signal_count": signal_count},
             )
         )
         evidences.append(
             Evidence(
                 evidence_class="heuristic_indicator",
                 source="message_composite_analysis",
-                snippet="[combined signal]",
-                notes="Four independent signal classes were present. The embedded URL was analyzed as text only; no network request was made.",
+                snippet=f"[combined {signal_count}-signal pattern]",
+                notes=(
+                    f"{signal_count} independent signal classes were present. "
+                    "Embedded URLs were analyzed as text only; no network request was made."
+                ),
                 finding_rule_id=composite_id,
             )
         )
-        score_breakdown[composite_id] = 20
+        score_breakdown[composite_id] = composite_weight
 
     # Risk score: sum of scored weights, capped at 100. Contradictory
     # (safety-context) findings carry weight 0 and never score.
