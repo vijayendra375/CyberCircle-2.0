@@ -181,10 +181,28 @@ def main() -> int:
         ], env)
 
         restored_tables, restored_revision = public_snapshot(target, env)
-        if set(restored_tables) != set(source_tables) or restored_revision != source_revision:
+        if set(restored_tables) != set(source_tables):
             raise SystemExit(
-                "Restore verification failed: source and restored public table sets "
-                "or Alembic revision differ. The encrypted backup was retained for investigation."
+                "Restore verification failed: source and restored public table sets differ. "
+                "The encrypted backup was retained for investigation."
+            )
+        # Compare every table's row count, not only aggregate totals: equal
+        # totals can conceal a missing row in one table and an extra row in another.
+        count_mismatches = {
+            name: {"source": source_tables[name], "restored": restored_tables.get(name)}
+            for name in source_tables
+            if restored_tables.get(name) != source_tables[name]
+        }
+        if count_mismatches:
+            mismatch_names = ", ".join(sorted(count_mismatches))
+            raise SystemExit(
+                "Restore verification failed: per-table row counts differ for "
+                f"{mismatch_names}. The encrypted backup was retained for investigation."
+            )
+        if restored_revision != source_revision:
+            raise SystemExit(
+                "Restore verification failed: source and restored Alembic revisions differ. "
+                "The encrypted backup was retained for investigation."
             )
         if "users" not in restored_tables:
             raise SystemExit(
@@ -206,9 +224,8 @@ def main() -> int:
         )
         print(f"Restored Alembic revision: {restored_revision or 'not present'}")
         print(
-            "Source and restored table sets/revisions matched. Row counts are reported "
-            "for operator review; they are not compared because live writes may occur "
-            "while the backup is running."
+            "Source and restored table sets, per-table row counts, and Alembic "
+            "revision matched."
         )
         print("Keep the passphrase separately from the backup file.")
     return 0
