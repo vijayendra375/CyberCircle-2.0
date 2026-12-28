@@ -230,7 +230,17 @@ test.describe("CyberCircle workspace smoke", () => {
   });
 });
 
-test("enforces a fresh nonce-based Content Security Policy", async ({ page }) => {
+test("enforces a fresh nonce-based Content Security Policy without browser violations", async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = window as unknown as { __cspViolations?: Array<{ directive: string; blockedURI: string }> };
+    state.__cspViolations = [];
+    document.addEventListener("securitypolicyviolation", (event) => {
+      state.__cspViolations?.push({
+        directive: event.violatedDirective,
+        blockedURI: event.blockedURI,
+      });
+    });
+  });
   const response = await page.goto("/");
   expect(response).not.toBeNull();
   const headers = response!.headers();
@@ -240,6 +250,7 @@ test("enforces a fresh nonce-based Content Security Policy", async ({ page }) =>
   expect(policy).toContain("object-src 'none'");
   expect(policy).toContain("frame-ancestors 'none'");
   expect(policy).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+  expect(policy).not.toMatch(/script-src[^;]*'unsafe-eval'/);
 
   const nonceMatch = policy.match(/script-src[^;]*'nonce-([^']+)'/);
   expect(nonceMatch).not.toBeNull();
@@ -272,6 +283,14 @@ test("enforces a fresh nonce-based Content Security Policy", async ({ page }) =>
   const secondNonce = secondPolicy.match(/script-src[^;]*'nonce-([^']+)'/)?.[1];
   expect(secondNonce).toBeTruthy();
   expect(secondNonce).not.toBe(expectedNonce);
+
+  const violations = await page.evaluate(() => {
+    const state = window as unknown as {
+      __cspViolations?: Array<{ directive: string; blockedURI: string }>;
+    };
+    return state.__cspViolations ?? [];
+  });
+  expect(violations).toEqual([]);
 });
 
 
