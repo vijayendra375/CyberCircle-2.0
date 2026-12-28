@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { PipelineStages } from "@/components/scan/PipelineStages";
 import { api, errorMessage } from "@/lib/api";
 import type { DemoScanResult, RiskLevel } from "@/lib/types";
 
@@ -28,6 +29,7 @@ export default function PublicDemoPage() {
   const [result, setResult] = useState<DemoScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [aiConsent, setAiConsent] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,8 +40,8 @@ export default function PublicDemoPage() {
     try {
       const response =
         kind === "message"
-          ? await api.scans.demoMessage({ text: input.trim() })
-          : await api.scans.demoUrl({ url: input.trim() });
+          ? await api.scans.demoMessage({ text: input.trim(), ai_analysis_consent: aiConsent })
+          : await api.scans.demoUrl({ url: input.trim(), ai_analysis_consent: aiConsent });
       setResult(response);
     } catch (caught) {
       setError(errorMessage(caught));
@@ -51,6 +53,7 @@ export default function PublicDemoPage() {
   function changeKind(next: ScanKind) {
     setKind(next);
     setInput("");
+    setAiConsent(false);
     setResult(null);
     setError(null);
   }
@@ -117,6 +120,20 @@ export default function PublicDemoPage() {
           <p className="text-xs leading-5 text-slate-600">
             Do not enter real passwords, OTPs, PINs, bank details, private messages, or personal information. Submitted links are analysed as text and are never opened or fetched.
           </p>
+          <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={aiConsent}
+              onChange={(event) => setAiConsent(event.target.checked)}
+              disabled={loading}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+            />
+            <span>
+              <span className="block font-semibold text-slate-900">Allow optional AI second opinion</span>
+              If selected, the submitted text is sent to Groq, an external AI provider. Use fictional examples only. Leave unchecked for deterministic-only analysis.
+            </span>
+          </label>
+
           {error ? <Alert tone="error" role="alert">{error}</Alert> : null}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-slate-500" aria-live="polite">
@@ -129,8 +146,11 @@ export default function PublicDemoPage() {
         </form>
       </Card>
 
+      {loading ? <div className="mt-6"><PipelineStages consentGiven={aiConsent} isRunning /></div> : null}
+
       {result ? (
         <section aria-labelledby="demo-result-heading" className="mt-6 space-y-4" data-testid="demo-result">
+          <PipelineStages aiStatus={result.ai_status} aiExplanation={result.ai_explanation} consentGiven={aiConsent} />
           <Card>
             <div className={`rounded-xl border p-4 ${riskClasses(result.risk_level)}`}>
               <p className="text-xs font-bold uppercase tracking-wide">Risk assessment</p>

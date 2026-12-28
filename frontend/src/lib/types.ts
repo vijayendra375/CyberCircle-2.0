@@ -374,6 +374,8 @@ export interface DemoScanFinding {
 
 export interface DemoScanResult {
   kind: ScanKind;
+  ai_explanation: string | null;
+  ai_status: AiStatus;
   risk_score: number;
   risk_level: RiskLevel;
   confidence: number;
