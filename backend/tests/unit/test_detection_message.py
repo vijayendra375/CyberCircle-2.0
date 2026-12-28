@@ -945,6 +945,21 @@ def test_sender_request_pressure_and_suspicious_link_receive_composite_weight():
     )
 
 
+def test_strong_sender_and_credential_pair_receives_composite_weight():
+    result = analyze_message(
+        "This message is from official bank support. Send us your password."
+    )
+    assert result.assessment.score_breakdown["MSG.COMPOSITE.MULTI_SIGNAL"] == 8
+
+
+def test_sender_request_and_pressure_triple_receives_composite_weight():
+    result = analyze_message(
+        "This message is from official bank support. Your account will be suspended "
+        "today unless you send us your password immediately."
+    )
+    assert result.assessment.score_breakdown["MSG.COMPOSITE.MULTI_SIGNAL"] == 14
+
+
 def test_courier_status_without_payment_or_credential_request_is_not_escalated():
     result = analyze_message(
         "Your parcel delivery was delayed. Track the status in the official courier app."
