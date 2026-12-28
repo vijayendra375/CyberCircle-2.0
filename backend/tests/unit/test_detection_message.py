@@ -935,9 +935,9 @@ def test_sender_request_pressure_and_suspicious_link_receive_composite_weight():
         "https://paypa1-support.example/login"
     )
     rule_ids = {finding.rule_id for finding in result.findings}
-    assert "MSG.COMPOSITE.SENDER_REQUEST_PRESSURE_LINK" in rule_ids
+    assert "MSG.COMPOSITE.MULTI_SIGNAL" in rule_ids
     assert result.assessment.score_breakdown[
-        "MSG.COMPOSITE.SENDER_REQUEST_PRESSURE_LINK"
+        "MSG.COMPOSITE.MULTI_SIGNAL"
     ] == 20
     assert any(
         evidence.source == "message_composite_analysis"
