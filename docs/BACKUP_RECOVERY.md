@@ -14,7 +14,7 @@ covers the PostgreSQL database used by CyberCircle, not external file/object sto
 ## Safe recovery policy
 
 - Never test recovery by restoring over the production project.
-- Use a separate Supabase project/database on a different host as the restore target.
+- Use a separate, empty disposable PostgreSQL database endpoint as the restore target. It may be a separate host, port, or isolated database instance; it must never be the production database.
 - The restore target must have an empty public schema. The script refuses a
   non-empty target; it never drops tables or uses --clean.
 - The script exports only the public schema, encrypts the archive with GPG
@@ -35,7 +35,7 @@ database URLs or passphrases into chat, issue comments, or source files.
 Set these environment variables in a private terminal session:
 
 - SOURCE_DATABASE_URL: source project's PostgreSQL connection URL.
-- RESTORE_DATABASE_URL: a different Supabase project's PostgreSQL URL.
+- RESTORE_DATABASE_URL: an empty disposable PostgreSQL database URL, distinct from the source endpoint.
 - BACKUP_PASSPHRASE: a strong, unique passphrase of at least 20 characters.
 - Optional BACKUP_OUTPUT: destination path for the encrypted .dump.gpg file.
 
