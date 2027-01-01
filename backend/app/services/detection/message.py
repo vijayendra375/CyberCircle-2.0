@@ -108,6 +108,7 @@ _CREDENTIAL_OTP = (
     r"\botps?\b",
     r"\bone[\s.\-_]?time\s+(?:pass(?:code|word)|pin|sms)\b",
     r"\bpins?\b",
+    r"\b(?:verification|login|security)\s+code\b",
 )
 
 _CREDENTIAL_FINANCIAL = (
