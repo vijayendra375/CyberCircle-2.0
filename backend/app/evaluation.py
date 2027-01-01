@@ -32,6 +32,21 @@ DATA_DIR = Path(__file__).resolve().parents[1] / "tests" / "data"
 
 RECALL_GUARD = 0.99
 FPR_GUARD = 0.10
+DETECTION_THRESHOLD = 25  # medium-or-higher; matches the documented product threshold
+
+
+def wilson_interval(successes: int, total: int, z: float = 1.96) -> tuple[float, float]:
+    """Return a two-sided Wilson score interval for a binomial proportion."""
+    if total < 0 or successes < 0 or successes > total:
+        raise ValueError("Require 0 <= successes <= total")
+    if total == 0:
+        return (0.0, 1.0)
+    proportion = successes / total
+    z2 = z * z
+    denominator = 1 + z2 / total
+    centre = (proportion + z2 / (2 * total)) / denominator
+    margin = z * ((proportion * (1 - proportion) / total + z2 / (4 * total * total)) ** 0.5) / denominator
+    return (max(0.0, centre - margin), min(1.0, centre + margin))
 
 
 @dataclass(slots=True)
@@ -66,7 +81,7 @@ class EvaluationReport:
     def add(self, outcome: SampleOutcome) -> None:
         self.outcomes.append(outcome)
         expected_positive = outcome.bucket == "suspicious"
-        observed_positive = outcome.risk_score > 0
+        observed_positive = outcome.risk_score >= DETECTION_THRESHOLD
         if expected_positive and observed_positive:
             self.true_positive += 1
         elif not expected_positive and outcome.bucket == "legitimate" and observed_positive:
@@ -99,6 +114,18 @@ class EvaluationReport:
     def fpr(self) -> float:
         negatives = self.false_positive + self.true_negative
         return self.false_positive / negatives if negatives else 0.0
+
+    @property
+    def recall_interval(self) -> tuple[float, float]:
+        return wilson_interval(self.true_positive, self.true_positive + self.false_negative)
+
+    @property
+    def precision_interval(self) -> tuple[float, float]:
+        return wilson_interval(self.true_positive, self.true_positive + self.false_positive)
+
+    @property
+    def fpr_interval(self) -> tuple[float, float]:
+        return wilson_interval(self.false_positive, self.false_positive + self.true_negative)
 
     @property
     def guards_pass(self) -> bool:
@@ -176,6 +203,7 @@ def format_report(report: EvaluationReport) -> str:
     lines.append("CYBERCIRCLE 2.0 — SYNTHETIC DETECTION EVALUATION")
     lines.append("=" * 52)
     lines.append("Dataset: SYNTHETIC, hand-crafted fixtures (backend/tests/data).")
+    lines.append("Decision threshold: risk_score >= 25 (medium-or-higher).")
     lines.append("Numbers are REGRESSION INDICATORS for the rule engine —")
     lines.append("NOT real-world detection accuracy (AGENTS.md §11).")
     lines.append("")
@@ -191,7 +219,7 @@ def format_report(report: EvaluationReport) -> str:
     )
     lines.append("")
     lines.append("Binary confusion matrix (suspicious=+, legitimate=-;")
-    lines.append("ambiguous excluded; observed + means risk_score > 0):")
+    lines.append("ambiguous excluded; observed + means risk_score >= 25):")
     lines.append("")
     lines.append("                 Predicted +   Predicted -")
     lines.append(f"Expected +        {report.true_positive:<12} {report.false_negative:<12}")
@@ -200,6 +228,9 @@ def format_report(report: EvaluationReport) -> str:
     lines.append(f"Recall:    {report.recall:.3f}  (guard >= {RECALL_GUARD})")
     lines.append(f"Precision: {report.precision:.3f}")
     lines.append(f"FPR:       {report.fpr:.3f}  (guard <= {FPR_GUARD})")
+    lines.append(f"95% Wilson CI — recall: {report.recall_interval[0]:.3f}–{report.recall_interval[1]:.3f}")
+    lines.append(f"95% Wilson CI — precision: {report.precision_interval[0]:.3f}–{report.precision_interval[1]:.3f}")
+    lines.append(f"95% Wilson CI — FPR: {report.fpr_interval[0]:.3f}–{report.fpr_interval[1]:.3f}")
     lines.append("")
     lines.append("Per-category recall (suspicious samples):")
     for category in sorted(report.category_recall):
