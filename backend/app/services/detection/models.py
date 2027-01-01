@@ -47,7 +47,7 @@ class RiskAssessment:
     explanation_text: str
     explanation_source: str = "deterministic"  # ExplanationSource value
     ai_status: str = "not_requested"  # AiStatus value
-    scoring_version: str = "1.1"
+    scoring_version: str = "1.2"
     ai_explanation_text: str | None = None
 
 
