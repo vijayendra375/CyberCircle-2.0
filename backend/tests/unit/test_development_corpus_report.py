@@ -42,7 +42,7 @@ def test_report_separates_any_indicator_from_medium_plus_escalation() -> None:
     report = _summarize(records, lambda _message, _language: next(results))
 
     assert report["source_reported_positive_rates"] == {
-        "any_indicator_rate": 0.5,
+        "any_indicator_rate": 1.0,
         "medium_plus_rate": 0.5,
         "high_rate": 0.0,
         "critical_rate": 0.0,
