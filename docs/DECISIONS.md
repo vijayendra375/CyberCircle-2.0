@@ -626,3 +626,28 @@ indicator from whether the evidence justified a Medium risk level. No runtime
 scoring weights, threshold, score formula, or persisted scoring version changes
 under this decision. Synthetic results remain regression indicators, not
 real-world accuracy claims.
+
+
+## D-036 — Expand task, internship and OTP-return scam detection
+
+**Status:** accepted — 2027-01-01
+
+**Context:** The detector needed explicit coverage for paid task offers that
+move users to private messaging platforms, internship offers that demand
+refundable deposits or onboarding fees, and requests to return verification
+codes allegedly sent by mistake. Broad keyword matching would also flag
+legitimate school groups, internship notices and genuine OTP notifications.
+
+**Decision:** Add a bounded multi-cue task-platform rule requiring earning,
+task/review and Telegram/WhatsApp signals together. Extend the existing job
+upfront-fee rule to internship and intern terminology plus deposit/fee
+language. Recognize generic verification/login/security codes and accidental
+delivery/return wording, while preserving the existing credential-request
+context gate and safety-context contradiction guard. Add ten synthetic
+positive and ten benign controls for each family.
+
+**Consequences:** The new task-platform rule uses the existing high-severity
+30-point weight and the scoring version advances to 1.2. These are
+deterministic indicators, not proof of fraud. Synthetic tests are regression
+checks only; they do not establish real-world precision or recall. Submitted
+URLs remain string-only and are never fetched or resolved.
