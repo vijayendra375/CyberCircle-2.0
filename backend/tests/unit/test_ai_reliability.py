@@ -69,7 +69,10 @@ def test_breaker_stays_open_during_cooldown_and_closes_after():
     clock.advance(59.0)
     assert breaker.is_open  # still cooling down
     clock.advance(2.0)
-    assert not breaker.is_open  # cooldown elapsed -> half-open trial
+    assert not breaker.is_open  # cooldown elapsed -> one half-open trial
+    assert breaker.is_open  # concurrent callers are blocked during that trial
+    breaker.record_success()
+    assert not breaker.is_open  # successful trial closes the breaker
 
 
 def test_breaker_half_open_failure_reopens_immediately():
