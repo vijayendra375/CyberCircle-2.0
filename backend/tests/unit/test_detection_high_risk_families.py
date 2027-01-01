@@ -12,9 +12,9 @@ from app.services.detection import analyze_message
 BANK_KYC_SCAMS = [
     "SBI re-KYC is pending. Click this link today or your account will be frozen.",
     "HDFC KYC verification required immediately; update your bank details using this link.",
-    "ICICI Bank: complete your re-KYC now to prevent account suspension.",
-    "Your Axis Bank account will be blocked unless you verify KYC today.",
-    "Kotak KYC update is urgent. Open the link to keep your bank account active.",
+    "ICICI Bank: complete your re-KYC immediately to prevent account suspension.",
+    "Your Axis Bank KYC update is required today to prevent account blocking.",
+    "Kotak KYC update is urgent. Open the link today to keep your bank account active.",
     "State Bank of India KYC pending; click here to avoid account freeze.",
     "Re-KYC required immediately for your SBI account. Verify through this message link.",
     "Your ICICI account may be suspended today; update KYC using the attached link.",
