@@ -181,7 +181,7 @@ class RiskAssessment(Base):
         default=AiStatus.not_requested,
         nullable=False,
     )
-    scoring_version: Mapped[str] = mapped_column(String(16), default="1.2", nullable=False)
+    scoring_version: Mapped[str] = mapped_column(String(16), default="1.3", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )

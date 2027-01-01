@@ -354,3 +354,17 @@ future weight calibration must be a documented, tested decision.
 Category expectations are informational; mismatches are printed as warnings
 (the engine's rule set does not map 1:1 onto corpus categories, e.g. a
 lookalike domain may also trigger structure rules).
+
+
+## Scoring version 1.3 — conservative message-family coverage
+
+Version 1.3 adds bounded, medium-weight indicators for:
+- bank or wallet account closure paired with PAN/KYC language;
+- bank security-update messages that ask the recipient to log in to restore access;
+- parcel address-verification links paired with a delivery problem;
+- tax/government refund messages paired with identity verification through a link;
+- telecom account-upgrade messages paired with a suspension or deactivation threat.
+
+These rules are indicators, not proof of sender identity. A single match remains below the medium-risk escalation threshold where the score permits; multiple independent signals may increase the risk level. Legitimate provider notices remain possible, so the UI must continue to recommend checking the official app or a known contact channel. Submitted URLs are never fetched or visited, and Groq does not override deterministic findings.
+
+The development corpus is source-reported and not independently adjudicated. Its observed rates are diagnostic only and must not be presented as real-world precision or recall.

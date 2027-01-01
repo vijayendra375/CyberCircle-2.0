@@ -204,6 +204,29 @@ _BANK_KYC_PRESSURE = (
     r"\b(?:sbi|state\s+bank\s+of\s+india|icici|hdfc|axis|kotak)\b.{0,80}\b(?:re-?kyc|kyc)\b.{0,80}\b(?:update|verify|verification|link|click|blocked|suspend|freeze|today|immediately)\b",
     r"\b(?:re-?kyc|kyc)\b.{0,80}\b(?:update|verify|link|click|blocked|suspend|freeze|today|immediately)\b.{0,60}\b(?:account|bank|sbi|icici|hdfc)\b",
 )
+
+_BANK_PAN_ACCOUNT_CLOSURE = (
+    r"\b(?:sbi|state\s+bank\s+of\s+india|icici|hdfc|axis|kotak|paytm)\b.{0,100}\b(?:account|wallet)\b.{0,60}\b(?:will\s+be\s+)?(?:close(?:d)?|block(?:ed)?|suspend(?:ed)?|freeze)\b.{0,80}\b(?:pan(?:\s+card)?|kyc)\b.{0,80}\b(?:click|link|update|verify|visit)\b",
+    r"\b(?:sbi|state\s+bank\s+of\s+india|icici|hdfc|axis|kotak|paytm)\b.{0,100}\b(?:account|wallet)\b.{0,60}\b(?:will\s+be\s+)?(?:close(?:d)?|block(?:ed)?|suspend(?:ed)?|freeze)\b.{0,100}\b(?:click|link|update|verify|visit)\b.{0,80}\b(?:pan(?:\s+card)?|kyc)\b",
+    r"\b(?:paytm|sbi|state\s+bank\s+of\s+india|icici|hdfc|axis|kotak)\b.{0,100}\b(?:kyc|pan(?:\s+card)?)\b.{0,100}\b(?:suspend(?:ed)?|block(?:ed)?|freeze|close(?:d)?)\b.{0,80}\b(?:account|wallet)\b",
+)
+_BANK_ACCOUNT_RESTORE_LINK = (
+    r"\b(?:wells\s+fargo|santander|chase|lloyds|hsbc|barclays|sbi|icici|hdfc|axis|kotak)\b.{0,100}\bsecurity\s+update\b.{0,100}\b(?:log\s*in|login)\b.{0,80}\brestore\b",
+)
+_COURIER_ADDRESS_LINK = (
+    r"\b(?:parcel|package|shipment|delivery|courier|usps|postal)\b.{0,120}\b(?:incomplete\s+address|address\s+information|could\s+not\s+be\s+delivered|cannot\s+be\s+delivered|not\s+delivered|waiting\s+for\s+you|waiting\s+at\s+the\s+warehouse|delivery\s+failed|address\s+(?:is\s+)?abnormal)\b.{0,120}\b(?:confirm|verify|update|correct|check)\b.{0,120}\b(?:link|click|http|url|shipping\s+location|address)\b",
+    r"\b(?:delivery|shipping)\s+address\b.{0,100}\b(?:abnormal|incomplete|invalid|incorrect)\b.{0,100}\b(?:update|confirm|verify|correct)\b.{0,100}\b(?:link|click|http|url)\b",
+    r"\b(?:package|parcel|shipment)\b.{0,80}\b(?:waiting|held|arrived)\b.{0,100}\b(?:check|confirm|verify|update)\b.{0,100}\b(?:shipping\s+location|address|link|http|url)\b",
+)
+_GOVERNMENT_REFUND_IDENTITY_LINK = (
+    r"\b(?:irs|internal\s+revenue|dvla|tax\s+authority|revenue\s+service|government)\b.{0,120}\b(?:tax\s+)?refund\b.{0,120}\b(?:identity|personal\s+information|incomplete|verify|confirm)\b.{0,100}\b(?:link|click|http|url)\b",
+    r"\b(?:tax\s+refund|refund)\b.{0,100}\b(?:identity|personal\s+information)\b.{0,100}\b(?:verify|confirm|update)\b.{0,100}\b(?:link|click|http|url)\b",
+)
+_TELECOM_ACCOUNT_SUSPENSION_LINK = (
+    r"\b(?:mobile|telecom|phone|sim|subscription)\b.{0,100}\b(?:account|service|upgrade|verification|kyc)\b.{0,100}\b(?:suspend(?:ed|sion)?|deactivat(?:ed|ion)|disconnect(?:ed|ion)?|block(?:ed)?)\b.{0,100}\b(?:link|click|follow|visit|http|url)\b",
+    r"\b(?:mobile|telecom|phone|sim|subscription)\b.{0,100}\b(?:account|service|upgrade|verification|kyc)\b.{0,100}\b(?:link|click|follow|visit|http|url)\b.{0,100}\b(?:suspend(?:ed|sion)?|deactivat(?:ed|ion)|disconnect(?:ed|ion)?|block(?:ed)?)\b",
+)
+
 _UTILITY_DISCONNECTION_PAYMENT = (
     r"\b(?:electricity|power|utility)\b.{0,80}\b(?:disconnect(?:ed|ion)?|cut\s+off|shut\s+off)\b.{0,100}\b(?:pay|payment|upi|transfer)\b",
     r"\b(?:pay|payment|upi|transfer)\b.{0,100}\b(?:electricity|power|utility)\b.{0,80}\b(?:disconnect(?:ed|ion)?|cut\s+off|shut\s+off)\b",
@@ -482,6 +505,56 @@ MESSAGE_RULES: list[Rule] = [
         weight=25,
         patterns=_BANK_KYC_PRESSURE,
         limitations="Banks can legitimately request KYC updates. Do not use message wording to authenticate a sender; verify in the bank's official app or a known contact channel.",
+    ),
+    Rule(
+        rule_id="MSG.URGENCY.BANK_PAN_ACCOUNT_CLOSURE",
+        category="urgency",
+        title="Bank account closure tied to PAN or KYC",
+        description="A bank or wallet account suspension/closure is paired with PAN or KYC language.",
+        severity="medium",
+        weight=18,
+        patterns=_BANK_PAN_ACCOUNT_CLOSURE,
+        limitations="Legitimate providers can request KYC updates. Verify through the official app or a known contact channel, never through an unexpected message link.",
+    ),
+    Rule(
+        rule_id="MSG.PHISHING.BANK_SECURITY_RESTORE_LINK",
+        category="impersonation",
+        title="Bank security update requests login restoration",
+        description="A bank brand is paired with a security update and a login-to-restore request.",
+        severity="medium",
+        weight=16,
+        patterns=_BANK_ACCOUNT_RESTORE_LINK,
+        limitations="Banks send genuine security alerts. Open the bank's official app directly instead of following a message link.",
+    ),
+    Rule(
+        rule_id="MSG.PHISHING.COURIER_ADDRESS_VERIFICATION",
+        category="payment_pressure",
+        title="Parcel delivery address verification link",
+        description="A delivery problem or address issue is paired with a request to confirm or update details through a link.",
+        severity="medium",
+        weight=16,
+        patterns=_COURIER_ADDRESS_LINK,
+        limitations="Delivery providers send genuine status notices. Check the order in the provider's official app and avoid unexpected links or fees.",
+    ),
+    Rule(
+        rule_id="MSG.PHISHING.GOVERNMENT_REFUND_IDENTITY_LINK",
+        category="impersonation",
+        title="Government refund identity verification link",
+        description="A tax or government refund is paired with identity verification through a message link.",
+        severity="medium",
+        weight=16,
+        patterns=_GOVERNMENT_REFUND_IDENTITY_LINK,
+        limitations="Government agencies may send genuine notices. Verify through the agency's official website reached independently.",
+    ),
+    Rule(
+        rule_id="MSG.URGENCY.TELECOM_ACCOUNT_SUSPENSION_LINK",
+        category="urgency",
+        title="Telecom suspension threat tied to an upgrade link",
+        description="A mobile or telecom account upgrade/verification request is paired with a suspension or deactivation threat and a link.",
+        severity="medium",
+        weight=16,
+        patterns=_TELECOM_ACCOUNT_SUSPENSION_LINK,
+        limitations="Telecom providers send legitimate service notices. Check the provider's official app or a known support channel.",
     ),
     Rule(
         rule_id="MSG.URGENCY.UTILITY_DISCONNECTION_PAYMENT",

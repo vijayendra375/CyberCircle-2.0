@@ -673,3 +673,11 @@ and review language while still requiring a messaging-platform cue.
 include this false-positive correction. Synthetic regression cases verify
 both the suspicious request and benign notice paths. No real-world accuracy
 claim is implied.
+
+
+### D-037 — Conservative phishing-family coverage expansion
+- **Status:** Accepted
+- **Date:** 2027-01-01
+- **Decision:** Add narrowly scoped message indicators for bank PAN/KYC account pressure, bank security-restore login requests, courier address-verification links, government refund identity-verification links, and telecom suspension-link pressure. Keep each new rule medium-weight and require combinations of context terms rather than isolated keywords.
+- **Rationale:** Development diagnostics exposed coverage gaps in several message families, but the source-reported corpus contains ambiguous and potentially legitimate notifications. Broad keyword matching or lowering global risk thresholds would increase false positives. Add bounded patterns with benign regression controls instead.
+- **Guardrails:** Rules are indicators only; verify through official channels; do not fetch submitted URLs; Groq remains explanatory and cannot alter deterministic risk.
