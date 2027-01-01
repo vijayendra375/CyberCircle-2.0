@@ -155,7 +155,7 @@ test.describe("CyberCircle workspace smoke", () => {
     await numericAtLeast(await score.textContent(), 25);
     await expect(page.getByText(/Findings/)).toBeVisible();
     await expect(
-      page.getByText("OTP/one-time code/PIN mentioned or requested"),
+      page.getByText("OTP/one-time code/PIN mentioned"),
     ).toBeVisible();
 
     // A new scan resets the form (the button appears in the result header and
