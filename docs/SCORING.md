@@ -2,7 +2,7 @@
 
 The scoring of record for the Phase 2 detection engines. Scoring is
 **deterministic, documented and versioned** (`scoring_version` is stored on
-every assessment; current version **"1.1"** — pre-release, never published as
+every assessment; current version **"1.2"** — pre-release, never published as
 a calibrated model). AI never computes or alters scores (AGENTS.md §6,
 D-006/D-007).
 
@@ -51,7 +51,7 @@ carry it; D-023.)
 | MSG.URGENCY.ACCOUNT_THREAT | urgency | high | 25 |
 | MSG.URGENCY.TIME_PRESSURE | urgency | low | 10 |
 | MSG.CREDENTIAL.PASSWORD_REQUEST | credential_request | high | 30 |
-| MSG.CREDENTIAL.OTP_REQUEST | credential_request | high | 30 |
+| MSG.CREDENTIAL.OTP_REQUEST | credential_request | low | 8 |
 | MSG.CREDENTIAL.FINANCIAL_DETAILS | credential_request | high | 35 |
 | MSG.CREDENTIAL.VERIFY_CREDENTIALS | credential_request | high | 25 |
 | MSG.PAYMENT.IMMEDIATE_PAYMENT | payment_pressure | high | 25 |
@@ -94,9 +94,11 @@ Design notes:
   These are warning indicators, not proof of fraud; verify the organization
   independently before paying.
 - **OTP-return requests (v1.2)** recognize generic verification/login/security
-  codes and wording that says a code was sent accidentally and asks the
-  recipient to forward or disclose it. Neutral OTP notices remain context-only;
-  explicit safety warnings are contradicted and zero-weight.
+  codes when the message explicitly asks the recipient to disclose them,
+  including accidental-number pretexts. A bare OTP mention is informational
+  (8 points, low severity); a direct disclosure request is independently
+  detected at medium-or-higher. This avoids escalating genuine one-time-code
+  notices merely because they contain the word OTP.
 - **Courier delivery fees** require a delivery/parcel status problem together
   with a payment, OTP or link instruction; ordinary tracking notices do not
   trigger the rule.
