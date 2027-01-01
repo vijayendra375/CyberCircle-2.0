@@ -134,6 +134,8 @@ _CREDENTIAL_VERIFY = (
     r"\bconfirm\s+your\s+(?:password|otp|pin|cvv|account\s+details)\b",
     r"\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,80}\b(?:sent|went|delivered)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:send|forward|share|read|tell|reply)\b",
     r"\b(?:sent|went|delivered)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
+    r"\b(?:the\s+)?code\b.{0,80}\b(?:sent|went|delivered)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:send|forward|share|read|tell|reply)\b",
+    r"\b(?:sent|went|delivered)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:the\s+)?code\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
 )
 
 # Payment pressure (feature 10): distinguishes suspicious demands from
