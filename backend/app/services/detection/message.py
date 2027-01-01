@@ -260,12 +260,12 @@ _SIM_KYC_BLOCK_PRESSURE = (
 )
 
 _PRIVATE_IMAGE_BLACKMAIL = (
-    r"\b(?:share|publish|expose|leak|release)\b.{0,80}\b(?:your\s+)?(?:private|personal|intimate)\s+(?:images?|photos?|videos?)\b",
-    r"\bthreaten\w*\b.{0,50}\b(?:share|publish|expose|leak|release)\b.{0,60}\b(?:private|personal|intimate)\s+(?:images?|photos?|videos?)\b",
+    r"\b(?:share|publish|expose|leak|release)\b.{0,80}\b(?:your\s+)?(?:private|personal|intimate)\s+(?:images?|photos?|pictures?|videos?)\b",
+    r"\bthreaten\w*\b.{0,50}\b(?:share|publish|expose|leak|release)\b.{0,60}\b(?:private|personal|intimate)\s+(?:images?|photos?|pictures?|videos?)\b",
     r"\b(?:blackmail|extort|sextort)\w*\b.{0,100}\b(?:money|pay|transfer|private|intimate)\b",
-    r"\b(?:send|pay|transfer)\b.{0,100}\b(?:or\s+)?(?:i\s+will|we\s+will|otherwise)\b.{0,80}\b(?:leak|share|publish|expose)\b.{0,60}\b(?:photos?|images?|videos?)\b",
-    r"\b(?:intimate|private|personal)\s+(?:images?|photos?|videos?)\b.{0,100}\b(?:sextort\w*|blackmail|extort\w*|threaten\w*)\b",
-    r"\b(?:sextort\w*|blackmail|extort\w*)\b.{0,100}\b(?:intimate|private|personal)\s+(?:images?|photos?|videos?)\b",
+    r"\b(?:send|pay|transfer)\b.{0,100}\b(?:or\s+)?(?:i\s+will|we\s+will|otherwise)\b.{0,80}\b(?:leak|share|publish|expose)\b.{0,60}\b(?:photos?|images?|pictures?|videos?)\b",
+    r"\b(?:intimate|private|personal)\s+(?:images?|photos?|pictures?|videos?)\b.{0,100}\b(?:sextort\w*|blackmail|extort\w*|threaten\w*)\b",
+    r"\b(?:sextort\w*|blackmail|extort\w*)\b.{0,100}\b(?:intimate|private|personal)\s+(?:images?|photos?|pictures?|videos?)\b",
 )
 _COURIER_DELIVERY_PAYMENT = (
     r"\b(?:courier|parcel|delivery|shipment|package)\b.{0,100}\b(?:held|failed|undelivered|address\s+(?:issue|incomplete)|customs|pending)\b.{0,100}\b(?:pay|fee|upi|otp|click|link|verify)\b",
