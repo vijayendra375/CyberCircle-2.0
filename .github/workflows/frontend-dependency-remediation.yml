@@ -1,0 +1,57 @@
+name: One-time frontend dependency remediation
+
+on:
+  push:
+    branches: [automation/npm-audit-fix-20270101]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cybercircle-npm-audit-remediation
+  cancel-in-progress: false
+
+jobs:
+  remediate:
+    if: contains(github.event.head_commit.message, '[npm-audit-fix]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Apply compatible security updates only
+        working-directory: frontend
+        run: npm audit fix
+      - name: Require no moderate-or-higher advisories
+        working-directory: frontend
+        run: npm audit --audit-level=moderate
+      - name: Verify clean reproducible install
+        working-directory: frontend
+        run: npm ci
+      - name: Run frontend lint, typecheck, unit tests and production build
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Commit only package-manager-generated dependency files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -f .github/workflows/frontend-dependency-remediation.yml
+          git add frontend/package.json frontend/package-lock.json
+          if git diff --cached --quiet; then
+            echo "No dependency changes were needed."
+            exit 0
+          fi
+          git commit -m "fix: remediate frontend npm advisories"
+          git push origin HEAD:automation/npm-audit-fix-20270101
