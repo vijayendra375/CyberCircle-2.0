@@ -208,7 +208,7 @@ def create_url_scan(
 
 def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str, db: Session, user_id: int | None = None) -> DetectionResult:
     """Apply an explicitly consented Groq second opinion before persistence."""
-    from app.ai.reliability import get_breaker
+    from app.ai.reliability import get_classifier_breaker
     from app.core.config import get_settings
     from app.core.ratelimit import persistent_hit
     from app.services.ai.classifier import GroqClassifier
@@ -224,7 +224,7 @@ def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str,
     if not classifier.is_configured:
         assessment.ai_status = "unconfigured"
         return result
-    breaker = get_breaker()
+    breaker = get_classifier_breaker()
     if breaker.is_open:
         assessment.ai_status = "failed"
         assessment.ai_explanation_text = "AI review is temporarily paused. The deterministic assessment remains authoritative."
