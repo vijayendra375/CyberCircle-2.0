@@ -26,9 +26,9 @@ The clock is injectable so tests are instant and deterministic.
 from __future__ import annotations
 
 import time
-from threading import Lock
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from threading import Lock
 
 BREAKER_FAILURE_THRESHOLD = 3
 BREAKER_COOLDOWN_S = 60.0
