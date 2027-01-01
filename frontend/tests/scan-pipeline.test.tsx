@@ -4,37 +4,35 @@ import { describe, expect, it } from "vitest";
 import { PipelineStages } from "@/components/scan/PipelineStages";
 
 describe("scan analysis pipeline", () => {
-  it("shows the optional AI stage as not requested by default", () => {
+  it("shows deterministic-only scan processing without an AI consent control", () => {
     render(<PipelineStages consentGiven={false} />);
     expect(screen.getByText("Deterministic signal analysis")).toBeTruthy();
-    expect(screen.getByText("Optional Groq second opinion")).toBeTruthy();
-    expect(screen.getByText("Not requested")).toBeTruthy();
-    expect(screen.getByText("Submitted content was not sent to Groq")).toBeTruthy();
+    expect(screen.getByText("External AI review")).toBeTruthy();
+    expect(screen.getByText("Not used")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Disabled for scans. Submitted content is not sent to external AI providers.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Scan results are produced by deterministic rules. External AI does not change scan scores or receive submitted scan content.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/consent/i)).toBeNull();
+    expect(screen.queryByText(/Groq second opinion/i)).toBeNull();
   });
 
-  it("shows the real Groq result and secondary explanation", () => {
-    render(
-      <PipelineStages
-        consentGiven
-        aiStatus="succeeded"
-        aiExplanation="Additional review completed."
-      />,
-    );
-    expect(screen.getAllByText("Completed")).toHaveLength(2);
-    expect(screen.getByText("Combined risk assessment completed")).toBeTruthy();
-    expect(screen.getByText("Additional review completed.")).toBeTruthy();
-    expect(screen.getByText("Model confidence is an estimate, not a measured accuracy rate.")).toBeTruthy();
-  });
-
-  it("labels comparison as deterministic-only", () => {
+  it("keeps comparisons deterministic-only", () => {
     render(<PipelineStages pipelineKind="comparison" consentGiven={false} />);
-    expect(screen.getByText("Not used for comparison")).toBeTruthy();
-    expect(screen.getByText("Deterministic comparison completed")).toBeTruthy();
+    expect(screen.getByText("Independent deterministic checks")).toBeTruthy();
+    expect(screen.getByText("Side-by-side comparison")).toBeTruthy();
+    expect(screen.queryByText(/Groq/i)).toBeNull();
   });
 
   it("does not claim intermediate completion while the server request is running", () => {
-    render(<PipelineStages consentGiven isRunning />);
+    render(<PipelineStages consentGiven={false} isRunning />);
     expect(screen.getByText("In progress")).toBeTruthy();
-    expect(screen.getByText("Waiting for analysis")).toBeTruthy();
+    expect(screen.getByText("Waiting")).toBeTruthy();
   });
 });

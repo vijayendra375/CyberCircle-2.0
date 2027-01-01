@@ -12,6 +12,7 @@ from app.ai.reliability import (
     RequestCaps,
     get_breaker,
     get_caps,
+    get_classifier_breaker,
     reset_guards_for_tests,
 )
 
@@ -68,7 +69,10 @@ def test_breaker_stays_open_during_cooldown_and_closes_after():
     clock.advance(59.0)
     assert breaker.is_open  # still cooling down
     clock.advance(2.0)
-    assert not breaker.is_open  # cooldown elapsed -> half-open trial
+    assert not breaker.is_open  # cooldown elapsed -> one half-open trial
+    assert breaker.is_open  # concurrent callers are blocked during that trial
+    breaker.record_success()
+    assert not breaker.is_open  # successful trial closes the breaker
 
 
 def test_breaker_half_open_failure_reopens_immediately():
@@ -97,6 +101,25 @@ def test_singleton_breaker_is_shared_and_resettable():
     assert get_breaker() is first
     reset_guards_for_tests()
     assert get_breaker() is not first
+
+
+def test_classifier_breaker_is_isolated_from_assistant_breaker():
+    assistant_breaker = get_breaker()
+    classifier_breaker = get_classifier_breaker()
+    assert classifier_breaker is get_classifier_breaker()
+    assert classifier_breaker is not assistant_breaker
+
+    for _ in range(3):
+        classifier_breaker.record_failure()
+
+    # Failed scan classification must not pause the separate Safety Assistant
+    # or the AI explanation path, which use the general breaker.
+    assert classifier_breaker.is_open
+    assert not assistant_breaker.is_open
+
+    reset_guards_for_tests()
+    assert get_classifier_breaker() is not classifier_breaker
+    assert get_breaker() is not assistant_breaker
 
 
 # --------------------------------------------------------------------------- #
