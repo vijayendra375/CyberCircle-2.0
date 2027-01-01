@@ -145,7 +145,7 @@ _CREDENTIAL_VERIFY = (
 # Payment pressure (feature 10): distinguishes suspicious demands from
 # ordinary payment mentions by requiring pressure context.
 _PAYMENT_IMMEDIATE = (
-    r"\b(?:payment|pay|transfer|send\s+money|wire|remit|upi|paypal|venmo|cashapp|western\s+union)\b.{0,48}\b(?:now|immediately|urgent|today|prize|refund|claim|release|fee|winner|congratulations|last\s+chance)\b",
+    r"\b(?:pay|transfer|send\s+money|wire|remit)\b.{0,48}\b(?:now|immediately|urgent|today|prize|refund|claim|release|fee|winner|congratulations|last\s+chance)\b",
 )
 
 _PAYMENT_FEE = (
@@ -232,7 +232,9 @@ _UTILITY_DISCONNECTION_PAYMENT = (
     r"\b(?:pay|payment|upi|transfer)\b.{0,100}\b(?:electricity|power|utility)\b.{0,80}\b(?:disconnect(?:ed|ion)?|cut\s+off|shut\s+off)\b",
 )
 _NEW_NUMBER_PAYMENT = (
-    r"\b(?:new|changed)\s+(?:phone\s+)?number\b.{0,80}\b(?:send|transfer|pay|upi|money)\b",
+    # Require an actionable payment verb or UPI reference. A bare mention of
+    # "money" (including "no money is requested") is not sufficient evidence.
+    r"\b(?:new|changed)\s+(?:phone\s+)?number\b.{0,80}\b(?:send|transfer|pay|upi)\b",
 )
 _JOB_UPFRONT_PAYMENT = (
     r"\b(?:job|work\s+from\s+home|part[- ]time|tasks?)\b.{0,80}\b(?:deposit|registration\s+fee|recharge|pay\s+to\s+start|unlock\s+tasks|activation\s+fee)\b",
