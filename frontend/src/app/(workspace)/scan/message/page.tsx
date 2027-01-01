@@ -186,7 +186,7 @@ export default function ScanMessagePage() {
             </div>
           </Card>
 
-          <PipelineStages aiStatus={result.assessment?.ai_status} aiExplanation={result.assessment?.ai_explanation_text} consentGiven={aiConsent} />
+          <PipelineStages aiStatus={result.assessment?.ai_status} aiExplanation={result.assessment?.ai_explanation_text} consentGiven={false} />
 
           {/* Message scan payload */}
           {result.message_scan && (
