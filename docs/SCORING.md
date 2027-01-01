@@ -75,10 +75,11 @@ carry it; D-023.)
 Design notes:
 
 - **Per-rule cues (D-025).** Each rule owns distinct patterns; one weak cue
-  fires one rule, not a whole category. A single `credential_request` cue is
-  therefore 25–35 points (medium), while stacked archetypes accumulate to
-  high/critical. This replaced the Phase 2A shared-pattern design where any
-  cue fired every rule of its category.
+  fires one rule, not a whole category. Direct credential-disclosure requests
+  score at Medium-or-higher; a bare OTP/one-time-code mention is informational
+  at 8 points (low) so genuine notices are not escalated on vocabulary alone.
+  Stacked archetypes accumulate to high/critical. This replaced the Phase 2A
+  shared-pattern design where any cue fired every rule of its category.
 - **ACCOUNT_THREAT = 25** so an explicit account-closure threat alone reaches
   medium (raised from 20 in D-025).
 - **Obfuscation weights** reward detecting the technique even when cues are
