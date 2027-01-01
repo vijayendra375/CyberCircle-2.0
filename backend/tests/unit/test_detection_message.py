@@ -1013,3 +1013,21 @@ def test_sim_kyc_block_pressure_is_detected(message):
 def test_new_number_and_sim_rules_do_not_flag_benign_controls(message):
     result = analyze_message(message)
     assert not any(finding.weight > 0 for finding in result.findings)
+
+
+def test_new_number_without_payment_request_is_not_flagged():
+    """A contact update mentioning money in a denial is not a payment demand."""
+    result = analyze_message(
+        "This is my new number. No money is being requested; please save my contact.",
+        "en",
+    )
+    finding = next(
+        (
+            item
+            for item in result.findings
+            if item.rule_id == "MSG.IMPERSONATION.NEW_NUMBER_PAYMENT"
+        ),
+        None,
+    )
+    assert finding is None
+    assert result.assessment.risk_score < 25
