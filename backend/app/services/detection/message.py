@@ -210,10 +210,10 @@ _NEW_NUMBER_PAYMENT = (
 _JOB_UPFRONT_PAYMENT = (
     r"\b(?:job|work\s+from\s+home|part[- ]time|tasks?)\b.{0,80}\b(?:deposit|registration\s+fee|recharge|pay\s+to\s+start|unlock\s+tasks|activation\s+fee)\b",
     r"\b(?:deposit|registration\s+fee|recharge|pay\s+to\s+start|unlock\s+tasks|activation\s+fee)\b.{0,80}\b(?:job|work\s+from\s+home|part[- ]time|tasks?)\b",
-    r"\bintern(?:ship|s?)\b.{0,100}\b(?:refundable\s+)?(?:security\s+)?deposit\b",
-    r"\b(?:refundable\s+)?(?:security\s+)?deposit\b.{0,100}\bintern(?:ship|s?)\b",
-    r"\bintern(?:ship|s?)\b.{0,100}\b(?:registration|processing|verification|onboarding|seat[- ]blocking)\s+fee\b",
-    r"\b(?:registration|processing|verification|onboarding|seat[- ]blocking)\s+fee\b.{0,100}\bintern(?:ship|s?)\b",
+    r"\bintern(?:ship|s?)\b.{0,100}\b(?:refundable\s+)?(?:(?:security|training|onboarding|equipment|seat[- ]blocking)\s+)?deposit\b",
+    r"\b(?:refundable\s+)?(?:(?:security|training|onboarding|equipment|seat[- ]blocking)\s+)?deposit\b.{0,100}\bintern(?:ship|s?)\b",
+    r"\bintern(?:ship|s?)\b.{0,100}\b(?:registration|processing|verification|onboarding|seat[- ]blocking)\s+(?:fee|charge)\b",
+    r"\b(?:registration|processing|verification|onboarding|seat[- ]blocking)\s+(?:fee|charge)\b.{0,100}\bintern(?:ship|s?)\b",
     r"\bintern(?:ship|s?)\b.{0,100}\b(?:recharge|pay\s+to\s+start|activation\s+fee|training\s+fee)\b",
     r"\b(?:recharge|pay\s+to\s+start|activation\s+fee|training\s+fee)\b.{0,100}\bintern(?:ship|s?)\b",
 )
