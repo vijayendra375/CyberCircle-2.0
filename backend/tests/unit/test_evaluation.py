@@ -9,9 +9,9 @@ docstring and report text say so explicitly).
 
 from app.evaluation import (
     DETECTION_THRESHOLD,
-    EvaluationReport,
     FPR_GUARD,
     RECALL_GUARD,
+    EvaluationReport,
     SampleOutcome,
     build_report,
     format_report,
