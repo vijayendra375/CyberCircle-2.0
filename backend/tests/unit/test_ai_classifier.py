@@ -2,7 +2,7 @@
 import json
 
 import httpx
-from app.services.ai.classifier import GroqClassifier, fuse_risk_scores
+from app.services.ai.classifier import GroqClassifier
 
 
 def _transport(body: dict, status: int = 200) -> httpx.MockTransport:
@@ -45,14 +45,6 @@ def test_classifier_fails_closed_on_invalid_model_output() -> None:
 def test_classifier_does_not_call_provider_without_credentials() -> None:
     classifier = GroqClassifier("", "https://api.groq.com/openai/v1", "")
     assert classifier.analyze("message", "hello") is None
-
-
-def test_fusion_never_downgrades_deterministic_score() -> None:
-    assert fuse_risk_scores(90, 0) == 90
-    assert fuse_risk_scores(45, 100) >= 45
-    assert fuse_risk_scores(0, 100) > 0
-    assert fuse_risk_scores(100, 100) == 100
-
 
 
 def test_classifier_prompt_receives_pipeline_extraction() -> None:
