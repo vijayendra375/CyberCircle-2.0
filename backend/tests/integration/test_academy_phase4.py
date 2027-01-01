@@ -8,6 +8,8 @@ bounded, non-stored learner input (A5), and revision areas in progress
 
 import re
 
+from sqlalchemy import func, select
+
 from app.academy.content import ACADEMY_LESSONS, ACADEMY_QUESTIONS
 from app.academy.scenarios import load_scenarios
 from app.academy.seed_content import ensure_all
@@ -15,7 +17,6 @@ from app.models.enums import Language
 from app.models.learning import Lesson, QuizAttempt, QuizQuestion
 from app.models.scan import Scan
 from app.models.user import User
-from sqlalchemy import func, select
 
 from conftest import API, ApiClient
 

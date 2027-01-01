@@ -1,8 +1,8 @@
 """Unit tests for the in-memory sliding-window rate limiter."""
 
 import pytest
-from app.core.ratelimit import SlidingWindowLimiter
 
+from app.core.ratelimit import SlidingWindowLimiter
 
 @pytest.fixture
 def clock(monkeypatch):

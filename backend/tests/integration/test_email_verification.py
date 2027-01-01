@@ -11,11 +11,13 @@ Tokens are delivered via a pluggable EmailSender; by default no provider is
 configured so delivery is an honest no-op.
 """
 
+from datetime import UTC, datetime, timedelta
 import os
 import uuid
-from datetime import UTC, datetime, timedelta
 
-import app.api.v1.auth as auth_api
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
 from app import models  # noqa: F401  (registers tables)
 from app.core.config import Settings
 from app.db.base import Base
@@ -29,8 +31,7 @@ from app.services.email import (
     SmtpEmailSender,
     build_email_sender,
 )
-from fastapi.testclient import TestClient
-from sqlalchemy import select
+import app.api.v1.auth as auth_api
 
 _DEFAULT_GET_EMAIL_SENDER = auth_api._get_email_sender
 

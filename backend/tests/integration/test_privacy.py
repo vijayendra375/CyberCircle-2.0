@@ -2,6 +2,8 @@
 
 from datetime import timedelta
 
+from sqlalchemy import func, select
+
 from app.core.security import hash_token
 from app.core.time import utcnow
 from app.models.community import CommunityAlert, CommunityReport
@@ -9,7 +11,6 @@ from app.models.enums import ReportStatus
 from app.models.learning import Lesson, LessonProgress, QuizAttempt
 from app.models.scan import Evidence, Finding, MessageScan, RiskAssessment, Scan, UrlScan
 from app.models.user import AuditLog, PrivacySettings, User, UserSession
-from sqlalchemy import func, select
 
 from conftest import (
     API,

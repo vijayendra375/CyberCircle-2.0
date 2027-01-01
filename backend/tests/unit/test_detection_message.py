@@ -18,10 +18,11 @@ fixture set they are regression indicators, not real-world estimates
 (see tests/data/README.md).
 """
 
-import json
 from pathlib import Path
+import json
 
 import pytest
+
 from app.services.detection import analyze_message
 from app.services.detection.message import (
     LEET_MAP,

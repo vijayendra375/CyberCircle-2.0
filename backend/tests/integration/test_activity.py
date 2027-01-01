@@ -2,10 +2,11 @@
 
 from datetime import UTC, datetime
 
+from sqlalchemy import select
+
 from app.models.enums import ScanKind, ScanStatus
 from app.models.scan import Scan
 from app.models.user import User
-from sqlalchemy import select
 
 from conftest import API, PARENT_EMAIL
 

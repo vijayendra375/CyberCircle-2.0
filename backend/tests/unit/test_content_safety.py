@@ -9,6 +9,7 @@ All payloads are synthetic/fictional. The screening must:
 """
 
 import pytest
+
 from app.services.content_safety import (
     ALLOWED,
     FLAGGED,

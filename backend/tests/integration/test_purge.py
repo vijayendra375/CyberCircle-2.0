@@ -2,14 +2,14 @@
 
 from datetime import timedelta
 
+from sqlalchemy import select, update
+
 from app.core.time import utcnow
 from app.maintenance.purge import run_purge
 from app.models.scan import Scan
 from app.models.user import PrivacySettings, UserSession
-from sqlalchemy import select, update
 
 from conftest import API
-
 
 def _add_session(db, user_id: str, token_hash: str, expires_at) -> None:
     db.add(

@@ -8,6 +8,8 @@ Synthetic seed data only.
 
 import json
 import threading
+
+from sqlalchemy import func, select
 from unittest import mock
 
 from app.models.community import CommunityAlert, CommunityReport
@@ -20,7 +22,6 @@ from app.services.content_safety import (
     ContentSafetyError,
     ScreeningResult,
 )
-from sqlalchemy import func, select
 
 from conftest import API, MODERATOR_EMAIL, MODERATOR_PASSWORD, ApiClient
 

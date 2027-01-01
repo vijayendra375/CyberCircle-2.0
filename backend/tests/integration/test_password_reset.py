@@ -1,11 +1,12 @@
 """Password reset tests for privacy, expiry, one-time use and session revocation."""
 from datetime import UTC, datetime, timedelta
 
-import app.api.v1.auth as auth_api
+from sqlalchemy import select
+
 from app.core.security import hash_token
 from app.models.user import AuditLog, User, UserSession
 from app.services.email import EmailSendResult
-from sqlalchemy import select
+import app.api.v1.auth as auth_api
 
 API = "/api/v1"
 

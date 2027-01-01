@@ -2,12 +2,13 @@
 
 from pathlib import Path
 
-import sqlalchemy as sa
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
+import sqlalchemy as sa
+
 from app import models  # noqa: F401
 from app.core.config import get_settings
 from app.db.base import Base

@@ -2,6 +2,10 @@
 
 from datetime import timedelta
 
+from fastapi import Depends
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
 from app.api.deps import require_role
 from app.core.config import get_settings
 from app.core.security import hash_token
@@ -10,9 +14,6 @@ from app.main import create_app
 from app.models.enums import Role
 from app.models.user import AuditLog, PrivacySettings, User, UserSession
 from app.services.audit import record_audit
-from fastapi import Depends
-from fastapi.testclient import TestClient
-from sqlalchemy import func, select
 
 from conftest import API, STUDENT_EMAIL, STUDENT_PASSWORD, ApiClient
 

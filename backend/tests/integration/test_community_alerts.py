@@ -8,15 +8,15 @@ verifies feature 5 / 37-A3: the SAME public table feeds search and the
 dashboard.
 """
 
-import json
 from datetime import timedelta
+import json
+
+from sqlalchemy import select
 
 from app.core.time import utcnow
 from app.models.community import CommunityAlert
-from sqlalchemy import select
 
 from conftest import API
-
 
 def test_alerts_requires_authentication(anon):
     assert anon.get(f"{API}/community/alerts").status_code == 401

@@ -2,11 +2,12 @@
 
 from datetime import timedelta
 
+from sqlalchemy import select
+
 from app.core.time import utcnow
 from app.models.community import CommunityAlert, CommunityReport
 from app.models.enums import ReportStatus, Severity
 from app.models.user import User
-from sqlalchemy import select
 
 from conftest import API
 

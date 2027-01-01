@@ -15,6 +15,7 @@ client that replaces that call.
 import json
 
 import httpx
+
 from app.services.ai.assistant import (
     MAX_ASSISTANT_ANSWER_CHARS,
     AssistantExplainer,

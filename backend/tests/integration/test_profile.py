@@ -1,10 +1,10 @@
 """Integration tests: Personal Safety Profile (feature 3)."""
 
-from app.models.user import AuditLog
 from sqlalchemy import func, select
 
-from conftest import API, STUDENT_EMAIL
+from app.models.user import AuditLog
 
+from conftest import API, STUDENT_EMAIL
 
 def test_profile_requires_authentication(anon):
     assert anon.get(f"{API}/profile").status_code == 401

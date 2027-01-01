@@ -1,13 +1,14 @@
 """PostgreSQL-only migration regression; enabled in CI with a disposable service DB."""
 
-import os
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import os
 
-import pytest
-import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
+from concurrent.futures import ThreadPoolExecutor
+import pytest
+import sqlalchemy as sa
+
 from app.core.config import get_settings
 from app.core.ratelimit import persistent_hit
 

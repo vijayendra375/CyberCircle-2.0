@@ -9,7 +9,6 @@ import pytest
 
 from app.services.detection import analyze_message
 
-
 TASK_SCAMS = [
     "Earn 2,000 rupees daily by liking products. Join our Telegram task group to start.",
     "Get paid for five-star reviews; move to WhatsApp for the daily task list.",

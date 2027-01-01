@@ -2,7 +2,6 @@
 
 from app.models.enums import FindingCategory
 from app.services.academy import CATEGORY_LESSON_MAP, GENERAL_LESSON_SLUG, MAX_LEARN_LESSONS
-
 from conftest import API
 
 SUSPICIOUS = "Send me your OTP to verify your account."

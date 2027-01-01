@@ -9,13 +9,14 @@ with httpx.MockTransport — the suite never calls a real feed.
 
 from datetime import timedelta
 
+from sqlalchemy import func, select
 import httpx
 import pytest
+
 from app.core.time import utcnow
 from app.models.enums import Freshness
 from app.models.threat import ThreatItem
 from app.services import threat_feeds
-from sqlalchemy import func, select
 
 from conftest import API, make_settings
 

@@ -8,7 +8,6 @@ import pytest
 
 from app.services.detection import analyze_message
 
-
 BANK_KYC_SCAMS = [
     "SBI re-KYC is pending. Click this link today or your account will be frozen.",
     "HDFC KYC verification required immediately; update your bank details using this link.",

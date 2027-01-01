@@ -10,12 +10,13 @@ NOT verified here.
 
 import json
 
+from sqlalchemy import select
 import httpx
 import pytest
+
 from app.models.scan import Finding
 from app.models.user import AuditLog, PrivacySettings
 from app.services.ai.groq import GroqExplainer
-from sqlalchemy import select
 
 from conftest import API
 

@@ -10,6 +10,7 @@ import json
 
 import httpx
 import pytest
+
 from app.services.ai.groq import (
     AiExplanationFailed,
     AiExplanationOk,

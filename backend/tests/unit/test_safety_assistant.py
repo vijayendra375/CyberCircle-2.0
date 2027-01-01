@@ -14,7 +14,6 @@ from app.services.ai.groq import AiExplanationFailed, AiExplanationOk
 from app.services.safety_assistant.service import SafetyAssistant
 from app.services.safety_assistant.topics import TOPICS, validate_topic
 from app.services.safety_assistant.utils import build_redacted_context
-
 from conftest import API, STUDENT_EMAIL, STUDENT_PASSWORD
 
 # --------------------------------------------------------------------------- #
@@ -332,8 +331,9 @@ def test_safety_assistant_api_endpoint_unavailable(client):
 
 
 def test_safety_assistant_request_schema_rejects_extra_fields():
-    from app.services.safety_assistant.schemas import SafetyAssistantRequest
     from pydantic import ValidationError
+
+    from app.services.safety_assistant.schemas import SafetyAssistantRequest
 
     try:
         SafetyAssistantRequest(
