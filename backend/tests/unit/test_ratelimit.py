@@ -1,6 +1,7 @@
 """Unit tests for the in-memory sliding-window rate limiter."""
 
 import pytest
+
 from app.core.ratelimit import SlidingWindowLimiter
 
 
@@ -67,3 +68,101 @@ def test_reset_clears_state(clock):
     assert limiter.hit("k", 2)[0] is False
     limiter.reset()
     assert limiter.hit("k", 2)[0] is True
+
+
+
+def test_persistent_hit_shares_counter_across_database_sessions():
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+
+    from app.core.ratelimit import persistent_hit
+    from app.models.security import RateLimitBucket
+
+    engine = create_engine("sqlite://")
+    RateLimitBucket.__table__.create(engine)
+    try:
+        with Session(engine) as first:
+            assert persistent_hit(first, "auth:hashed-client", 2) == (True, 0.0)
+            first.commit()
+        with Session(engine) as second:
+            assert persistent_hit(second, "auth:hashed-client", 2) == (True, 0.0)
+            second.commit()
+        with Session(engine) as third:
+            allowed, retry_after = persistent_hit(third, "auth:hashed-client", 2)
+            assert allowed is False
+            assert retry_after > 0
+            third.commit()
+        with Session(engine) as inspect_session:
+            rows = inspect_session.scalars(select(RateLimitBucket)).all()
+            assert len(rows) == 1
+            assert rows[0].key_hash != "auth:hashed-client"
+            assert rows[0].hit_count == 3
+    finally:
+        engine.dispose()
+
+
+
+def test_persistent_login_lockout_is_shared_and_scoped():
+    from app.core.ratelimit import (
+        persistent_login_failure,
+        persistent_login_is_blocked,
+        persistent_login_success,
+    )
+    from app.db.base import Database
+    from app.models.security import RateLimitBucket
+
+    database = Database("sqlite://")
+    RateLimitBucket.__table__.create(database.engine)
+    try:
+        for _ in range(2):
+            persistent_login_failure(database, "account-hash", "client-hash")
+        assert persistent_login_is_blocked(database, "account-hash", "client-hash") is False
+
+        persistent_login_failure(database, "account-hash", "client-hash")
+        assert persistent_login_is_blocked(database, "account-hash", "client-hash") is True
+        assert persistent_login_is_blocked(database, "another-account", "another-client") is False
+
+        persistent_login_success(database, "account-hash", "client-hash")
+        assert persistent_login_is_blocked(database, "account-hash", "client-hash") is False
+    finally:
+        database.dispose()
+
+
+def test_persistent_login_global_client_threshold_spans_accounts():
+    from app.core.ratelimit import persistent_login_failure, persistent_login_is_blocked
+    from app.db.base import Database
+    from app.models.security import RateLimitBucket
+
+    database = Database("sqlite://")
+    RateLimitBucket.__table__.create(database.engine)
+    try:
+        for index in range(499):
+            persistent_login_failure(database, f"account-{index}", "same-client")
+        assert persistent_login_is_blocked(database, "new-account", "same-client") is False
+        persistent_login_failure(database, "five-hundredth-account", "same-client")
+        assert persistent_login_is_blocked(database, "new-account", "same-client") is True
+    finally:
+        database.dispose()
+
+
+
+def test_persistent_ai_quota_reservation_rolls_back_when_either_cap_is_reached():
+    from app.core.ratelimit import persistent_ai_quota_check
+    from app.db.base import Database
+    from app.models.security import RateLimitBucket
+
+    database = Database("sqlite://")
+    RateLimitBucket.__table__.create(database.engine)
+    try:
+        with database.session() as session:
+            assert persistent_ai_quota_check(session, 101, 2, 1) == (True, True)
+        with database.session() as session:
+            # User 101 is capped. The failed reservation must not consume
+            # the global daily slot for another user.
+            assert persistent_ai_quota_check(session, 101, 2, 1) == (True, False)
+        with database.session() as session:
+            assert persistent_ai_quota_check(session, 202, 2, 1) == (True, True)
+        with database.session() as session:
+            assert persistent_ai_quota_check(session, 303, 2, 1) == (False, True)
+    finally:
+        database.dispose()

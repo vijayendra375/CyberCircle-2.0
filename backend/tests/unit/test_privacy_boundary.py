@@ -8,6 +8,7 @@ No real user data is used — all inputs are fictional synthetic data.
 import json
 
 import httpx
+
 from app.services.ai.assistant import (
     AssistantExplainer,
     build_assistant_explainer,

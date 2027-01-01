@@ -107,7 +107,7 @@ def test_message_scan_persists_findings_and_assessment(student):
     assert assessment["ai_status"] == "not_requested"
     # A fresh scan has no AI wording; the column exists and is null (D-026).
     assert assessment["ai_explanation_text"] is None
-    assert assessment["scoring_version"] == "1.0"
+    assert assessment["scoring_version"] == "1.3"
     assert assessment["score_breakdown"]
     assert assessment["risk_score"] == min(
         sum(assessment["score_breakdown"].values()), 100

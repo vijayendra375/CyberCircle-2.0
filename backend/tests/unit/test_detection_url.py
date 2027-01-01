@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 
 import pytest
+
 from app.services.detection import analyze_message, analyze_url
 from app.services.detection.url import (
     URL_RULES,
@@ -472,3 +473,104 @@ def test_official_brand_domains_are_not_flagged_by_brand_token_rule(url):
     assert "URL.LOOKALIKE.BRAND_TOKEN_WITH_LURE" not in {
         finding.rule_id for finding in result.findings
     }
+
+
+def test_public_suffix_list_handles_multi_label_suffixes_offline():
+    assert _extract_registrable_domain("login.example.co.uk") == "example.co.uk"
+    assert _extract_registrable_domain("secure.example.com.au") == "example.com.au"
+    assert _extract_registrable_domain("portal.example.co.in") == "example.co.in"
+
+
+@pytest.mark.parametrize("url", [
+    "https://paypa1-support.example/login",
+    "https://g00gle-account.example/verify",
+    "https://rnicrosoft-support.example/login",
+])
+def test_brand_lookalike_normalisation_detects_common_ascii_substitutions(url):
+    result = analyze_url(url)
+    rule_ids = {finding.rule_id for finding in result.findings}
+    assert "URL.LOOKALIKE.EDIT_DISTANCE_1" in rule_ids or "URL.LOOKALIKE.BRAND_TOKEN_WITH_LURE" in rule_ids
+
+
+def test_brand_token_inside_nonleading_subdomain_is_detected():
+    result = analyze_url("https://login.paypal.evil.example/account")
+    assert "URL.LOOKALIKE.BRAND_IN_SUBDOMAIN" in {f.rule_id for f in result.findings}
+
+
+def test_ip_literal_with_login_path_has_combined_indicator():
+    result = analyze_url("http://192.0.2.10/login")
+    rule_ids = {f.rule_id for f in result.findings}
+    assert "URL.STRUCTURE.IP_LITERAL_HOST" in rule_ids
+    assert "URL.STRUCTURE.IP_LOGIN_PATH" in rule_ids
+
+
+def test_known_official_domains_are_not_brand_lookalikes():
+    for url in ("https://google.co.uk/", "https://sbi.co.in/", "https://hdfcbank.com/"):
+        result = analyze_url(url)
+        assert "lookalike_domain" not in _categories(result), url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://paytm-kyc-update.xyz/login",
+        "https://phonepe-refund.xyz/claim",
+        "https://irctc-refund.xyz/claim",
+        "https://uidai-kyc.xyz/update",
+        "https://aadhaar-kyc.xyz/verify",
+        "https://digilocker-update.xyz/login",
+        "https://indiapost-delivery.xyz/track",
+        "https://rbi-kyc.xyz/update",
+        "https://epfo-pension.xyz/claim",
+        "https://incometax-refund.xyz/claim",
+        "https://gst-refund.xyz/claim",
+        "https://mygov-subsidy.xyz/claim",
+        "https://jio-sim-update.xyz/verify",
+        "https://airtel-kyc.xyz/verify",
+        "https://flipkart-refund.xyz/claim",
+        "https://swiggy-refund.xyz/claim",
+        "https://zomato-refund.xyz/claim",
+        "https://cred-reward.xyz/claim",
+        "https://parivahan-challan.xyz/pay",
+        "https://passportindia-update.xyz/verify",
+    ],
+)
+def test_indian_brand_plus_scam_lure_domains_are_high_risk(url):
+    result = analyze_url(url)
+    findings = {
+        finding.rule_id: finding
+        for finding in result.findings
+    }
+    finding = findings["URL.LOOKALIKE.BRAND_TOKEN_WITH_LURE"]
+    assert finding.severity == "high"
+    assert finding.weight >= 50
+    assert result.assessment.risk_level in {"high", "critical"}
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://paytm.com/",
+        "https://phonepe.com/",
+        "https://irctc.co.in/",
+        "https://uidai.gov.in/",
+        "https://digilocker.gov.in/",
+        "https://indiapost.gov.in/",
+        "https://rbi.org.in/",
+        "https://epfindia.gov.in/",
+        "https://incometax.gov.in/",
+        "https://gst.gov.in/",
+        "https://mygov.in/",
+        "https://jio.com/",
+        "https://airtel.in/",
+        "https://flipkart.com/",
+        "https://swiggy.com/",
+        "https://zomato.com/",
+        "https://cred.club/",
+        "https://parivahan.gov.in/",
+        "https://passportindia.gov.in/",
+    ],
+)
+def test_official_indian_brand_domains_are_not_flagged_as_lookalikes(url):
+    result = analyze_url(url)
+    assert "lookalike_domain" not in _categories(result)

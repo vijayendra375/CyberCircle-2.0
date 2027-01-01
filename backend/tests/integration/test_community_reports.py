@@ -7,10 +7,10 @@ are invisible publicly, ownership is enforced (404 for non-owners), and
 cluster aggregates stay truthful across deletions.
 """
 
-from app.models.community import CommunityAlert, CommunityReport, ReportCluster
-from app.models.user import AuditLog
 from sqlalchemy import func, select
 
+from app.models.community import CommunityAlert, CommunityReport, ReportCluster
+from app.models.user import AuditLog
 from conftest import API, STUDENT_PASSWORD
 
 SCAM_TEXT = (

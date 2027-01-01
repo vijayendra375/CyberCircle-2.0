@@ -2,6 +2,10 @@
 
 from datetime import timedelta
 
+from fastapi import Depends
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
 from app.api.deps import require_role
 from app.core.config import get_settings
 from app.core.security import hash_token
@@ -10,10 +14,6 @@ from app.main import create_app
 from app.models.enums import Role
 from app.models.user import AuditLog, PrivacySettings, User, UserSession
 from app.services.audit import record_audit
-from fastapi import Depends
-from fastapi.testclient import TestClient
-from sqlalchemy import func, select
-
 from conftest import API, STUDENT_EMAIL, STUDENT_PASSWORD, ApiClient
 
 NEW_USER = {
@@ -95,7 +95,7 @@ def test_register_creates_student_account_and_secure_session(anon, app):
         user = db.scalar(select(User).where(User.email == "new.student@example.org"))
         assert user is not None
         assert user.role == Role.student
-        assert user.password_hash.startswith("$2b$12$")
+        assert user.password_hash.startswith("scrypt$")
         assert "StrongPass!2026" not in user.password_hash
 
         privacy = db.get(PrivacySettings, user.id)
@@ -136,38 +136,65 @@ def test_register_cannot_self_assign_a_role_or_bypass_password_policy(anon, app)
         user = db.scalar(select(User).where(User.email == "new.student@example.org"))
         assert user.role == Role.student
         assert user.is_active is True
-        assert user.password_hash.startswith("$2b$12$")
+        assert user.password_hash.startswith("scrypt$")
         assert user.is_verified is False
 
 
-def test_register_rejects_password_over_bcrypt_byte_limit(anon, app):
-    # 73 ASCII characters passes the schema's 128-char cap but exceeds
-    # bcrypt's 72-byte limit, where bcrypt 5.x raises ValueError. Policy must
-    # reject it as 422 instead of allowing a registration 500 (AUTH-3).
+def test_register_accepts_password_longer_than_legacy_bcrypt_limit(anon, app):
+    password = "correct horse battery staple " + "x" * 80
     response = anon.post(
         f"{API}/auth/register",
-        json={**NEW_USER, "email": "longpass@example.org", "password": "A1" + "x" * 71},
+        json={**NEW_USER, "email": "longpass@example.org", "password": password},
     )
-    assert response.status_code == 422
-    error = response.json()["error"]
-    assert error["code"] == "validation.failed"
-    assert any(
-        detail["field"] == "password" and "72" in detail["issue"] for detail in error["details"]
-    )
+    assert response.status_code == 202
     with app.state.db.session() as db:
-        count = db.scalar(select(func.count(User.id)))
-        assert count == 3
+        user = db.scalar(select(User).where(User.email == "longpass@example.org"))
+        assert user is not None
+        assert user.password_hash.startswith("scrypt$")
+        from app.core.security import verify_password
+        assert verify_password(password, user.password_hash)
 
 
-def test_login_with_password_over_bcrypt_byte_limit_fails_generically(anon):
-    # verify_password catches bcrypt's ValueError and returns False, so an
-    # over-limit password is a normal generic 401 rather than a 500.
+
+def test_successful_legacy_bcrypt_login_upgrades_stored_hash_to_scrypt(anon, app):
+    import bcrypt
+
+    password = "LegacyBcrypt!Passphrase2026"
+    email = "legacy-bcrypt@example.org"
+    registration = anon.post(
+        f"{API}/auth/register",
+        json={**NEW_USER, "email": email, "password": password},
+    )
+    assert registration.status_code == 202, registration.text
+    legacy_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(rounds=12)).decode()
+    with app.state.db.session() as db:
+        user = db.scalar(select(User).where(User.email == email))
+        assert user is not None
+        user.password_hash = legacy_hash
+        user.is_verified = True
+        db.commit()
+
+    response = anon.post(
+        f"{API}/auth/login", json={"email": email, "password": password}
+    )
+    assert response.status_code == 200, response.text
+
+    with app.state.db.session() as db:
+        user = db.scalar(select(User).where(User.email == email))
+        assert user is not None
+        assert user.password_hash.startswith("scrypt$")
+        assert user.password_hash != legacy_hash
+
+
+
+def test_login_accepts_full_long_password_without_truncation(anon, app):
+    password = "correct horse battery staple " + "z" * 80
+    _register_and_verify(anon, app, "long-login@example.org", password, "Long Login")
     response = anon.post(
         f"{API}/auth/login",
-        json={"email": STUDENT_EMAIL, "password": "A1" + "x" * 71},
+        json={"email": "long-login@example.org", "password": password},
     )
-    assert response.status_code == 401
-    assert response.json()["error"]["code"] == "auth.required"
+    assert response.status_code == 200, response.text
 
 
 def test_register_rejects_weak_passwords_with_field_details(anon, app):
@@ -466,9 +493,15 @@ def test_login_lockout_account_independence(anon, app):
     assert other_ok.status_code == 200, other_ok.text
 
 
-def test_login_lockout_client_global_block(anon, app):
-    """Client-global dimension: one client failing many accounts is blocked
-    from all login attempts (prevents IP-based enumeration)."""
+def test_login_lockout_client_global_block(anon, app, monkeypatch):
+    """Client-global dimension blocks a client after its configured failure ceiling."""
+    from app.core import ratelimit, security
+
+    # Keep this HTTP-path test fast and deterministic. The default production
+    # ceilings (500) are covered by the dedicated tracker unit tests.
+    monkeypatch.setattr(security, "_CLIENT_GLOBAL_FAILURE_THRESHOLD", 10)
+    monkeypatch.setattr(security, "_login_tracker", security._LoginAttemptTracker())
+    monkeypatch.setattr(ratelimit, "PERSISTENT_CLIENT_GLOBAL_FAILURE_THRESHOLD", 10)
     wrong_password = "DefinitelyWrong!2026"
 
     # 9 failures against 9 different accounts: still allowed (threshold 10).

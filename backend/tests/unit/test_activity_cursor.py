@@ -4,6 +4,7 @@ import base64
 from datetime import UTC, datetime, timedelta
 
 import pytest
+
 from app.core.errors import ValidationFailed
 from app.services.activity import decode_cursor, encode_cursor
 

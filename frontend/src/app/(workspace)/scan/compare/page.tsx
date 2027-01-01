@@ -15,6 +15,7 @@ import { KindBadge, RiskBadge, SeverityBadge } from "@/components/ui/Badges";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Icon } from "@/components/layout/icons";
+import { PipelineStages } from "@/components/scan/PipelineStages";
 import { api, errorMessage } from "@/lib/api";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import type {
@@ -516,9 +517,12 @@ export default function ScanComparePage() {
         )}
       </Card>
 
+      {isSubmitting ? <PipelineStages pipelineKind="comparison" consentGiven={false} isRunning /> : null}
+
       {/* Results */}
       {result ? (
         <div className="space-y-6" data-testid="compare-result">
+          <PipelineStages pipelineKind="comparison" consentGiven={false} />
           <div className="grid gap-5 lg:grid-cols-2">
             <SideCard side={result.a} label={t("scan.compare.sideA")} titleKey="scan.compare.textALabel" />
             <SideCard side={result.b} label={t("scan.compare.sideB")} titleKey="scan.compare.textBLabel" />

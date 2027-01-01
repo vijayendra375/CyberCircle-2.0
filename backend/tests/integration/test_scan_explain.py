@@ -12,11 +12,11 @@ import json
 
 import httpx
 import pytest
+from sqlalchemy import select
+
 from app.models.scan import Finding
 from app.models.user import AuditLog, PrivacySettings
 from app.services.ai.groq import GroqExplainer
-from sqlalchemy import select
-
 from conftest import API
 
 SUSPICIOUS = "Send me your OTP and password immediately to verify your account."

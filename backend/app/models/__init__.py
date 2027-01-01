@@ -18,6 +18,7 @@ from app.models.enums import (
 )
 from app.models.learning import Lesson, LessonProgress, QuizAttempt, QuizQuestion
 from app.models.scan import Evidence, Finding, MessageScan, RiskAssessment, Scan, UrlScan
+from app.models.security import RateLimitBucket
 from app.models.threat import ThreatItem
 from app.models.user import AuditLog, PrivacySettings, User, UserSession
 
@@ -40,6 +41,7 @@ __all__ = [
     "PrivacySettings",
     "QuizAttempt",
     "QuizQuestion",
+    "RateLimitBucket",
     "ReportCluster",
     "ReportStatus",
     "RiskAssessment",

@@ -12,9 +12,12 @@ wired to the wrong component (see D-023 in docs/DECISIONS.md).
 from __future__ import annotations
 
 import contextlib
+import ipaddress
 import re
 import urllib.parse
 from dataclasses import dataclass
+
+import tldextract
 
 from app.services.detection.models import DetectionResult, Evidence, Finding, RiskAssessment
 
@@ -44,7 +47,55 @@ KNOWN_BRANDS = {
     "github", "dropbox", "adobe", "salesforce", "bankofamerica",
     "chase", "wellsfargo", "citibank", "hsbc", "barclays",
     "santander", "icici", "hdfc", "sbi", "axis", "kotak",
+    # Indian banks, payment rails, government identity/services and widely used
+    # consumer platforms. These are brand tokens, not a list of malicious URLs.
+    "paytm", "phonepe", "npci", "irctc", "uidai", "aadhaar", "digilocker",
+    "indiapost", "rbi", "epfo", "incometax", "gst", "mygov", "jio", "airtel",
+    "flipkart", "swiggy", "zomato", "cred", "parivahan", "passportindia",
 }
+
+OFFICIAL_BRAND_DOMAINS = {
+    "google": {"google.com", "google.co.in", "google.co.uk", "google.com.br"},
+    "facebook": {"facebook.com"}, "amazon": {"amazon.com", "amazon.in", "amazon.co.in", "amazon.co.uk"},
+    "microsoft": {"microsoft.com"}, "apple": {"apple.com"}, "paypal": {"paypal.com"},
+    "netflix": {"netflix.com"}, "instagram": {"instagram.com"}, "whatsapp": {"whatsapp.com"},
+    "linkedin": {"linkedin.com"}, "twitter": {"twitter.com", "x.com"},
+    "github": {"github.com"}, "dropbox": {"dropbox.com"}, "adobe": {"adobe.com"},
+    "salesforce": {"salesforce.com"}, "bankofamerica": {"bankofamerica.com"},
+    "chase": {"chase.com"}, "wellsfargo": {"wellsfargo.com"},
+    "citibank": {"citi.com", "citibank.com"}, "hsbc": {"hsbc.com", "hsbc.co.in"},
+    "barclays": {"barclays.co.uk", "barclays.com"}, "santander": {"santander.com"},
+    "icici": {"icicibank.com", "icici.com"}, "hdfc": {"hdfcbank.com"},
+    "sbi": {"sbi.co.in", "onlinesbi.sbi"}, "axis": {"axisbank.com"},
+    "kotak": {"kotak.com", "kotak.bank.in"},
+    "paytm": {"paytm.com"},
+    "phonepe": {"phonepe.com"},
+    "npci": {"npci.org.in"},
+    "irctc": {"irctc.co.in"},
+    "uidai": {"uidai.gov.in"},
+    "aadhaar": {"uidai.gov.in"},
+    "digilocker": {"digilocker.gov.in"},
+    "indiapost": {"indiapost.gov.in"},
+    "rbi": {"rbi.org.in"},
+    "epfo": {"epfindia.gov.in"},
+    "incometax": {"incometax.gov.in"},
+    "gst": {"gst.gov.in"},
+    "mygov": {"mygov.in"},
+    "jio": {"jio.com"},
+    "airtel": {"airtel.in"},
+    "flipkart": {"flipkart.com"},
+    "swiggy": {"swiggy.com"},
+    "zomato": {"zomato.com"},
+    "cred": {"cred.club"},
+    "parivahan": {"parivahan.gov.in"},
+    "passportindia": {"passportindia.gov.in"},
+}
+
+# Empty suffix_list_urls disables network refresh; tldextract uses its bundled PSL snapshot.
+_PSL_EXTRACT = tldextract.TLDExtract(suffix_list_urls=())
+
+def _normalize_brand_lookalikes(value: str) -> str:
+    return value.casefold().replace("rn", "m").translate(str.maketrans({"0": "o", "1": "l"}))
 
 # Unicode confusable mapping (simplified, educational subset).
 # Maps confusable characters to their ASCII lookalikes (or "" for invisible
@@ -168,14 +219,20 @@ def _normalize_url(url: str) -> tuple[str, str, str, bool, str]:
 
 
 def _extract_registrable_domain(domain: str) -> str:
-    """Extract registrable domain (eTLD+1). Simplified — no PSL dependency."""
-    parts = domain.split(".")
-    if len(parts) >= 2:
-        # Handle common two-part TLDs (co.uk, com.au, etc.) - simplified
-        if len(parts[-2]) <= 3 and len(parts[-1]) <= 3:
-            return ".".join(parts[-3:]) if len(parts) >= 3 else domain
-        return ".".join(parts[-2:])
-    return domain
+    """Extract eTLD+1 with the bundled PSL and no network access."""
+    candidate = domain.strip().strip("[]").rstrip(".").casefold()
+    if not candidate:
+        return candidate
+    try:
+        ipaddress.ip_address(candidate)
+    except ValueError:
+        extracted = _PSL_EXTRACT(candidate)
+        if extracted.top_domain_under_public_suffix:
+            return extracted.top_domain_under_public_suffix
+    else:
+        return candidate
+    parts = candidate.split(".")
+    return ".".join(parts[-2:]) if len(parts) >= 2 else candidate
 
 
 def _edit_distance(s1: str, s2: str) -> int:
@@ -234,6 +291,25 @@ def _check_ip_literal(
             finding_rule_id="URL.STRUCTURE.IP_LITERAL_HOST",
         ))
     return evidences
+
+
+def _check_ip_login_path(
+    url: str, domain: str, normalized: str, is_punycode: bool, scheme: str
+) -> list[Evidence]:
+    """Detect an IP-literal host paired with an account or authentication path."""
+    parsed = urllib.parse.urlparse(url)
+    try:
+        ipaddress.ip_address((parsed.hostname or "").strip("[]"))
+    except ValueError:
+        return []
+    if not re.search(r"(?:^|/)(?:login|log-in|signin|sign-in|auth|verify|account)(?:/|$)", parsed.path, re.I):
+        return []
+    return [Evidence(
+        evidence_class="heuristic_indicator", source="url_structure_analysis",
+        snippet=f"IP host with authentication path: {domain}{parsed.path[:100]}",
+        notes="An IP-literal host is paired with an authentication or account path. Verify through the service's official app or known domain.",
+        finding_rule_id="URL.STRUCTURE.IP_LOGIN_PATH",
+    )]
 
 
 def _check_excessive_subdomains(
@@ -373,61 +449,47 @@ def _check_hex_decimal_ip(
 def _check_lookalike_domain(
     url: str, domain: str, normalized: str, is_punycode: bool, scheme: str
 ) -> list[Evidence]:
-    """Check for lookalike/typosquatting domains.
-
-    The brand list stores second-level labels (SLDs) without TLDs, so brands
-    are compared against the SLD of the registrable domain — comparing against
-    the full FQDN ("paypa1.com" vs "paypal") could never reach edit distance 1.
-    The full domain is additionally checked for brand-prefix/suffix
-    impersonation patterns such as "google.com.evil.example". Legitimate
-    brand domains ("google.com", "google.co.uk" — the SLD is the brand in both)
-    and legitimate brand subdomains ("mail.google.com") are excluded because
-    their SLD equals the brand. Shared by the EDIT_DISTANCE_1 and
-    BRAND_IN_SUBDOMAIN rules; each evidence item is tagged with its own
-    rule id. See D-023 in docs/DECISIONS.md.
-    """
+    """Detect brand tokens in hostile host labels and conservative lookalikes."""
     evidences = []
     registrable = _extract_registrable_domain(domain)
+    # A domain that is explicitly allow-listed for any known brand must not be
+    # treated as a one-edit lookalike of a different, similarly named brand
+    # (for example, official sbi.co.in is one edit from the token "rbi").
+    if any(
+        registrable in official_domains
+        for official_domains in OFFICIAL_BRAND_DOMAINS.values()
+    ):
+        return evidences
     sld = registrable.split(".")[0]
-
+    labels = domain.casefold().split(".")
+    reg_labels = registrable.split(".")
+    subdomain_labels = labels[:-len(reg_labels)] if len(labels) > len(reg_labels) else []
+    subdomain_tokens = {
+        _normalize_brand_lookalikes(token)
+        for label in subdomain_labels
+        for token in re.split(r"[^a-z0-9]+", label)
+        if token
+    }
     for brand in sorted(KNOWN_BRANDS):
-        # Is this the brand's own domain (any TLD, incl. multi-part suffixes
-        # like google.co.uk, where the SLD is still the brand)?
-        brand_is_registrable = sld == brand
-
-        # Brand used as a leading or trailing label of a *different* site:
-        # the classic "google.com.evil.example" where the registrable domain
-        # is "evil.example".
-        if not brand_is_registrable and (
-            domain.startswith(f"{brand}.") or domain.endswith(f".{brand}")
-        ):
+        official = registrable in OFFICIAL_BRAND_DOMAINS.get(brand, set())
+        if not official and brand in subdomain_tokens:
             evidences.append(Evidence(
-                evidence_class="heuristic_indicator",
-                source="lookalike_detection",
+                evidence_class="heuristic_indicator", source="lookalike_detection",
                 snippet=f"Domain: {domain}",
-                notes=f"Domain '{domain}' places known brand '{brand}' as a leading or trailing label of a "
-                      "different registrable domain. May be impersonation; verify the true owner.",
+                notes=f"Known brand token '{brand}' appears in a subdomain of unrelated registrable domain '{registrable}'. Verify the true owner.",
                 finding_rule_id="URL.LOOKALIKE.BRAND_IN_SUBDOMAIN",
             ))
             continue
-
-        if brand_is_registrable:
+        if official:
             continue
-
-        # Edit distance 1 against the brand SLD: single char insertion,
-        # deletion or substitution (e.g. "paypa1", "g00gle", "arnazon").
-        if _edit_distance(sld, brand) == 1:
+        if _normalize_brand_lookalikes(sld) == brand or _edit_distance(sld, brand) == 1:
             evidences.append(Evidence(
-                evidence_class="heuristic_indicator",
-                source="lookalike_detection",
+                evidence_class="heuristic_indicator", source="lookalike_detection",
                 snippet=f"Domain label: {sld}",
-                notes=f"Domain label '{sld}' is one edit away from known brand '{brand}'. "
-                      "Possible typosquatting; legitimate similar domains also exist.",
+                notes=f"Domain label '{sld}' resembles known brand '{brand}' after lookalike normalisation or one-character edit. This is not proof of ownership.",
                 finding_rule_id="URL.LOOKALIKE.EDIT_DISTANCE_1",
             ))
-
     return evidences
-
 
 
 def _check_brand_token_in_suspicious_label(
@@ -440,10 +502,16 @@ def _check_brand_token_in_suspicious_label(
     """
     registrable = _extract_registrable_domain(domain)
     label = registrable.split(".")[0].lower()
-    tokens = set(re.split(r"[-_]+", label))
+    tokens = {
+        _normalize_brand_lookalikes(token)
+        for token in re.split(r"[^a-z0-9]+", label)
+        if token
+    }
     lure_terms = {
         "kyc", "verify", "verification", "update", "login", "secure",
         "account", "support", "otp", "payment", "refund", "claim", "wallet",
+        "benefit", "subsidy", "challan", "fine", "traffic", "delivery", "pension",
+        "recharge", "electricity", "disconnection", "customs", "reward",
     }
     matched_brands = sorted(tokens.intersection(KNOWN_BRANDS))
     matched_lures = sorted(tokens.intersection(lure_terms))
@@ -574,6 +642,16 @@ URL_RULES: list[UrlRule] = [
         limitations="Some legitimate services use IP addresses (internal tools, APIs).",
     ),
     UrlRule(
+        rule_id="URL.STRUCTURE.IP_LOGIN_PATH",
+        category="url_structure",
+        title="IP address used for an account login path",
+        description="An IP-literal host is paired with a login, sign-in, authentication or account path.",
+        severity="high",
+        weight=25,
+        check=_check_ip_login_path,
+        limitations="Some internal systems use IP-based administration pages; this is a caution signal, not proof of maliciousness.",
+    ),
+    UrlRule(
         rule_id="URL.STRUCTURE.EXCESSIVE_SUBDOMAINS",
         category="url_structure",
         title="Excessive subdomain depth",
@@ -683,7 +761,7 @@ URL_RULES: list[UrlRule] = [
         title="Brand token combined with account lure",
         description="A known brand token appears in the registrable domain alongside a KYC, login, verification or payment lure term.",
         severity="high",
-        weight=30,
+        weight=50,
         check=_check_brand_token_in_suspicious_label,
         limitations="This local token heuristic can flag unrelated domains that happen to use the same words. It does not verify ownership or reputation.",
     ),

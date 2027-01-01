@@ -1,8 +1,8 @@
 """Integration tests: Personal Safety Profile (feature 3)."""
 
-from app.models.user import AuditLog
 from sqlalchemy import func, select
 
+from app.models.user import AuditLog
 from conftest import API, STUDENT_EMAIL
 
 

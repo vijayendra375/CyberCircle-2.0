@@ -344,12 +344,14 @@ export interface ScanGraph {
 
 export interface MessageScanCreate {
   text: string;
+  ai_analysis_consent?: boolean;
   // English-only product (D-024): the API records language "en" by default;
   // there is no language input any more.
 }
 
 export interface UrlScanCreate {
   url: string;
+  ai_analysis_consent?: boolean;
 }
 
 export interface ScanCreateResponse {
@@ -359,6 +361,26 @@ export interface ScanCreateResponse {
   risk_level: RiskLevel;
   confidence: number;
   message: string;
+}
+
+export interface DemoScanFinding {
+  rule_id: string;
+  category: FindingCategory;
+  title: string;
+  description: string;
+  severity: Severity;
+  weight: number;
+}
+
+export interface DemoScanResult {
+  kind: ScanKind;
+  ai_explanation: string | null;
+  ai_status: AiStatus;
+  risk_score: number;
+  risk_level: RiskLevel;
+  confidence: number;
+  explanation: string;
+  findings: DemoScanFinding[];
 }
 
 export interface CompareMessagesRequest {

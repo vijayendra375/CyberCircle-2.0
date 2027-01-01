@@ -214,12 +214,10 @@ class GroqExplainer:
         except (ValueError, KeyError, IndexError, TypeError):
             return AiExplanationFailed(status=STATUS_FAILED, message="malformed_response_envelope")
 
-        # Some Groq models may return content=null with reasoning_content
-        # instead of structured JSON in content. Try content first, then
-        # reasoning_content as a fallback. Never log raw response bodies.
+        # Never surface provider reasoning fields to users. Only the final
+        # assistant content is eligible for schema validation; absent content
+        # takes the deterministic fallback path.
         content = message.get("content")
-        if content is None:
-            content = message.get("reasoning_content")
 
         # Extract JSON from content (may be plain text or markdown-wrapped).
         extracted = _extract_json(content)

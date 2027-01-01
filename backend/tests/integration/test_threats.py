@@ -11,12 +11,12 @@ from datetime import timedelta
 
 import httpx
 import pytest
+from sqlalchemy import func, select
+
 from app.core.time import utcnow
 from app.models.enums import Freshness
 from app.models.threat import ThreatItem
 from app.services import threat_feeds
-from sqlalchemy import func, select
-
 from conftest import API, make_settings
 
 FEED_URL = "https://feed.example.test/items.json"

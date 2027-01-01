@@ -8,10 +8,10 @@ Security-critical invariants under test:
 """
 
 import pytest
-from app.models.enums import Language
-from app.models.learning import Lesson, QuizAttempt, QuizQuestion
 from sqlalchemy import select
 
+from app.models.enums import Language
+from app.models.learning import Lesson, QuizAttempt, QuizQuestion
 from conftest import API
 
 

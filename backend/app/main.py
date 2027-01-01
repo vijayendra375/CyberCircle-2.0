@@ -17,6 +17,7 @@ from app.core.middleware import (
     CSRFMiddleware,
     RateLimitMiddleware,
     RequestContextMiddleware,
+    RequestSizeLimitMiddleware,
     SecurityHeadersMiddleware,
 )
 from app.core.ratelimit import SlidingWindowLimiter
@@ -136,6 +137,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # add_middleware: the last one added is the outermost.
     app.add_middleware(RateLimitMiddleware)
     app.add_middleware(CSRFMiddleware)
+    app.add_middleware(
+        RequestSizeLimitMiddleware, max_body_bytes=settings.max_request_body_bytes
+    )
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(

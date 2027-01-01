@@ -14,7 +14,6 @@ from app.services.ai.groq import AiExplanationFailed, AiExplanationOk
 from app.services.safety_assistant.service import SafetyAssistant
 from app.services.safety_assistant.topics import TOPICS, validate_topic
 from app.services.safety_assistant.utils import build_redacted_context
-
 from conftest import API, STUDENT_EMAIL, STUDENT_PASSWORD
 
 # --------------------------------------------------------------------------- #
@@ -248,8 +247,8 @@ def test_safety_assistant_no_attribute_error_for_daily_limit():
     # These attributes must exist on Settings:
     assert hasattr(settings, "ai_daily_request_limit"), "Settings must have ai_daily_request_limit"
     assert hasattr(settings, "ai_user_hourly_limit"), "Settings must have ai_user_hourly_limit"
-    assert settings.ai_daily_request_limit == 200
-    assert settings.ai_user_hourly_limit == 20
+    assert settings.ai_daily_request_limit == 100
+    assert settings.ai_user_hourly_limit == 10
 
     # Verify there is no attribute named ai_daily_limit anywhere:
     assert not hasattr(settings, "ai_daily_limit"), (
@@ -332,8 +331,9 @@ def test_safety_assistant_api_endpoint_unavailable(client):
 
 
 def test_safety_assistant_request_schema_rejects_extra_fields():
-    from app.services.safety_assistant.schemas import SafetyAssistantRequest
     from pydantic import ValidationError
+
+    from app.services.safety_assistant.schemas import SafetyAssistantRequest
 
     try:
         SafetyAssistantRequest(
@@ -347,8 +347,9 @@ def test_safety_assistant_request_schema_rejects_extra_fields():
 
 
 def test_safety_assistant_request_schema_rejects_long_question():
-    from app.services.safety_assistant.schemas import SafetyAssistantRequest
     from pydantic import ValidationError
+
+    from app.services.safety_assistant.schemas import SafetyAssistantRequest
 
     try:
         SafetyAssistantRequest(question="x" * 1001)

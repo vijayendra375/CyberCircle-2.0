@@ -6,6 +6,10 @@ import { I18nProvider } from "@/lib/i18n";
 
 import "./globals.css";
 
+// Nonce-based CSP requires request-time rendering so framework scripts receive
+// the same per-request nonce that proxy.ts places in the response policy.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: {
     default: "CyberCircle 2.0",

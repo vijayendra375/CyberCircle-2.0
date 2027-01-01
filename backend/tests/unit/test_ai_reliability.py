@@ -6,6 +6,7 @@ All timing is injectable, so these tests are instant and deterministic.
 from datetime import UTC, datetime, timedelta
 
 import pytest
+
 from app.ai.reliability import (
     CircuitBreaker,
     RequestCaps,

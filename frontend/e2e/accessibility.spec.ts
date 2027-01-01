@@ -95,3 +95,43 @@ test.describe("accessibility: unauthenticated pages", () => {
     });
   }
 });
+
+test.describe("mobile layout and keyboard accessibility", () => {
+  for (const route of ["/", "/scan/message", "/scan/url", "/academy", "/profile"]) {
+    test(`mobile document has no horizontal overflow on ${route}`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== "mobile-chromium", "mobile viewport regression");
+      await page.goto(route);
+      const dimensions = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
+      expect(dimensions.scroll, `document overflow on ${route}`).toBeLessThanOrEqual(dimensions.client + 1);
+    });
+  }
+  test("mobile buttons and form controls meet 24px minimum target dimensions", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile-chromium", "mobile viewport regression");
+    await page.goto("/scan/message");
+    const undersized = await page.locator("button, input, select, textarea, [role=button]").evaluateAll((elements) => elements.filter((element) => {
+      const rect = element.getBoundingClientRect(); const style = getComputedStyle(element);
+      return style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0 && (rect.width < 24 || rect.height < 24);
+    }).map((element) => ({ tag: element.tagName.toLowerCase(), width: Math.round(element.getBoundingClientRect().width), height: Math.round(element.getBoundingClientRect().height) })));
+    expect(undersized).toEqual([]);
+  });
+  test("keyboard Tab reaches a visible interactive element", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile-chromium", "mobile viewport regression");
+    await page.goto("/scan/message");
+    let visibleFocus = false;
+    // A mobile viewport can expose a longer focus sequence (for example,
+    // skip links and responsive navigation). Walk a bounded number of Tab
+    // stops rather than assuming the first stop is the page's main control.
+    for (let stop = 0; stop < 12 && !visibleFocus; stop += 1) {
+      await page.keyboard.press("Tab");
+      visibleFocus = await page.evaluate(() => {
+        const element = document.activeElement;
+        if (!(element instanceof HTMLElement) || element === document.body) return false;
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none";
+      });
+    }
+    expect(visibleFocus, "Tab should reach a visible focusable control within 12 stops").toBe(true);
+  });
+});
+

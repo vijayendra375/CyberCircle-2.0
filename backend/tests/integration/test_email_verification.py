@@ -15,6 +15,9 @@ import os
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
 import app.api.v1.auth as auth_api
 from app import models  # noqa: F401  (registers tables)
 from app.core.config import Settings
@@ -29,8 +32,6 @@ from app.services.email import (
     SmtpEmailSender,
     build_email_sender,
 )
-from fastapi.testclient import TestClient
-from sqlalchemy import select
 
 _DEFAULT_GET_EMAIL_SENDER = auth_api._get_email_sender
 
@@ -95,7 +96,7 @@ def test_register_returns_pending_and_unverified_login_is_rejected(tmp_path):
 
     unique = f"{os.getpid()}-{uuid.uuid4().hex[:6]}"
     email = f"reg-{unique}@example.org"
-    password = "RegPass!2026"
+    password = "registration passphrase 2026"
 
     with TestClient(application) as http:
         reg = http.post(
@@ -133,7 +134,7 @@ def test_duplicate_email_is_generic_202(tmp_path):
     application = _app_with_db(db_path, sender)
 
     email = f"dup-{os.getpid()}@example.org"
-    password = "DupPass!2026"
+    password = "duplicate registration passphrase 2026"
 
     with TestClient(application) as http:
         first = http.post(
@@ -159,7 +160,7 @@ def test_valid_verification_then_login(tmp_path):
     application = _app_with_db(db_path, sender)
 
     email = f"ver-{os.getpid()}@example.org"
-    password = "VerPass!2026"
+    password = "verification flow passphrase 2026"
 
     with TestClient(application) as http:
         reg = http.post(
@@ -192,7 +193,7 @@ def test_expired_token_is_rejected(tmp_path):
     application = _app_with_db(db_path, sender)
 
     email = f"exp-{os.getpid()}@example.org"
-    password = "ExpPass!2026"
+    password = "expiry verification passphrase 2026"
 
     with TestClient(application) as http:
         reg = http.post(
@@ -279,7 +280,7 @@ def test_verified_user_can_login_after_restart(tmp_path):
     application = _app_with_db(db_path)
 
     email = f"rs-{os.getpid()}@example.org"
-    password = "RsPass!2026"
+    password = "restart verification passphrase 2026"
 
     # Register + verify in the first app instance.
     sender = RecordingSender()
@@ -472,3 +473,37 @@ def test_smtp_sender_handles_network_errors_without_leaking_token(monkeypatch):
     assert result.provider == "smtp"
     assert "sensitive-token" not in result.message
     assert "network details" not in result.message
+
+def test_email_provider_exception_keeps_registration_pending_response_generic(tmp_path):
+    class BrokenSender(EmailSender):
+        def send_verification_email(self, to_email: str, token: str) -> EmailSendResult:
+            raise RuntimeError("provider internals must not reach the response")
+
+        def send_password_reset_email(self, to_email: str, token: str) -> EmailSendResult:
+            raise RuntimeError("provider internals must not reach the response")
+
+    db_path = os.path.join(str(tmp_path), "provider-error.db")
+    application = _app_with_db(db_path, BrokenSender())
+    email = f"provider-{os.getpid()}@example.org"
+    with TestClient(application) as http:
+        response = http.post(
+            f"{API}/auth/register",
+            json={
+                "email": email,
+                "password": "provider failure passphrase 2026",
+                "display_name": "Provider Test",
+            },
+        )
+    assert response.status_code == 202
+    assert response.json()["delivery_status"] == "unknown"
+    assert "provider internals" not in response.text
+    with application.state.db.session() as db:
+        user = db.scalar(select(User).where(User.email == email))
+        delivery = db.scalar(
+            select(AuditLog).where(AuditLog.action == "auth.verification_delivery")
+        )
+        assert user is not None and user.is_verified is False
+        assert delivery is not None
+        assert delivery.detail == {"delivery_attempted": False, "provider": "unknown"}
+    application.state.db.dispose()
+

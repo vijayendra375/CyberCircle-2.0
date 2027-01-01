@@ -49,13 +49,18 @@ a write per request window (mitigated by sliding `last_seen_at` update throttle)
 Production IdP/HTTPS/MFA explicitly out of scope and recorded as limitation.
 
 ### D-005 — Custom rate limiter instead of `slowapi`
-**Status:** accepted · 2026-12-19
-**Context:** `slowapi` latest is 0.1.10 (stale, pulls `limits`); FastAPI 0.168
-compatibility unverified; requirement is modest (per-route sliding window).
-**Decision:** ~60-line in-memory sliding-window middleware in `core/ratelimit.py`,
-keyed by (route class, hashed IP), audit-logged denials, `Retry-After` header.
-**Consequences:** Per-process only — documented limitation for multi-instance
-deployment; trivially unit-testable; no stale dependency risk.
+**Status:** accepted · revised 2026-12-26
+**Context:** `slowapi` latest is 0.1.10 (stale, pulls `limits`); the application
+needs per-route request limits and progressive login lockout.
+**Decision:** Production uses atomic PostgreSQL upserts in `rate_limit_buckets`
+for shared fixed-window route counters and durable account+client / client-global
+login lockouts, and global-daily / per-user-hourly AI quota reservations. Keys
+are SHA-256 hashed before storage. Development and tests retain the in-memory
+sliding-window implementation for deterministic isolation.
+**Consequences:** Production requires migration `c3d4e5f6a7b8`; if the shared
+database control cannot be reached, unsafe requests fail closed with HTTP 503.
+The production counter is fixed-window (not sliding-window), and database
+availability/connection capacity are now part of the request security path.
 
 ### D-006 — Deterministic-first detection and scoring
 **Status:** accepted · 2026-12-19
@@ -523,3 +528,156 @@ credentials or raw transport errors.
 a resend path. A successful SMTP handoff means provider acceptance, not guaranteed
 inbox delivery. This change requires backend/frontend regression tests and a
 deployed end-to-end verification before release.
+
+---
+
+## D-031 — Offline public-suffix parsing and embedded-link analysis
+
+**Status:** accepted — 2026-12-26
+
+**Context:** URL registrable-domain extraction used a simplified suffix-length
+heuristic, and message scans did not aggregate structural indicators from
+embedded links.
+
+**Decision:** Use `tldextract` with `suffix_list_urls=()` so its bundled Public
+Suffix List is used without network refresh. Submitted URLs remain strings:
+no DNS lookup, HTTP request, redirect following, browser opening or execution.
+Message analysis inspects at most ten HTTP(S)/`www.` links and adds URL findings
+to deterministic message results. Contact-number detection is informational
+only and redacts the number from evidence. AI cannot change scores.
+
+**Consequences:** Add tests for multi-label suffixes, lookalikes, IP login paths,
+embedded URLs and privacy-preserving phone-number signals. The curated official
+domain map is finite; it is not a reputation or ownership service.
+
+## D-032 — Fail-closed Vercel preview configuration
+
+**Status:** accepted — 2026-12-26
+
+**Context:** Vercel metadata showed production database, signing, SMTP and Groq
+variables assigned to preview. The frontend preview API base also had a
+production-target fallback.
+
+**Decision:** Preview backend runtime selects dedicated database, signing
+secret and CORS origins, and never inherits production SMTP or Groq credentials.
+Frontend preview builds require an explicit preview API proxy and reject the
+production backend hostname. Missing preview database, secret or CORS settings
+fail closed.
+
+**Consequences:** Vercel preview requires `PREVIEW_DATABASE_URL`,
+`PREVIEW_SECRET_KEY`, `PREVIEW_CORS_ORIGINS`, and a matching frontend
+`NEXT_PUBLIC_API_BASE_URL`. Preview SMTP/Groq integrations are disabled unless
+preview-only credentials are configured. This code change does not alter Vercel
+settings or provision a preview database.
+
+
+## D-033 — Zero-cost isolated preview strategy (2026-12-26)
+
+**Decision:** Do not create a Supabase development branch or enable any paid compute for preview. Use a separate free-tier Supabase project for isolated preview data, and keep preview configuration fail-closed until its own database URL, signing secret, and CORS origins are securely configured. Never point preview at production data or reuse production secrets.
+
+**Constraints:** Free-tier projects may pause under inactivity and have quotas; this is a hackathon/demo constraint, not an always-on production guarantee. Do not claim zero-cost indefinitely without checking current provider limits and usage.
+
+**Status:** A separate free-tier preview project is provisioned. Credential handoff to Vercel and live preview validation remain pending.
+
+
+## D-034 — Enforced nonce-based Content Security Policy
+
+**Status:** implemented in release branch; browser verification pending — 2026-12-27
+
+**Context:** The previous static CSP was report-only and allowed unsafe inline
+scripts. That did not provide meaningful script-injection protection.
+
+**Decision:** Generate a fresh cryptographic nonce in the Next.js 16 Proxy for
+each HTML request. Send the enforcing Content-Security-Policy header on both
+the forwarded request and response so Next.js can attach the nonce to its
+rendered scripts. Production script execution is nonce-based with
+strict-dynamic and does not allow unsafe-inline. Development alone permits
+unsafe-eval for the dev runtime. React Flow style attributes are allowed
+separately through style-src-attr; style elements still require the nonce.
+The policy denies objects, framing, and untrusted base/form destinations.
+
+**Verification:** Playwright checks that the enforcing header is present,
+report-only is absent, inline scripts carry the request nonce, and a reload
+receives a different nonce. The full browser suite and production build must
+pass before this policy is considered verified. CSP reports/violations must
+still be reviewed after a real deployment.
+
+## D-035 - Separate indicator detection from risk escalation metrics
+
+**Status:** accepted - 2027-01-01
+
+**Context:** The synthetic URL fixture set contains single-signal cases such as
+known shorteners, IP-literal hosts, suspicious TLDs, hexadecimal IP hosts and
+deep subdomains. These correctly produce deterministic findings but their
+individual weights are below the product's Medium threshold of 25. Treating
+every such case as a detector miss conflated finding generation with risk
+escalation and encouraged unsafe weight inflation.
+
+**Decision:** Report **any-indicator recall** separately from
+**medium-or-higher recall**. Keep the 0.99 recall guard on any-indicator
+detection, and keep the 0.10 false-positive guard on medium-or-higher
+escalation. Also report any-indicator FPR as an ungated diagnostic, preserve
+per-category coverage assertions, and list every suspicious fixture below the
+Medium threshold with its score and observed categories. Do not increase
+single-signal URL weights solely to satisfy medium-or-higher recall.
+
+**Consequences:** The evaluator distinguishes whether the engine found an
+indicator from whether the evidence justified a Medium risk level. No runtime
+scoring weights, threshold, score formula, or persisted scoring version changes
+under this decision. Synthetic results remain regression indicators, not
+real-world accuracy claims.
+
+
+## D-036 — Expand task, internship and OTP-return scam detection
+
+**Status:** accepted — 2027-01-01
+
+**Context:** The detector needed explicit coverage for paid task offers that
+move users to private messaging platforms, internship offers that demand
+refundable deposits or onboarding fees, and requests to return verification
+codes allegedly sent by mistake. Broad keyword matching would also flag
+legitimate school groups, internship notices and genuine OTP notifications.
+
+**Decision:** Add a bounded multi-cue task-platform rule requiring earning,
+task/review and Telegram/WhatsApp signals together. Extend the existing job
+upfront-fee rule to internship and intern terminology plus deposit/fee
+language. Recognize generic verification/login/security codes and accidental
+delivery/return wording, while preserving the existing credential-request
+context gate and safety-context contradiction guard. Add ten synthetic
+positive and ten benign controls for each family.
+
+**Consequences:** The new task-platform rule uses the existing high-severity
+30-point weight and the scoring version advances to 1.2. These are
+deterministic indicators, not proof of fraud. Synthetic tests are regression
+checks only; they do not establish real-world precision or recall. Submitted
+URLs remain string-only and are never fetched or resolved.
+
+
+## D-037 — Keep bare one-time-code notices below Medium risk
+
+**Status:** accepted — 2027-01-01
+
+**Context:** Exact-head CI exposed false positives where genuine one-time-code
+notices and explicit warnings were assigned Medium risk solely because they
+mentioned an OTP or verification code. At the same time, direct requests to
+share or forward a code must remain detectable.
+
+**Decision:** Treat a bare OTP/one-time-code/PIN mention as an informational
+low-severity indicator (8 points). Keep direct disclosure requests in the
+separate credential-request rule at Medium-or-higher weight, and explicitly
+cover requests to share a code after an accidental-number pretext. Broaden
+task-platform matching only to common inflections of earning, payment, liking
+and review language while still requiring a messaging-platform cue.
+
+**Consequences:** Scoring version remains 1.2, whose pre-release rules now
+include this false-positive correction. Synthetic regression cases verify
+both the suspicious request and benign notice paths. No real-world accuracy
+claim is implied.
+
+
+### D-037 — Conservative phishing-family coverage expansion
+- **Status:** Accepted
+- **Date:** 2027-01-01
+- **Decision:** Add narrowly scoped message indicators for bank PAN/KYC account pressure, bank security-restore login requests, courier address-verification links, government refund identity-verification links, and telecom suspension-link pressure. Keep each new rule medium-weight and require combinations of context terms rather than isolated keywords.
+- **Rationale:** Development diagnostics exposed coverage gaps in several message families, but the source-reported corpus contains ambiguous and potentially legitimate notifications. Broad keyword matching or lowering global risk thresholds would increase false positives. Add bounded patterns with benign regression controls instead.
+- **Guardrails:** Rules are indicators only; verify through official channels; do not fetch submitted URLs; Groq remains explanatory and cannot alter deterministic risk.

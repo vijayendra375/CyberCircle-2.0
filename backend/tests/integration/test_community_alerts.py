@@ -11,10 +11,10 @@ dashboard.
 import json
 from datetime import timedelta
 
-from app.core.time import utcnow
-from app.models.community import CommunityAlert
 from sqlalchemy import select
 
+from app.core.time import utcnow
+from app.models.community import CommunityAlert
 from conftest import API
 
 

@@ -26,7 +26,7 @@ AI prompt injection.
 | 6 | XSS prevention | React escaping by default; no `dangerouslySetInnerHTML` except sanitized markdown renderer (allowlist); CSP header (§5); URL findings never rendered as live links | security: stored-XSS payload via message text/lesson content → rendered inert; Vitest + Playwright assertions |
 | 7 | Parameterized DB operations | SQLAlchemy 2.x ORM / Core only; zero raw SQL strings; Alembic-managed schema | ruff/custom lint rule banning `text(` outside migrations; security test: `' OR 1=1--` style inputs harmless |
 | 8 | Server-side validation | Pydantic schemas on every endpoint (type, length, enum, charset limits: message ≤ 10 000 chars, URL ≤ 2 048); UI validation is UX-only, never trusted | integration: 422 envelope for malformed/oversized/empty inputs |
-| 9 | Rate limiting | Custom sliding-window limiter (D-005): auth 10/min, scans 30/min, community submit 10/min, quiz submit 60/min per (route class, IP hash); audit-logged denials; `Retry-After` header | integration: burst → 429; window recovery |
+| 9 | Rate limiting | Custom sliding-window limiter: auth 300/min per IP; authenticated scans 30/min per user plus a 1,200/min shared-IP ceiling; public demo 300/min per IP; community submit 10/min and quiz submit 60/min per IP; audit-logged denials; `Retry-After` header | integration: 200-user shared-NAT bursts plus abuse-ceiling checks |
 | 10 | Server-side secret management | `.env` gitignored; `.env.example` placeholders only; pydantic-settings; secrets never logged/serialized; CI-style grep check in Phase 8 | security: log-scrubber tests; repo scan for secret patterns |
 | 11 | Dependency security checks | `pip audit` / `npm audit` run each phase; pinned versions in lockfiles; Python 3.15 wheel verification at install | phase report includes audit output; critical/high vulns block completion |
 | 12 | HTTPS in deployed environments | `SESSION_COOKIE_SECURE` + HSTS middleware when `true`; dev runs HTTP on localhost only, documented | config test: secure flag propagates to Set-Cookie |
@@ -346,7 +346,7 @@ controls and closes the stale open items of §10/§11.
 - No independent penetration test or formal security audit (Phase 8).
 - Rate limiting, AI caps and breaker state are in-memory/single-process
   (D-005/D-028); multi-worker correctness NOT VERIFIED.
-- CSP is report-only; nonce-based enforcing policy is follow-up work.
+- Frontend CSP enforcement uses a per-request nonce; runtime browser verification on the deployed build remains required.
 - Live Groq provider behaviour NOT VERIFIED; no real calls made.
 - Cross-machine backup restore NOT VERIFIED; no WAL/continuous backup.
 - HTTPS/TLS termination, reverse-proxy deployment, process managers:

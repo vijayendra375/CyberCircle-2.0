@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from app.api.deps import AuthContext, get_auth, get_db
-from app.core.errors import NotFoundError
+from app.core.errors import NotFoundError, ValidationFailed
 from app.models.scan import Scan
 from app.schemas.academy import LearnMappingOut
 from app.schemas.scan import (
@@ -21,6 +21,7 @@ from app.schemas.scan import (
 )
 from app.services import academy as academy_service
 from app.services.ai import build_explainer, explain_scan
+from app.services.detection import analyze_message, analyze_url
 from app.services.graph import build_scan_graph
 from app.services.recommendations import Recommendation, recommendations_for
 from app.services.scan import (
@@ -52,6 +53,68 @@ def _recommendations_for(scan: Scan) -> list[Recommendation]:
     return recommendations_for(categories, any_contradicted=any_contradicted)
 
 
+# --- Public demo scans (no account, no persistence) ---
+
+def _demo_result_payload(result) -> dict:
+    """Return only safe, non-identifying result metadata for public demo scans.
+
+    Submitted text, URL query strings, evidence snippets, and extracted
+    parameters are deliberately excluded from the response and database.
+    """
+    return {
+        "kind": result.kind,
+        "risk_score": result.assessment.risk_score,
+        "risk_level": result.assessment.risk_level,
+        "confidence": result.assessment.confidence,
+        "explanation": result.assessment.explanation_text,
+        "ai_explanation": result.assessment.ai_explanation_text,
+        "ai_status": result.assessment.ai_status,
+        "findings": [
+            {
+                "rule_id": finding.rule_id,
+                "category": finding.category,
+                "title": finding.title,
+                "description": finding.description,
+                "severity": finding.severity,
+                "weight": finding.weight,
+            }
+            for finding in result.findings
+        ],
+    }
+
+
+@router.post("/demo/message")
+def demo_message_scan(payload: MessageScanCreate, db: Session = Depends(get_db)) -> dict:
+    """Run a no-login, non-persistent message scan; middleware rate-limits it."""
+    try:
+        result = analyze_message(payload.text, payload.language)
+        if payload.ai_analysis_consent:
+            from app.services.scan import _apply_groq_second_opinion
+            result = _apply_groq_second_opinion(result, "message", payload.text, db)
+            # Demo scans are not persisted, but their shared AI quota reservation
+            # must survive request teardown and be visible across instances.
+            db.commit()
+        return _demo_result_payload(result)
+    except ValueError as exc:
+        raise ValidationFailed(str(exc)) from exc
+
+
+@router.post("/demo/url")
+def demo_url_scan(payload: UrlScanCreate, db: Session = Depends(get_db)) -> dict:
+    """Run a no-login, non-persistent URL-string scan; never fetches the URL."""
+    try:
+        result = analyze_url(payload.url)
+        if payload.ai_analysis_consent:
+            from app.services.scan import _apply_groq_second_opinion
+            result = _apply_groq_second_opinion(result, "url", payload.url, db)
+            # Demo scans are not persisted, but their shared AI quota reservation
+            # must survive request teardown and be visible across instances.
+            db.commit()
+        return _demo_result_payload(result)
+    except ValueError as exc:
+        raise ValidationFailed(str(exc)) from exc
+
+
 # --- Scan creation ---
 
 @router.post("/message", response_model=ScanCreateResponse, status_code=201)
@@ -73,6 +136,7 @@ def create_message_scan_endpoint(
         user_id=ctx.user.id,
         text=payload.text,
         language=payload.language,
+        ai_analysis_consent=payload.ai_analysis_consent,
     )
     return ScanCreateResponse(
         scan_id=scan.id,
@@ -102,6 +166,7 @@ def create_url_scan_endpoint(
         db=db,
         user_id=ctx.user.id,
         url=payload.url,
+        ai_analysis_consent=payload.ai_analysis_consent,
     )
     return ScanCreateResponse(
         scan_id=scan.id,

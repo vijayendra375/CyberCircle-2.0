@@ -38,6 +38,10 @@ class EmailSender(Protocol):
     Implementations must not log or return the raw verification token.
     """
 
+    def send_password_reset_email(self, to_email: str, token: str) -> EmailSendResult:
+        """Send a password reset token without exposing it."""
+        ...
+
     def send_verification_email(self, to_email: str, token: str) -> EmailSendResult:
         """Send a verification email to ``to_email`` containing ``token``.
 
@@ -56,6 +60,9 @@ class NoopEmailSender:
     """
 
     provider = "none"
+
+    def send_password_reset_email(self, to_email: str, token: str) -> EmailSendResult:
+        return EmailSendResult(sent=False, provider="none", message="No email provider is configured.")
 
     def send_verification_email(self, to_email: str, token: str) -> EmailSendResult:
         return EmailSendResult(
@@ -97,6 +104,27 @@ class SmtpEmailSender:
         self._from_address = from_address
         self._use_tls = use_tls
         self._timeout_s = timeout_s
+
+    def send_password_reset_email(self, to_email: str, token: str) -> EmailSendResult:
+        message = EmailMessage()
+        message["From"] = self._from_address
+        message["To"] = to_email
+        message["Subject"] = "Reset your CyberCircle password"
+        message.set_content(
+            "Use this one-time token on the CyberCircle password reset page: "
+            + token
+            + "\n\nIt expires in one hour and can be used once. Ignore this email if you did not request it."
+        )
+        try:
+            with smtplib.SMTP(self._host, self._port, timeout=self._timeout_s) as server:
+                if self._use_tls:
+                    server.starttls(context=ssl.create_default_context())
+                if self._user and self._password:
+                    server.login(self._user, self._password)
+                server.send_message(message)
+        except (smtplib.SMTPException, OSError, TimeoutError):
+            return EmailSendResult(sent=False, provider="smtp", message="SMTP delivery failed.")
+        return EmailSendResult(sent=True, provider="smtp", message="SMTP accepted the reset email.")
 
     def send_verification_email(self, to_email: str, token: str) -> EmailSendResult:
         """Send a verification email containing ``token`` to ``to_email``.
@@ -179,10 +207,23 @@ def build_email_sender(
     return NoopEmailSender()
 
 
-def send_verification_email(sender: EmailSender, to_email: str, token: str) -> EmailSendResult:
-    """Send a verification email through the configured sender.
+def _safe_send(send, to_email: str, token: str) -> EmailSendResult:
+    """Contain provider exceptions so committed auth flows do not become 500s.
 
-    The raw token is passed to the sender but is never logged by this
-    wrapper or included in the returned result.
+    Tokens are passed only to the sender and are never included in error
+    messages, audit details, or returned results.
     """
-    return sender.send_verification_email(to_email, token)
+    try:
+        return send(to_email, token)
+    except Exception:
+        return EmailSendResult(sent=False, provider="unknown", message="Email delivery failed.")
+
+
+def send_verification_email(sender: EmailSender, to_email: str, token: str) -> EmailSendResult:
+    """Send a verification email without leaking tokens or provider exceptions."""
+    return _safe_send(sender.send_verification_email, to_email, token)
+
+
+def send_password_reset_email(sender: EmailSender, to_email: str, token: str) -> EmailSendResult:
+    """Send a reset email without leaking tokens or provider exceptions."""
+    return _safe_send(sender.send_password_reset_email, to_email, token)

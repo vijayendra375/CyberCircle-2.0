@@ -60,7 +60,8 @@ _IMPERSONATION_AUTHORITY = (
 )
 
 _IMPERSONATION_BRAND = (
-    r"\b(?:impersonat\w*|spoof\w*|fakes?|fraudulent)\b",
+    r"\b(?:impersonat\w*|spoof\w*|fraudulent)\b",
+    r"\bfake\s+(?:bank|government|agency|company|support|security|official|billing|customer\s+service)\b",
     r"\b(?:on behalf of|representing)\b.{0,40}\b(?:company|organization|organisation|bank|government|agency)\b",
 )
 
@@ -107,6 +108,7 @@ _CREDENTIAL_OTP = (
     r"\botps?\b",
     r"\bone[\s.\-_]?time\s+(?:pass(?:code|word)|pin|sms)\b",
     r"\bpins?\b",
+    r"\b(?:verification|login|security)\s+code\b",
 )
 
 _CREDENTIAL_FINANCIAL = (
@@ -130,6 +132,14 @@ _CREDENTIAL_VERIFY = (
     r"\bshare\s+your\s+(?:password|otp|pin|cvv|code)\b",
     r"\breply\s+with\s+your\s+(?:password|otp|pin|cvv|code)\b",
     r"\bconfirm\s+your\s+(?:password|otp|pin|cvv|account\s+details)\b",
+    r"\btell\s+(?:me|us)\s+(?:your|the)\s+(?:password|otp|pin|cvv|code|details)\b",
+    r"\b(?:share|send|forward|read|tell|reply\s+with)\s+(?:me\s+)?(?:the|that|this)\s+(?:otp|code|verification\s+code|login\s+code)\b",
+    r"\b(?:entered|used|typed)\b.{0,40}\b(?:your|the)\s+(?:phone\s+)?number\b.{0,50}\b(?:accidentally|by\s+mistake)\b.{0,60}\b(?:share|send|forward|read|tell|reply)\b.{0,40}\b(?:otp|code|verification\s+code|login\s+code)\b",
+
+    r"\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,80}\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:send|forward|share|read|tell|reply)\b",
+    r"\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
+    r"\b(?:the\s+)?code\b.{0,80}\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:send|forward|share|read|tell|reply)\b",
+    r"\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:the\s+)?code\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
 )
 
 # Payment pressure (feature 10): distinguishes suspicious demands from
@@ -194,6 +204,29 @@ _BANK_KYC_PRESSURE = (
     r"\b(?:sbi|state\s+bank\s+of\s+india|icici|hdfc|axis|kotak)\b.{0,80}\b(?:re-?kyc|kyc)\b.{0,80}\b(?:update|verify|verification|link|click|blocked|suspend|freeze|today|immediately)\b",
     r"\b(?:re-?kyc|kyc)\b.{0,80}\b(?:update|verify|link|click|blocked|suspend|freeze|today|immediately)\b.{0,60}\b(?:account|bank|sbi|icici|hdfc)\b",
 )
+
+_BANK_PAN_ACCOUNT_CLOSURE = (
+    r"\b(?:sbi|state\s+bank\s+of\s+india|icici|hdfc|axis|kotak|paytm)\b.{0,100}\b(?:account|wallet)\b.{0,60}\b(?:will\s+be\s+)?(?:close(?:d)?|block(?:ed)?|suspend(?:ed)?|freeze)\b.{0,80}\b(?:pan(?:\s+card)?|kyc)\b.{0,80}\b(?:click|link|update|verify|visit)\b",
+    r"\b(?:sbi|state\s+bank\s+of\s+india|icici|hdfc|axis|kotak|paytm)\b.{0,100}\b(?:account|wallet)\b.{0,60}\b(?:will\s+be\s+)?(?:close(?:d)?|block(?:ed)?|suspend(?:ed)?|freeze)\b.{0,100}\b(?:click|link|update|verify|visit)\b.{0,80}\b(?:pan(?:\s+card)?|kyc)\b",
+    r"\b(?:paytm|sbi|state\s+bank\s+of\s+india|icici|hdfc|axis|kotak)\b.{0,100}\b(?:kyc|pan(?:\s+card)?)\b.{0,100}\b(?:suspend(?:ed)?|block(?:ed)?|freeze|close(?:d)?)\b.{0,80}\b(?:account|wallet)\b",
+)
+_BANK_ACCOUNT_RESTORE_LINK = (
+    r"\b(?:wells\s+fargo|santander|chase|lloyds|hsbc|barclays|sbi|icici|hdfc|axis|kotak)\b.{0,100}\bsecurity\s+update\b.{0,100}\b(?:log\s*in|login)\b.{0,80}\brestore\b",
+)
+_COURIER_ADDRESS_LINK = (
+    r"\b(?:parcel|package|shipment|delivery|courier|usps|postal)\b.{0,120}\b(?:incomplete\s+address|address\s+information|could\s+not\s+be\s+delivered|cannot\s+be\s+delivered|not\s+delivered|waiting\s+for\s+you|waiting\s+at\s+the\s+warehouse|delivery\s+failed|address\s+(?:is\s+)?abnormal)\b.{0,120}\b(?:confirm|verify|update|correct|check)\b.{0,120}\b(?:link|click|http|url|shipping\s+location|address)\b",
+    r"\b(?:delivery|shipping)\s+address\b.{0,100}\b(?:abnormal|incomplete|invalid|incorrect)\b.{0,100}\b(?:update|confirm|verify|correct)\b.{0,100}\b(?:link|click|http|url)\b",
+    r"\b(?:package|parcel|shipment)\b.{0,80}\b(?:waiting|held|arrived)\b.{0,100}\b(?:check|confirm|verify|update)\b.{0,100}\b(?:shipping\s+location|address|link|http|url)\b",
+)
+_GOVERNMENT_REFUND_IDENTITY_LINK = (
+    r"\b(?:irs|internal\s+revenue|dvla|tax\s+authority|revenue\s+service|government)\b.{0,120}\b(?:tax\s+)?refund\b.{0,120}\b(?:identity|personal\s+information|incomplete|verify|confirm)\b.{0,100}\b(?:link|click|http|url)\b",
+    r"\b(?:tax\s+refund|refund)\b.{0,100}\b(?:identity|personal\s+information)\b.{0,100}\b(?:verify|confirm|update)\b.{0,100}\b(?:link|click|http|url)\b",
+)
+_TELECOM_ACCOUNT_SUSPENSION_LINK = (
+    r"\b(?:mobile|telecom|phone|sim|subscription)\b.{0,100}\b(?:account|service|upgrade|verification|kyc)\b.{0,100}\b(?:suspend(?:ed|sion)?|deactivat(?:ed|ion)|disconnect(?:ed|ion)?|block(?:ed)?)\b.{0,100}\b(?:link|click|follow|visit|http|url)\b",
+    r"\b(?:mobile|telecom|phone|sim|subscription)\b.{0,100}\b(?:account|service|upgrade|verification|kyc)\b.{0,100}\b(?:link|click|follow|visit|http|url)\b.{0,100}\b(?:suspend(?:ed|sion)?|deactivat(?:ed|ion)|disconnect(?:ed|ion)?|block(?:ed)?)\b",
+)
+
 _UTILITY_DISCONNECTION_PAYMENT = (
     r"\b(?:electricity|power|utility)\b.{0,80}\b(?:disconnect(?:ed|ion)?|cut\s+off|shut\s+off)\b.{0,100}\b(?:pay|payment|upi|transfer)\b",
     r"\b(?:pay|payment|upi|transfer)\b.{0,100}\b(?:electricity|power|utility)\b.{0,80}\b(?:disconnect(?:ed|ion)?|cut\s+off|shut\s+off)\b",
@@ -204,17 +237,66 @@ _NEW_NUMBER_PAYMENT = (
 _JOB_UPFRONT_PAYMENT = (
     r"\b(?:job|work\s+from\s+home|part[- ]time|tasks?)\b.{0,80}\b(?:deposit|registration\s+fee|recharge|pay\s+to\s+start|unlock\s+tasks|activation\s+fee)\b",
     r"\b(?:deposit|registration\s+fee|recharge|pay\s+to\s+start|unlock\s+tasks|activation\s+fee)\b.{0,80}\b(?:job|work\s+from\s+home|part[- ]time|tasks?)\b",
+    r"\bintern(?:ship|s?)\b.{0,100}\b(?:refundable\s+)?(?:(?:security|training|onboarding|equipment|seat[- ]blocking)\s+)?deposit\b",
+    r"\b(?:refundable\s+)?(?:(?:security|training|onboarding|equipment|seat[- ]blocking)\s+)?deposit\b.{0,100}\bintern(?:ship|s?)\b",
+    r"\bintern(?:ship|s?)\b.{0,100}\b(?:registration|processing|verification|onboarding|seat[- ]blocking)\s+(?:fee|charge)\b",
+    r"\b(?:registration|processing|verification|onboarding|seat[- ]blocking)\s+(?:fee|charge)\b.{0,100}\bintern(?:ship|s?)\b",
+    r"\bintern(?:ship|s?)\b.{0,100}\b(?:recharge|pay\s+to\s+start|activation\s+fee|training\s+fee)\b",
+    r"\b(?:recharge|pay\s+to\s+start|activation\s+fee|training\s+fee)\b.{0,100}\bintern(?:ship|s?)\b",
+)
+_TASK_PLATFORM_MIGRATION = (
+    r"\b(?:earn(?:ings)?|income|pay|paid|payment|money|rupees?|rs\.?|₹)\b.{0,100}\b(?:likes?|liked|liking|review(?:s|ed|ing)?|ratings?|rated|rate|tasks?)\b.{0,100}\b(?:telegram|whatsapp)\b",
+    r"\b(?:likes?|liked|liking|review(?:s|ed|ing)?|ratings?|rated|rate|tasks?)\b.{0,100}\b(?:earn(?:ings)?|income|pay|paid|payment|money|rupees?|rs\.?|₹)\b.{0,100}\b(?:telegram|whatsapp)\b",
+    r"\b(?:telegram|whatsapp)\b.{0,100}\b(?:earn(?:ings)?|income|pay|paid|payment|money|rupees?|rs\.?|₹)\b.{0,100}\b(?:likes?|liked|liking|review(?:s|ed|ing)?|ratings?|rated|rate|tasks?)\b",
 )
 _DIGITAL_ARREST_PRESSURE = (
-    r"\bdigital\s+arrest\b.{0,100}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b",
-    r"\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b.{0,100}\bdigital\s+arrest\b",
-    r"\b(?:police|cbi|court|customs|law\s+enforcement)\b.{0,80}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b",
-    r"\b(?:transfer|send\s+money|pay|settle)\b.{0,80}\b(?:police|cbi|court|customs|law\s+enforcement)\b",
+    r"\bdigital\s+arrest\b.{0,100}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call|demand(?:s|ed|ing)?\s+(?:a\s+)?(?:payment|money))\b",
+    r"\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call|demand(?:s|ed|ing)?\s+(?:a\s+)?(?:payment|money))\b.{0,100}\bdigital\s+arrest\b",
+    r"\b(?:police|cbi|court|customs|law\s+enforcement)\b.{0,80}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call|demand(?:s|ed|ing)?\s+(?:a\s+)?(?:payment|money))\b",
+    r"\b(?:transfer|send\s+money|pay|settle|demand(?:s|ed|ing)?\s+(?:a\s+)?(?:payment|money))\b.{0,80}\b(?:police|cbi|court|customs|law\s+enforcement)\b",
 )
+_INVESTMENT_GUARANTEED_RETURNS = (
+    r"\b(?:guaranteed|assured|risk[- ]?free|fixed)\s+(?:returns?|profits?|income)\b.{0,100}\b(?:invest|investment|deposit|crypto|trading|stocks?|wallet)\b",
+    r"\b(?:double|triple)\s+(?:your\s+)?(?:money|investment)\b.{0,100}\b(?:invest|deposit|crypto|trading|wallet)\b",
+    r"\b(?:invest|investment|crypto|trading)\b.{0,100}\b(?:guaranteed|assured)\s+(?:returns?|profits?)\b",
+)
+_UPI_QR_REFUND_TRAP = (
+    r"\b(?:scan|show|share)\s+(?:the\s+)?qr\s+code\b.{0,100}\b(?:refund|receive|collect|payment|money)\b",
+    r"\b(?:enter|share|provide|submit|type|confirm)\s+(?:your\s+)?upi\s+pin\b.{0,80}\b(?:receive|refund|credit|collect)\b",
+    r"\bapprove\s+(?:the\s+)?collect\s+request\b.{0,80}\b(?:receive|refund|credit|money)\b",
+)
+_REMOTE_ACCESS_FINANCIAL_CONTROL = (
+    r"\b(?:anydesk|teamviewer|quick\s*support|quicksupport|remote\s+desktop|screen\s+sharing)\b.{0,120}\b(?:bank|upi|payment|account|otp|pin|transfer|wallet)\b",
+    r"\b(?:bank|upi|payment|account|otp|pin|transfer|wallet)\b.{0,120}\b(?:anydesk|teamviewer|quick\s*support|quicksupport|remote\s+desktop|screen\s+sharing)\b",
+)
+_FAMILY_BOSS_EMERGENCY_PAYMENT = (
+    r"\b(?:new|changed)\s+(?:phone\s+)?number\b.{0,100}\b(?:boss|manager|ceo|parent|mother|father|brother|sister|family)\b.{0,100}\b(?:urgent|emergency|transfer|send\s+money|pay|upi|gift\s+card)\b",
+    r"\b(?:boss|manager|ceo|parent|mother|father|brother|sister|family)\b.{0,80}\b(?:emergency|urgent)\b.{0,100}\b(?:transfer|send\s+money|pay|upi|gift\s+card)\b",
+)
+_FAMILY_NEW_NUMBER_SHIFT = (
+    r"\b(?:hey|hello|hi)\s+(?:mum|mom|mother|dad|father|parent|brother|sister)\b.{0,100}\b(?:phone|mobile)\b.{0,40}\b(?:broken|smashed|lost|stolen|damaged|dead|battery)\b.{0,100}\b(?:new|temporary|temp)\s+(?:phone\s+)?number\b",
+    r"\b(?:hey|hello|hi)\s+(?:mum|mom|mother|dad|father|parent|brother|sister)\b.{0,100}\b(?:message|text|contact|whats?app)\b.{0,60}\b(?:my|this)\s+(?:new|temporary|temp)\s+(?:phone\s+)?number\b",
+)
+_SIM_KYC_BLOCK_PRESSURE = (
+    r"\b(?:sim(?:\s+card)?|mobile\s+(?:number|service))\b.{0,100}\b(?:kyc|documents?|verification|expired|suspended|pending)\b.{0,100}\b(?:block(?:ed)?|deactivat(?:ed|ion)|disconnect(?:ed|ion)|stop(?:ped)?)\b",
+    r"\b(?:kyc|documents?|verification)\b.{0,100}\b(?:sim(?:\s+card)?|mobile\s+(?:number|service))\b.{0,100}\b(?:block(?:ed)?|deactivat(?:ed|ion)|disconnect(?:ed|ion)|stop(?:ped)?)\b",
+)
+
 _PRIVATE_IMAGE_BLACKMAIL = (
-    r"\b(?:share|publish|expose|leak|release)\b.{0,80}\b(?:your\s+)?(?:private|personal)\s+(?:images?|photos?)\b",
-    r"\b(?:blackmail|extort)\w*\b.{0,80}\b(?:money|pay|transfer|private\s+(?:images?|photos?))\b",
+    r"\b(?:share|publish|expose|leak|release)\b.{0,80}\b(?:your\s+)?(?:private|personal|intimate)\s+(?:images?|photos?|pictures?|videos?)\b",
+    r"\bthreaten\w*\b.{0,50}\b(?:share|publish|expose|leak|release)\b.{0,60}\b(?:private|personal|intimate)\s+(?:images?|photos?|pictures?|videos?)\b",
+    r"\b(?:blackmail|extort|sextort)\w*\b.{0,100}\b(?:money|pay|transfer|private|intimate)\b",
+    r"\b(?:send|pay|transfer)\b.{0,100}\b(?:or\s+)?(?:i\s+will|we\s+will|otherwise)\b.{0,80}\b(?:leak|share|publish|expose)\b.{0,60}\b(?:photos?|images?|pictures?|videos?)\b",
+    r"\b(?:intimate|private|personal)\s+(?:images?|photos?|pictures?|videos?)\b.{0,100}\b(?:sextort\w*|blackmail|extort\w*|threaten\w*)\b",
+    r"\b(?:sextort\w*|blackmail|extort\w*)\b.{0,100}\b(?:intimate|private|personal)\s+(?:images?|photos?|pictures?|videos?)\b",
 )
+_COURIER_DELIVERY_PAYMENT = (
+    r"\b(?:courier|parcel|delivery|shipment|package)\b.{0,100}\b(?:held|failed|undelivered|address\s+(?:issue|incomplete)|customs|pending)\b.{0,100}\b(?:pay|fee|upi|otp|click|link|verify)\b",
+    r"\b(?:pay|fee|upi|otp|click|link|verify)\b.{0,100}\b(?:courier|parcel|delivery|shipment|package)\b.{0,100}\b(?:held|failed|undelivered|pending)\b",
+)
+
+_EMBEDDED_URL_RE = re.compile(r"(?i)\b(?:https?://|www\.)[^\s<>\[\]{}\"']+")
+_PHONE_NUMBER_RE = re.compile(r"(?<![A-Za-z0-9])\+?(?:\d[\s().-]?){9,14}\d(?![A-Za-z0-9])")
 
 # Message rules registry (feature 6-11). Weights documented in docs/SCORING.md.
 MESSAGE_RULES: list[Rule] = [
@@ -294,10 +376,10 @@ MESSAGE_RULES: list[Rule] = [
     Rule(
         rule_id="MSG.CREDENTIAL.OTP_REQUEST",
         category="credential_request",
-        title="OTP/one-time code/PIN mentioned or requested",
-        description="Message contains OTP/one-time-code/PIN language typical of credential phishing.",
-        severity="high",
-        weight=30,
+        title="OTP/one-time code/PIN mentioned",
+        description="Message mentions an OTP or one-time code. Mention alone is informational; a request to disclose it is detected by the separate credential-request rule.",
+        severity="low",
+        weight=8,
         patterns=_CREDENTIAL_OTP,
         limitations="Never share OTPs. Security warnings about OTPs are downgraded by the safety-context guard.",
     ),
@@ -425,6 +507,56 @@ MESSAGE_RULES: list[Rule] = [
         limitations="Banks can legitimately request KYC updates. Do not use message wording to authenticate a sender; verify in the bank's official app or a known contact channel.",
     ),
     Rule(
+        rule_id="MSG.URGENCY.BANK_PAN_ACCOUNT_CLOSURE",
+        category="urgency",
+        title="Bank account closure tied to PAN or KYC",
+        description="A bank or wallet account suspension/closure is paired with PAN or KYC language.",
+        severity="medium",
+        weight=18,
+        patterns=_BANK_PAN_ACCOUNT_CLOSURE,
+        limitations="Legitimate providers can request KYC updates. Verify through the official app or a known contact channel, never through an unexpected message link.",
+    ),
+    Rule(
+        rule_id="MSG.PHISHING.BANK_SECURITY_RESTORE_LINK",
+        category="impersonation",
+        title="Bank security update requests login restoration",
+        description="A bank brand is paired with a security update and a login-to-restore request.",
+        severity="medium",
+        weight=16,
+        patterns=_BANK_ACCOUNT_RESTORE_LINK,
+        limitations="Banks send genuine security alerts. Open the bank's official app directly instead of following a message link.",
+    ),
+    Rule(
+        rule_id="MSG.PHISHING.COURIER_ADDRESS_VERIFICATION",
+        category="payment_pressure",
+        title="Parcel delivery address verification link",
+        description="A delivery problem or address issue is paired with a request to confirm or update details through a link.",
+        severity="medium",
+        weight=16,
+        patterns=_COURIER_ADDRESS_LINK,
+        limitations="Delivery providers send genuine status notices. Check the order in the provider's official app and avoid unexpected links or fees.",
+    ),
+    Rule(
+        rule_id="MSG.PHISHING.GOVERNMENT_REFUND_IDENTITY_LINK",
+        category="impersonation",
+        title="Government refund identity verification link",
+        description="A tax or government refund is paired with identity verification through a message link.",
+        severity="medium",
+        weight=16,
+        patterns=_GOVERNMENT_REFUND_IDENTITY_LINK,
+        limitations="Government agencies may send genuine notices. Verify through the agency's official website reached independently.",
+    ),
+    Rule(
+        rule_id="MSG.URGENCY.TELECOM_ACCOUNT_SUSPENSION_LINK",
+        category="urgency",
+        title="Telecom suspension threat tied to an upgrade link",
+        description="A mobile or telecom account upgrade/verification request is paired with a suspension or deactivation threat and a link.",
+        severity="medium",
+        weight=16,
+        patterns=_TELECOM_ACCOUNT_SUSPENSION_LINK,
+        limitations="Telecom providers send legitimate service notices. Check the provider's official app or a known support channel.",
+    ),
+    Rule(
         rule_id="MSG.URGENCY.UTILITY_DISCONNECTION_PAYMENT",
         category="urgency",
         title="Utility disconnection tied to payment demand",
@@ -445,6 +577,16 @@ MESSAGE_RULES: list[Rule] = [
         limitations="People legitimately change phone numbers. Confirm the request with the person using a previously known contact method.",
     ),
     Rule(
+        rule_id="MSG.PAYMENT.COURIER_DELIVERY_FEE",
+        category="payment_pressure",
+        title="Courier or parcel delivery fee demand",
+        description="A delivery failure, parcel hold or address issue is paired with a payment, OTP or link instruction.",
+        severity="high",
+        weight=30,
+        patterns=_COURIER_DELIVERY_PAYMENT,
+        limitations="Delivery providers may send genuine status notices; never use an unexpected payment link or share an OTP. Check the order in the provider's official app.",
+    ),
+    Rule(
         rule_id="MSG.PAYMENT.JOB_UPFRONT_FEE",
         category="payment_pressure",
         title="Job or task offer requires upfront payment",
@@ -453,6 +595,16 @@ MESSAGE_RULES: list[Rule] = [
         weight=30,
         patterns=_JOB_UPFRONT_PAYMENT,
         limitations="Some legitimate training or employment arrangements have fees, but unexpected pay-to-work requests are a strong warning sign. Verify the employer independently.",
+    ),
+    Rule(
+        rule_id="MSG.PAYMENT.TASK_PLATFORM_MIGRATION",
+        category="payment_pressure",
+        title="Paid task offer moves to a messaging platform",
+        description="A paid liking, review or rating task offer is paired with a move to a private messaging platform.",
+        severity="high",
+        weight=30,
+        patterns=_TASK_PLATFORM_MIGRATION,
+        limitations="Legitimate groups also use messaging apps. This rule requires a combined earning, task and platform pattern; verify any job independently and never pay to unlock work.",
     ),
     Rule(
         rule_id="MSG.URGENCY.DIGITAL_ARREST_PRESSURE",
@@ -467,12 +619,60 @@ MESSAGE_RULES: list[Rule] = [
     Rule(
         rule_id="MSG.OTHER.PRIVATE_IMAGE_BLACKMAIL",
         category="other",
-        title="Threat to share private images",
-        description="A message threatens to expose private images or uses that threat for blackmail.",
+        title="Threat to expose private or intimate images (including sextortion)",
+        description="A message uses threatened exposure of private or intimate images as coercion or blackmail.",
         severity="high",
         weight=35,
         patterns=_PRIVATE_IMAGE_BLACKMAIL,
         limitations="The detector identifies coercive wording only. Preserve the message and seek help from a trusted adult or appropriate support service; do not pay or engage with the sender.",
+    ),
+    Rule(
+        rule_id="MSG.PAYMENT.GUARANTEED_INVESTMENT_RETURN",
+        category="payment_pressure", title="Guaranteed investment return claim",
+        description="An investment or trading offer promises guaranteed or unusually high returns.",
+        severity="high", weight=25, patterns=_INVESTMENT_GUARANTEED_RETURNS,
+        limitations="The detector does not assess financial legitimacy or provide investment advice.",
+    ),
+    Rule(
+        rule_id="MSG.PAYMENT.UPI_QR_REFUND_TRAP",
+        category="payment_pressure", title="UPI or QR refund instruction",
+        description="A refund or incoming-payment claim is paired with a QR scan, UPI PIN or collect-request approval.",
+        severity="high", weight=35, patterns=_UPI_QR_REFUND_TRAP,
+        limitations="A UPI PIN authorises a debit; verify refunds in the official payment app.",
+    ),
+    Rule(
+        rule_id="MSG.OTHER.REMOTE_ACCESS_FINANCIAL_CONTROL",
+        category="other", title="Remote-access app paired with financial instructions",
+        description="A remote-access or screen-sharing app is paired with bank, UPI, OTP, PIN or payment instructions.",
+        severity="high", weight=35, patterns=_REMOTE_ACCESS_FINANCIAL_CONTROL,
+        limitations="Never share banking credentials or approve transactions while someone controls or views your device.",
+    ),
+    Rule(
+        rule_id="MSG.IMPERSONATION.FAMILY_BOSS_EMERGENCY_PAYMENT",
+        category="impersonation", title="Family or workplace emergency payment request",
+        description="A family member or workplace authority is paired with an emergency and a money-transfer request.",
+        severity="high", weight=30, patterns=_FAMILY_BOSS_EMERGENCY_PAYMENT,
+        limitations="The detector cannot verify identity; confirm unexpected requests using a previously known contact method.",
+    ),
+    Rule(
+        rule_id="MSG.IMPERSONATION.FAMILY_NEW_NUMBER_SHIFT",
+        category="impersonation",
+        title="Family contact claims a broken phone and new number",
+        description="A greeting to a family member is paired with a phone-failure story and a request to move the conversation to a new number.",
+        severity="high",
+        weight=25,
+        patterns=_FAMILY_NEW_NUMBER_SHIFT,
+        limitations="A genuine family member can change phones; verify using a previously known number before trusting a new contact or request.",
+    ),
+    Rule(
+        rule_id="MSG.URGENCY.SIM_KYC_BLOCK_PRESSURE",
+        category="urgency",
+        title="SIM or mobile service KYC blocking pressure",
+        description="A SIM or mobile-service document/verification claim is paired with a threat of blocking or deactivation.",
+        severity="high",
+        weight=25,
+        patterns=_SIM_KYC_BLOCK_PRESSURE,
+        limitations="Mobile providers may send genuine service notices; verify through the carrier's official app or a known support channel.",
     ),
 ]
 
@@ -803,19 +1003,35 @@ def _is_safety_marker(original: str, match: re.Match[str], window_start: int) ->
         after_start = match_abs_start + len(matched_text)
         # "Fraud alert: ..." / "Security tip: ..." is a lure header, not advice.
         return _TOPIC_HEADER_RE.match(original[after_start:]) is None
+    # A conditional statement ("if I do not send money") describes the
+    # threat rather than giving safety advice to the reader.
+    prefix = original[max(0, match_abs_start - 24) : match_abs_start]
+    if re.search(r"\bif\s+(?:i|we|you|they|he|she)\s*$", prefix, re.IGNORECASE):
+        return False
     # Bare negation words are not sufficient. For example, "Do not contact
     # customer support" is a suspicious isolation instruction, not safety
     # education, and must not suppress a nearby password request. Only treat
     # generic negation as protective when it governs a credential-disclosure
     # action (e.g. "never share your OTP" / "will never ask for your password").
-    return re.match(
+    generic_negation = original[match_abs_start : match_abs_start + 90]
+    if re.match(
         r"\b(?:never|will\s+not|won't|do\s+not|don't|not\s+ask)\s+"
         r"(?:(?:you|ever|for)\s+){0,2}"
         r"(?:ask(?:\s+you)?(?:\s+for)?|share|send|give|reveal|disclose|"
         r"enter|provide|submit|tell|reply\s+with)\b",
-        original[match_abs_start : match_abs_start + 90],
-        re.IGNORECASE,
-    ) is not None
+        generic_negation, re.IGNORECASE,
+    ):
+        return True
+    # Narrow additional protective actions: don't let a warning about QR,
+    # collect-request approval or remote-access installation score as a scam.
+    if re.match(r"\b(?:never|will\s+not|won't|do\s+not|don't)\s+(?:you\s+)?(?:scan|approve|install)\b", generic_negation, re.I):
+        action_window = generic_negation[:75].casefold()
+        return (
+            (re.search(r"\bscan\b", action_window) and re.search(r"\bqr\b", action_window))
+            or (re.search(r"\bapprove\b", action_window) and re.search(r"collect\s+request", action_window))
+            or (re.search(r"\binstall\b", action_window) and re.search(r"anydesk|teamviewer|quick\s*support|remote\s+desktop", action_window))
+        ) is not None
+    return False
 
 
 def _safety_context(original: str, start: int, end: int) -> bool:
@@ -831,9 +1047,9 @@ def _safety_context(original: str, start: int, end: int) -> bool:
         # separate instruction later in the message. Without this boundary,
         # "Never share your password. Click here and enter your password"
         # could inherit the first sentence's safe context.
-        if marker_end <= start and re.search(r"[.!?;\n]", original[marker_end:start]):
+        if marker_end <= start and re.search(r"[.!?;,\n]", original[marker_end:start]):
             continue
-        if marker_start >= end and re.search(r"[.!?;\n]", original[end:marker_start]):
+        if marker_start >= end and re.search(r"[.!?;,\n]", original[end:marker_start]):
             continue
         if _is_safety_marker(original, match, window_start):
             return True
@@ -1105,6 +1321,80 @@ def _analyze_text(
 
 
 # --------------------------------------------------------------------------- #
+# Contact-number extraction is informational only; the number itself is never copied into evidence.
+def _extract_phone_signals(text: str, offset_base: int = 0) -> tuple[list[Finding], list[Evidence]]:
+    findings: list[Finding] = []
+    evidences: list[Evidence] = []
+    signal_count = 0
+    for match in _PHONE_NUMBER_RE.finditer(text):
+        digits = sum(character.isdigit() for character in match.group(0))
+        if not 10 <= digits <= 15:
+            continue
+        context = text[max(0, match.start() - 40):min(len(text), match.end() + 40)].casefold()
+        if not re.search(r"\b(?:call|phone|mobile|contact|whatsapp|text|reach|number)\b", context):
+            continue
+        signal_count += 1
+        if signal_count > 5:
+            break
+        rule_id = f"MSG.CONTACT.PHONE_NUMBER.{signal_count}"
+        findings.append(Finding(
+            rule_id=rule_id, category="context", title="Phone-number-like contact detail",
+            description="A phone-number-like contact detail appears in the message; this is not suspicious by itself.",
+            severity="info", weight=0,
+            params={"source_span": [match.start() + offset_base, match.end() + offset_base], "digit_count": digits},
+        ))
+        evidences.append(Evidence(
+            evidence_class="direct_observation", source="contact_signal_extraction",
+            snippet="[phone number redacted]",
+            notes=f"Contact detail detected at original offsets {match.start() + offset_base}-{match.end() + offset_base}; digits are not retained in this evidence.",
+            finding_rule_id=rule_id,
+        ))
+    return findings, evidences
+
+
+# Embedded URL analysis (string-only; never fetches or resolves a URL).
+def _analyze_embedded_urls(text: str, offset_base: int = 0) -> tuple[list[Finding], list[Evidence], dict[str, int]]:
+    from app.services.detection.url import analyze_url
+
+    findings: list[Finding] = []
+    evidences: list[Evidence] = []
+    breakdown: dict[str, int] = {}
+    for link_index, match in enumerate(_EMBEDDED_URL_RE.finditer(text), start=1):
+        if link_index > 10:
+            break
+        source_url = match.group(0).rstrip(".,!?;:)]}")
+        source_start = match.start() + offset_base
+        source_end = source_start + len(source_url)
+        raw_url = source_url
+        if raw_url.lower().startswith("www."):
+            raw_url = f"https://{raw_url}"
+        if not raw_url or len(raw_url) > 2048:
+            continue
+        try:
+            url_result = analyze_url(raw_url)
+        except ValueError:
+            continue
+        for url_finding in url_result.findings:
+            rule_id = f"MSG.EMBEDDED_URL.{link_index}.{url_finding.rule_id}"
+            findings.append(Finding(
+                rule_id=rule_id, category=url_finding.category,
+                title=f"Embedded link: {url_finding.title}",
+                description=url_finding.description, severity=url_finding.severity,
+                weight=url_finding.weight,
+                params={"url_rule_id": url_finding.rule_id, "domain": url_result.domain,
+                        "source_span": [source_start, source_end]},
+            ))
+            evidences.append(Evidence(
+                evidence_class="heuristic_indicator", source="embedded_url_analysis",
+                snippet=url_result.domain or "[embedded URL]",
+                notes=(f"Link analysed as a string at original offsets {source_start}-{source_end}; "
+                       "query and fragment were not copied into evidence; no network request was made."),
+                finding_rule_id=rule_id,
+            ))
+            breakdown[rule_id] = url_finding.weight
+    return findings, evidences, breakdown
+
+
 # Public API
 # --------------------------------------------------------------------------- #
 
@@ -1132,12 +1422,68 @@ def analyze_message(text: str, language: str = "en") -> DetectionResult:
             "CyberCircle 2.0 analyzes English messages only (English-only product directive)."
         )
 
+    leading_whitespace = len(text) - len(text.lstrip())
     normalized_text = text.strip()
     char_count = len(normalized_text)
 
     findings, evidences, score_breakdown, has_contradictory, has_obfuscation = _analyze_text(
         normalized_text
     )
+    link_findings, link_evidences, link_breakdown = _analyze_embedded_urls(normalized_text, leading_whitespace)
+    phone_findings, phone_evidences = _extract_phone_signals(normalized_text, leading_whitespace)
+    findings.extend(link_findings)
+    findings.extend(phone_findings)
+    evidences.extend(link_evidences)
+    evidences.extend(phone_evidences)
+    score_breakdown.update(link_breakdown)
+
+    # Cross-signal interaction: strong pairs and triples also count. The four
+    # dimensions are independently derived from scored findings; no submitted
+    # URL is fetched. The bonus is deliberately tiered to avoid treating a
+    # two-signal message as equivalent to the full four-signal combination.
+    scored = [finding for finding in findings if finding.weight > 0]
+    signal_flags = {
+        "sender_claim": any(f.category == "impersonation" for f in scored),
+        "credential_or_payment_request": any(
+            f.category in {"credential_request", "payment_pressure"} for f in scored
+        ),
+        "urgency_or_pressure": any(f.category == "urgency" for f in scored),
+        "scored_embedded_url": any(
+            f.rule_id.startswith("MSG.EMBEDDED_URL.") for f in scored
+        ),
+    }
+    signal_names = [name for name, present in signal_flags.items() if present]
+    signal_count = len(signal_names)
+    if signal_count >= 2:
+        composite_id = "MSG.COMPOSITE.MULTI_SIGNAL"
+        composite_weight = {2: 8, 3: 14, 4: 20}[signal_count]
+        findings.append(
+            Finding(
+                rule_id=composite_id,
+                category="other",
+                title=f"Combined scam indicators ({signal_count} independent signals)",
+                description=(
+                    "Multiple independent scam indicators occur together; "
+                    "the combination is more concerning than any one cue alone."
+                ),
+                severity="high" if signal_count >= 3 else "medium",
+                weight=composite_weight,
+                params={"signals": signal_names, "signal_count": signal_count},
+            )
+        )
+        evidences.append(
+            Evidence(
+                evidence_class="heuristic_indicator",
+                source="message_composite_analysis",
+                snippet=text[:160],
+                notes=(
+                    f"{signal_count} independent signal classes were present. "
+                    "Limitations: embedded URLs were analyzed as text only; no network request was made. This combination is an indicator, not proof of malicious intent."
+                ),
+                finding_rule_id=composite_id,
+            )
+        )
+        score_breakdown[composite_id] = composite_weight
 
     # Risk score: sum of scored weights, capped at 100. Contradictory
     # (safety-context) findings carry weight 0 and never score.

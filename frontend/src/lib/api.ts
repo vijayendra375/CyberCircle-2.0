@@ -14,6 +14,7 @@ import type {
   CompareResponse,
   CompareUrlsRequest,
   DashboardSummary,
+  DemoScanResult,
   DeleteDataResult,
   ExplainResult,
   LoginInput,
@@ -120,6 +121,14 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
+const REQUEST_TIMEOUT_MS = 20_000;
+
+/** Bound API waits so session restoration and forms cannot spin forever. */
+function requestSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
 const NETWORK_ERROR: ApiErrorPayload = {
   code: "network.error",
   message: "Could not reach the CyberCircle API. Check that the backend is running.",
@@ -172,7 +181,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       cache: "no-store",
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-      signal: options.signal,
+      signal: requestSignal(options.signal),
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;
@@ -203,7 +212,7 @@ async function downloadBlob(path: string, signal?: AbortSignal): Promise<Blob> {
       credentials: "include",
       cache: "no-store",
       headers: { Accept: "application/json" },
-      signal,
+      signal: requestSignal(signal),
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;
@@ -285,6 +294,10 @@ export const api = {
       request<ScanCreateResponse>("/scans/message", { method: "POST", body: input }),
     createUrl: (input: UrlScanCreate) =>
       request<ScanCreateResponse>("/scans/url", { method: "POST", body: input }),
+    demoMessage: (input: MessageScanCreate) =>
+      request<DemoScanResult>("/scans/demo/message", { method: "POST", body: input }),
+    demoUrl: (input: UrlScanCreate) =>
+      request<DemoScanResult>("/scans/demo/url", { method: "POST", body: input }),
     compareMessages: (input: CompareMessagesRequest, signal?: AbortSignal) =>
       request<CompareResponse>("/scans/compare/messages", {
         method: "POST",

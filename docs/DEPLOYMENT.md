@@ -8,7 +8,7 @@ The committed application currently uses:
 
 - FastAPI backend and Next.js 16 frontend.
 - SQLite by default (`sqlite:///./cybercircle.db`).
-- In-memory rate limiting, circuit-breaker state and AI quota counters.
+- PostgreSQL-backed shared rate-limit and login-lockout counters in production; AI reliability guards are separate controls.
 - Session cookies configured as HttpOnly and SameSite=Lax; Secure is forced in production.
 - Optional Groq API calls from the backend only.
 - Optional SMTP delivery; no live SMTP delivery has been verified.
@@ -16,7 +16,7 @@ The committed application currently uses:
 Consequences:
 
 1. **Persistent disk is mandatory for SQLite.** An ephemeral filesystem can erase the database on restart or redeploy. Attach a persistent volume and set an absolute `DATABASE_URL` path inside it.
-2. **Use one backend process/replica.** Multiple workers or replicas do not share in-memory limits/quotas and may behave inconsistently.
+2. **Keep one backend replica for the initial release.** Production HTTP rate limits, login lockouts and AI quota reservations use atomic PostgreSQL-backed counters shared across instances. A single replica remains the conservative starting point until all remaining process-local state, connection pooling and serverless lifecycle behavior are verified.
 3. **Do not put frontend and API on unrelated sites.** SameSite=Lax cookies generally do not accompany cross-site fetches. Prefer same-origin routing (frontend reverse-proxies `/api/*` to the backend) or a verified same-site subdomain arrangement. Test login, CSRF and authenticated requests in a real browser.
 4. **SQLite is suitable only for a small demonstration workload here.** Do not claim horizontally scalable or multi-tenant production infrastructure.
 5. **Age and account eligibility matter.** Some hosting providers require account holders to be at least 16 or 18, and some require a payment method even on a free tier. Do not enter a false birth date or bypass eligibility. A parent/guardian must own and supervise any account where the provider requires an adult or older account holder, and must approve any payment method.
@@ -76,12 +76,25 @@ Set these server-side environment variables in the host dashboard's secret/confi
 | `GROQ_API_KEY` | Optional secret; only if enabling live AI |
 | `GROQ_MODEL` | Optional model identifier approved for the account |
 | `GROQ_BASE_URL` | Usually the configured Groq OpenAI-compatible endpoint |
-| `AI_DAILY_REQUEST_LIMIT` | Optional quota cap; in-memory only |
-| `AI_USER_HOURLY_LIMIT` | Optional quota cap; in-memory only |
+| `AI_DAILY_REQUEST_LIMIT` | Optional daily AI quota cap; reserved in shared PostgreSQL storage |
+| `AI_USER_HOURLY_LIMIT` | Optional per-user hourly AI quota cap; reserved in shared PostgreSQL storage |
 | `SMTP_HOST/PORT/USER/PASSWORD/FROM/USE_TLS` | Only if a real SMTP provider is configured and tested |
-| `TRUST_PROXY` | Enable only when the app is behind a trusted proxy and deployment topology is understood |
+| `TRUSTED_PROXY_CIDRS` | Optional comma-separated CIDRs for verified reverse-proxy hops only; leave empty to ignore X-Forwarded-For |
 
 Never put `GROQ_API_KEY`, `SECRET_KEY`, SMTP passwords or database credentials in `NEXT_PUBLIC_*`, frontend build arguments, source files, logs or screenshots. Do not paste secrets into chat.
+
+### Supabase PostgreSQL role separation
+
+For the Supabase deployment, use the dedicated `cybercircle_runtime` login for
+`DATABASE_URL`. It inherits only the `cybercircle_app` group role's application
+DML privileges and RLS policies; it must not own tables or bypass RLS.
+
+`MIGRATION_DATABASE_URL` is the separate schema-owner connection used only by
+Alembic during an explicitly approved migration. Keep it in the operator's
+private migration environment, not in the running Vercel backend environment.
+Production Alembic commands refuse to run when this separate URL is absent.
+The operator sets the runtime login password privately; never store it in the
+repository or this document.
 
 ### Persistent volume and SQLite
 
@@ -162,13 +175,13 @@ Record results and timestamps. A health endpoint alone does not prove the whole 
 - Demo mode disabled; demo account credentials reviewed/disabled/rotated as appropriate.
 - No real student data in screenshots, logs, sample content or demo recordings.
 - Database stored on persistent disk and backed up.
-- Single backend worker/replica while in-memory controls remain.
+- Start with one backend replica; validate remaining process-local controls and database connection limits before scaling.
 - Rate limits, AI quotas, moderation, email verification and account recovery behaviour reviewed.
 - No claim of independent penetration testing or production certification.
 
 ## 8. Known limitations to disclose
 
-- Rate limits and AI quota/circuit-breaker state are in-memory and process-local.
+- Production HTTP rate limits, login lockouts and AI quota reservations use shared PostgreSQL counters. Review any remaining process-local circuit-breaker or cache state separately.
 - Live SMTP email delivery has not been verified; with no SMTP host the no-op sender does not deliver messages.
 - Feature 19 reputation lookup is not configured.
 - Threat intelligence may be synthetic/sample depending on source configuration.
@@ -202,3 +215,35 @@ Fill this in after the actual deployment:
 | Safety Assistant live/fallback | NOT VERIFIED | |
 | Backup/restore plan | NOT VERIFIED | |
 | Public release approval | NOT VERIFIED | |
+
+## Vercel preview/production isolation (required)
+
+For `VERCEL_ENV=preview`, the backend fails closed unless it has a separate
+`PREVIEW_DATABASE_URL`, `PREVIEW_SECRET_KEY` (at least 32 characters), and
+`PREVIEW_CORS_ORIGINS`. The preview database must be separately provisioned
+and isolated, not merely a different alias for the production database.
+
+Preview uses only `PREVIEW_DATABASE_URL`, `PREVIEW_SECRET_KEY`, and
+`PREVIEW_CORS_ORIGINS`, even if the legacy shared `ENVIRONMENT=production`
+variable remains. Preview SMTP and Groq credentials are selected from
+`PREVIEW_SMTP_*` and `PREVIEW_GROQ_API_KEY`; if they are unset, those
+integrations are disabled rather than falling back to production credentials.
+Preview cookies remain Secure.
+
+For `VERCEL_ENV=preview`, frontend builds require
+`NEXT_PUBLIC_API_PROXY=true` and a `NEXT_PUBLIC_API_BASE_URL` pointing to the
+matching preview backend. A preview build pointing to
+`cybercircle-backend.vercel.app` is rejected. Production continues to use its
+production backend URL.
+
+These code checks prevent accidental cross-environment fallback; they do not
+provision a preview database or prove data isolation. Before using preview:
+
+1. Provision a separate preview database and preview-only SMTP credentials if
+   inbox verification is required there.
+2. Assign preview variables to the preview target only; keep production values
+   on production only.
+3. Verify preview backend `/api/v1/health` and `/api/v1/health/deep`.
+4. Register a synthetic preview account and verify it cannot appear in
+   production. Never copy real user data between environments.
+5. Confirm preview mail and Groq usage use preview-only credentials.

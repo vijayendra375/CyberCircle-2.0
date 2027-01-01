@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/Badge";
 import { RiskBadge, SeverityBadge, KindBadge } from "@/components/ui/Badges";
 import { Alert } from "@/components/ui/Alert";
 import { RecommendationList } from "@/components/scan/RecommendationList";
+import { PipelineStages } from "@/components/scan/PipelineStages";
 import { Icon } from "@/components/layout/icons";
 import { api, errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -21,6 +22,7 @@ export default function ScanMessagePage() {
 
   const [text, setText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [aiConsent, setAiConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ScanDetail | null>(null);
   const mountedRef = useRef(true);
@@ -57,7 +59,7 @@ export default function ScanMessagePage() {
     setIsSubmitting(true);
     try {
       // English-only product (D-024): the API records language "en" by default.
-      const payload: MessageScanCreate = { text: text.trim() };
+      const payload: MessageScanCreate = { text: text.trim(), ai_analysis_consent: aiConsent };
       const response: ScanCreateResponse = await api.scans.createMessage(payload);
       if (controller.signal.aborted || !mountedRef.current) return;
       // Fetch full detail for display
@@ -87,6 +89,7 @@ export default function ScanMessagePage() {
     scanControllerRef.current?.abort();
     scanControllerRef.current = null;
     setText("");
+    setAiConsent(false);
     setResult(null);
     setError(null);
     setIsSubmitting(false);
@@ -118,6 +121,8 @@ export default function ScanMessagePage() {
 
       {error && <Alert tone="error">{error}</Alert>}
 
+      {isSubmitting ? <PipelineStages consentGiven={aiConsent} isRunning /> : null}
+
       {!result ? (
         <Card>
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -139,6 +144,20 @@ export default function ScanMessagePage() {
               </p>
             </div>
 
+            <label className="flex items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                aria-label="Send message text to Groq for optional review"
+                checked={aiConsent}
+                onChange={(event) => setAiConsent(event.target.checked)}
+                disabled={isSubmitting}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+              />
+              <span>
+                <span className="block font-medium text-slate-900">Allow optional AI second opinion</span>
+                The message text will be sent to Groq, an external AI provider, for an additional review. Leave this unchecked to keep analysis deterministic-only.
+              </span>
+            </label>
             <div className="flex items-center justify-end gap-3 pt-2">
               <Button
                 type="button"
@@ -182,6 +201,8 @@ export default function ScanMessagePage() {
               </div>
             </div>
           </Card>
+
+          <PipelineStages aiStatus={result.assessment?.ai_status} aiExplanation={result.assessment?.ai_explanation_text} consentGiven={aiConsent} />
 
           {/* Message scan payload */}
           {result.message_scan && (

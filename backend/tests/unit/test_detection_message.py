@@ -22,6 +22,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from app.services.detection import analyze_message
 from app.services.detection.message import (
     LEET_MAP,
@@ -844,3 +845,171 @@ def test_judge_scam_archetype_rules_do_not_flag_benign_controls(text):
     result = analyze_message(text, "en")
     scored = [finding for finding in result.findings if finding.weight > 0]
     assert not scored, f"benign control unexpectedly scored: {[f.rule_id for f in scored]}"
+
+
+@pytest.mark.parametrize("message,expected_rule", [
+    ("Guaranteed returns from this crypto investment. Deposit today.", "MSG.PAYMENT.GUARANTEED_INVESTMENT_RETURN"),
+    ("Scan the QR code to receive your refund.", "MSG.PAYMENT.UPI_QR_REFUND_TRAP"),
+    ("Install AnyDesk and open your bank app so I can help with the UPI payment.", "MSG.OTHER.REMOTE_ACCESS_FINANCIAL_CONTROL"),
+    ("I am your boss using a new number. This is an emergency; transfer the money now.", "MSG.IMPERSONATION.FAMILY_BOSS_EMERGENCY_PAYMENT"),
+])
+def test_priority_scam_archetypes_are_detected(message, expected_rule):
+    result = analyze_message(message)
+    assert expected_rule in {finding.rule_id for finding in result.findings}
+
+
+def test_embedded_suspicious_url_is_analysed_without_fetching():
+    message = "Your account is locked. Verify here: https://paypa1-support.example/login"
+    result = analyze_message(message)
+    assert any(f.rule_id.startswith("MSG.EMBEDDED_URL.") for f in result.findings)
+    assert any(e.source == "embedded_url_analysis" for e in result.evidences)
+
+
+def test_embedded_legitimate_url_does_not_add_link_risk():
+    result = analyze_message("Read the help page at https://www.google.com/")
+    assert not any(f.rule_id.startswith("MSG.EMBEDDED_URL.") for f in result.findings)
+
+
+def test_negation_scope_stops_at_clause_boundary():
+    result = analyze_message("Never share your password, click this link and enter your password now.")
+    assert any(f.weight > 0 for f in result.findings)
+
+
+def test_phone_contact_signal_is_extracted_without_retaining_the_number():
+    result = analyze_message("Call me on +91 98765 43210 if you need help.")
+    phone_findings = [f for f in result.findings if f.rule_id.startswith("MSG.CONTACT.PHONE_NUMBER.")]
+    assert phone_findings
+    assert all(f.weight == 0 and f.severity == "info" for f in phone_findings)
+    phone_evidence = [e for e in result.evidences if e.source == "contact_signal_extraction"]
+    assert phone_evidence
+    assert all("98765" not in (e.snippet or "") for e in phone_evidence)
+
+
+@pytest.mark.parametrize("message", [
+    "Investment returns are not guaranteed; do not deposit money based on a promise.",
+    "Never scan this QR code to receive a refund; contact your bank through its official app.",
+    "Never enter your UPI PIN to receive a refund.",
+])
+def test_safety_warnings_about_investment_and_upi_do_not_score(message):
+    result = analyze_message(message)
+    assert result.assessment.risk_score == 0
+
+
+def test_embedded_url_evidence_omits_query_and_fragment_secrets():
+    result = analyze_message("Check this link https://paypa1-support.example/login?token=private123#session")
+    link_evidence = [e for e in result.evidences if e.source == "embedded_url_analysis"]
+    assert link_evidence
+    assert all("private123" not in (e.snippet or "") for e in link_evidence)
+    assert all("session" not in (e.snippet or "") for e in link_evidence)
+
+
+def test_embedded_link_source_span_maps_back_to_original_message():
+    url = "https://paypa1-support.example/login"
+    message = f"   Please check {url}, then continue."
+    result = analyze_message(message)
+    finding = next(f for f in result.findings if f.rule_id.startswith("MSG.EMBEDDED_URL."))
+    assert finding.params["source_span"] == [message.index(url), message.index(url) + len(url)]
+
+
+def test_courier_delivery_fee_demand_and_sextortion_patterns_are_detected():
+    courier = analyze_message(
+        "Your parcel is held after a failed delivery. Pay the delivery fee using this link."
+    )
+    assert "MSG.PAYMENT.COURIER_DELIVERY_FEE" in {
+        finding.rule_id for finding in courier.findings
+    }
+    assert courier.assessment.risk_level in {"medium", "high", "critical"}
+
+    sextortion = analyze_message(
+        "I will leak your private images unless you pay me. This is blackmail."
+    )
+    assert "MSG.OTHER.PRIVATE_IMAGE_BLACKMAIL" in {
+        finding.rule_id for finding in sextortion.findings
+    }
+    assert sextortion.assessment.risk_level in {"medium", "high", "critical"}
+
+
+def test_sender_request_pressure_and_suspicious_link_receive_composite_weight():
+    result = analyze_message(
+        "This message is from official bank support. Your account will be suspended "
+        "today unless you send us your password immediately. Verify here: "
+        "https://paypa1-support.example/login"
+    )
+    rule_ids = {finding.rule_id for finding in result.findings}
+    assert "MSG.COMPOSITE.MULTI_SIGNAL" in rule_ids
+    assert result.assessment.score_breakdown[
+        "MSG.COMPOSITE.MULTI_SIGNAL"
+    ] == 20
+    assert any(
+        evidence.source == "message_composite_analysis"
+        for evidence in result.evidences
+    )
+
+
+def test_strong_sender_and_credential_pair_receives_composite_weight():
+    result = analyze_message(
+        "This message is from official bank support. Send us your password."
+    )
+    assert result.assessment.score_breakdown["MSG.COMPOSITE.MULTI_SIGNAL"] == 8
+
+
+def test_sender_request_and_pressure_triple_receives_composite_weight():
+    result = analyze_message(
+        "This message is from official bank support. Your account will be suspended "
+        "today unless you send us your password immediately."
+    )
+    assert result.assessment.score_breakdown["MSG.COMPOSITE.MULTI_SIGNAL"] == 14
+
+
+def test_courier_status_without_payment_or_credential_request_is_not_escalated():
+    result = analyze_message(
+        "Your parcel delivery was delayed. Track the status in the official courier app."
+    )
+    assert "MSG.PAYMENT.COURIER_DELIVERY_FEE" not in {
+        finding.rule_id for finding in result.findings
+    }
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Hey mum, I've broken my phone. Please contact my new number on WhatsApp; it's urgent.",
+        "Hello mum, my phone is smashed. Please message my new number on WhatsApp.",
+        "Hi mum, I'm using a friend's phone because mine is damaged. WhatsApp my new number.",
+    ],
+)
+def test_family_new_number_impersonation_pattern_is_detected(message):
+    result = analyze_message(message)
+    assert "MSG.IMPERSONATION.FAMILY_NEW_NUMBER_SHIFT" in {
+        finding.rule_id for finding in result.findings
+    }
+    assert result.assessment.risk_score >= 25
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Dear customer, your SIM KYC has been suspended. Your SIM will be blocked soon. Call immediately.",
+        "Your SIM documents are pending and your mobile service will be deactivated. Please call customer care.",
+        "Your mobile number verification has expired and the SIM will be blocked.",
+    ],
+)
+def test_sim_kyc_block_pressure_is_detected(message):
+    result = analyze_message(message)
+    assert "MSG.URGENCY.SIM_KYC_BLOCK_PRESSURE" in {
+        finding.rule_id for finding in result.findings
+    }
+    assert result.assessment.risk_score >= 25
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "My mother changed her phone number. I will call her tomorrow.",
+        "The carrier confirms your SIM registration is complete. Check the official app.",
+        "A school lesson explains how to recognise fake SIM KYC messages.",
+    ],
+)
+def test_new_number_and_sim_rules_do_not_flag_benign_controls(message):
+    result = analyze_message(message)
+    assert not any(finding.weight > 0 for finding in result.findings)

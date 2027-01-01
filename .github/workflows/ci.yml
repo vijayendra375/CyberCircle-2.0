@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, phase-1-integration]
   push:
-    branches: [main, phase-1-integration, fix/auth-verification-smtp]
+    branches: [main, phase-1-integration, fix/auth-verification-smtp, gate1/release-hardening-2026-12-26, "phase1/**"]
 
 permissions:
   contents: read
@@ -17,6 +17,34 @@ jobs:
   backend:
     name: Backend tests and lint
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cybercircle_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cybercircle_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      postgres_restore:
+        # PostgreSQL 17 supports transaction_timeout emitted by current pg_dump clients.
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cybercircle_restore
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cybercircle_restore"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
@@ -28,11 +56,49 @@ jobs:
           cache: pip
           cache-dependency-path: backend/pyproject.toml
       - name: Install backend and development dependencies
-        run: python -m pip install -e ".[dev]"
+        run: python -m pip install ".[dev]"
+      - name: Audit Python dependencies
+        run: |
+          python -c 'import tomllib; p=tomllib.load(open("pyproject.toml", "rb")); print("\n".join(p["project"]["dependencies"] + p["project"]["optional-dependencies"]["dev"]))' > /tmp/cybercircle-audit-requirements.txt
+          pip-audit --strict -r /tmp/cybercircle-audit-requirements.txt
+      - name: Compile operational scripts
+        run: python -m compileall -q scripts
       - name: Run backend tests
         run: python -m pytest
+      - name: Report development-only message detection diagnostics
+        run: python scripts/development_corpus_report.py
+      - name: Test populated-user migration against PostgreSQL
+        env:
+          POSTGRES_TEST_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/cybercircle_test
+        run: python -m pytest tests/integration/test_postgres_migration.py
+      - name: Verify PostgreSQL backup and restore round-trip
+        run: |
+          # Use PostgreSQL 16 client tools against the PostgreSQL 16 service.
+          # Newer pg_dump archives may emit SET parameters unsupported by PG16.
+          docker run --rm --network host -e PGPASSWORD=postgres -v /tmp:/backup postgres:16 bash -ec '
+            pg_dump -Fc -h localhost -U postgres -d cybercircle_test -f /backup/cybercircle-ci.dump
+            createdb -h localhost -U postgres cybercircle_restore
+            pg_restore --exit-on-error --no-owner --role=postgres -h localhost -U postgres -d cybercircle_restore /backup/cybercircle-ci.dump
+            restored_users=$(psql -h localhost -U postgres -d cybercircle_restore -tAc "SELECT count(*) FROM users")
+            restored_revision=$(psql -h localhost -U postgres -d cybercircle_restore -tAc "SELECT version_num FROM alembic_version")
+            test "$restored_users" = "1"
+            test "$restored_revision" = "f5a6b7c8d9e0"
+          '
+      - name: Verify encrypted backup and isolated PostgreSQL restore
+        env:
+          PGPASSWORD: postgres
+          SOURCE_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/cybercircle_test
+          RESTORE_DATABASE_URL: postgresql://postgres:postgres@localhost:5433/cybercircle_restore
+          BACKUP_OUTPUT: /tmp/cybercircle-ci.dump.gpg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client gnupg
+          export BACKUP_PASSPHRASE="$(openssl rand -hex 32)"
+          python scripts/backup_restore_check.py
+          test -s "$BACKUP_OUTPUT"
+          rm -f "$BACKUP_OUTPUT"
       - name: Run Ruff
-        run: ruff check app tests
+        run: ruff check .
 
   frontend:
     name: Frontend checks and build
@@ -49,6 +115,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install frontend dependencies
         run: npm ci
+      - name: Audit frontend dependencies
+        run: npm audit --audit-level=high
       - name: ESLint
         run: npm run lint
       - name: TypeScript
@@ -57,3 +125,82 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+
+  browser-smoke:
+    name: Playwright browser smoke tests
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: sqlite:///./cybercircle-ci.db
+      ENVIRONMENT: test
+      SECRET_KEY: ${{ github.run_id }}-not-for-production-${{ github.run_attempt }}-test-key
+      # The browser now runs at 127.0.0.1:3000; explicitly allow that CI origin.
+      CORS_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Create backend virtual environment and install dependencies
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/pip install -e "backend[dev]"
+      - name: Apply migrations and seed synthetic E2E accounts
+        working-directory: backend
+        run: |
+          .venv/bin/python -m alembic upgrade head
+          .venv/bin/python -m app.db.seed
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Build frontend for production browser tests
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_DEMO_MODE: "true"
+          # The backend binds to IPv4 loopback; "localhost" may resolve to ::1
+          # in Chromium and fail before the browser can authenticate.
+          NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:8000/api/v1"
+        run: npm run build
+      - name: Install Chromium for Playwright
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Run authenticated browser smoke suite
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_DEMO_MODE: "true"
+          # proxy.ts evaluates the CSP API allowlist at request time; keep the
+          # backend origin available to the running Next.js server as well.
+          NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:8000/api/v1"
+          E2E_USE_PRODUCTION_SERVER: "true"
+          # Keep the browser and API on the same loopback site. Their
+          # localhost/127.0.0.1 mismatch suppresses the SameSite=Lax cookie.
+          E2E_BASE_URL: "http://127.0.0.1:3000"
+        run: npm run e2e -- e2e/smoke.spec.ts --project=chromium
+      - name: Upload Playwright screenshots and traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cybercircle-playwright-artifacts
+          path: |
+            frontend/test-results/screenshots/
+            frontend/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+  secret-scan:
+    name: Secret scan (Gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan repository history for leaked credentials
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"

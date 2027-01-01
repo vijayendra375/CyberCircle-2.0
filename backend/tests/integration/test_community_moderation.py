@@ -10,6 +10,8 @@ import json
 import threading
 from unittest import mock
 
+from sqlalchemy import func, select
+
 from app.models.community import CommunityAlert, CommunityReport
 from app.models.user import AuditLog, User
 from app.services import community as community_service
@@ -20,8 +22,6 @@ from app.services.content_safety import (
     ContentSafetyError,
     ScreeningResult,
 )
-from sqlalchemy import func, select
-
 from conftest import API, MODERATOR_EMAIL, MODERATOR_PASSWORD, ApiClient
 
 SCREEN_MODULE = "app.services.community.screen_text"

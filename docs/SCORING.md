@@ -2,7 +2,7 @@
 
 The scoring of record for the Phase 2 detection engines. Scoring is
 **deterministic, documented and versioned** (`scoring_version` is stored on
-every assessment; current version **"1.0"** — pre-release, never published as
+every assessment; current version **"1.2"** — pre-release, never published as
 a calibrated model). AI never computes or alters scores (AGENTS.md §6,
 D-006/D-007).
 
@@ -41,7 +41,7 @@ Finding **severity** (info/low/medium/high) describes one indicator; the
 never merged in the UI. ("critical" is a risk *level* only — findings never
 carry it; D-023.)
 
-### 1.3 Rule weights (v1.0)
+### 1.3 Rule weights (current v1.2; historical baselines noted below)
 
 | Rule | Category | Severity | Weight |
 | --- | --- | --- | --- |
@@ -51,13 +51,19 @@ carry it; D-023.)
 | MSG.URGENCY.ACCOUNT_THREAT | urgency | high | 25 |
 | MSG.URGENCY.TIME_PRESSURE | urgency | low | 10 |
 | MSG.CREDENTIAL.PASSWORD_REQUEST | credential_request | high | 30 |
-| MSG.CREDENTIAL.OTP_REQUEST | credential_request | high | 30 |
+| MSG.CREDENTIAL.OTP_REQUEST | credential_request | low | 8 |
 | MSG.CREDENTIAL.FINANCIAL_DETAILS | credential_request | high | 35 |
 | MSG.CREDENTIAL.VERIFY_CREDENTIALS | credential_request | high | 25 |
 | MSG.PAYMENT.IMMEDIATE_PAYMENT | payment_pressure | high | 25 |
 | MSG.PAYMENT.FEE_BEFORE_RECEIVE | payment_pressure | high | 30 |
 | MSG.PAYMENT.REFUND_OVERPAYMENT | payment_pressure | high | 25 |
 | MSG.PAYMENT.GIFT_CARD_CRYPTO | payment_pressure | high | 35 |
+| MSG.PAYMENT.COURIER_DELIVERY_FEE | payment_pressure | high | 30 |
+| MSG.PAYMENT.JOB_UPFRONT_FEE | payment_pressure | high | 30 |
+| MSG.PAYMENT.TASK_PLATFORM_MIGRATION | payment_pressure | high | 30 |
+| MSG.URGENCY.DIGITAL_ARREST_PRESSURE | urgency | high | 35 |
+| MSG.OTHER.PRIVATE_IMAGE_BLACKMAIL | other | high | 35 |
+| MSG.COMPOSITE.MULTI_SIGNAL | other | medium/high | 8 (2 signals), 14 (3), 20 (4) |
 | MSG.CONTEXT.UNEXPECTED_OFFER | context | medium | 15 |
 | MSG.CONTEXT.CONGRATULATIONS_CLAIM | context | medium | 15 |
 | MSG.CONTEXT.SECRET_DEAL | context | low | 10 |
@@ -69,16 +75,43 @@ carry it; D-023.)
 Design notes:
 
 - **Per-rule cues (D-025).** Each rule owns distinct patterns; one weak cue
-  fires one rule, not a whole category. A single `credential_request` cue is
-  therefore 25–35 points (medium), while stacked archetypes accumulate to
-  high/critical. This replaced the Phase 2A shared-pattern design where any
-  cue fired every rule of its category.
+  fires one rule, not a whole category. Direct credential-disclosure requests
+  score at Medium-or-higher; a bare OTP/one-time-code mention is informational
+  at 8 points (low) so genuine notices are not escalated on vocabulary alone.
+  Stacked archetypes accumulate to high/critical. This replaced the Phase 2A
+  shared-pattern design where any cue fired every rule of its category.
 - **ACCOUNT_THREAT = 25** so an explicit account-closure threat alone reaches
   medium (raised from 20 in D-025).
 - **Obfuscation weights** reward detecting the technique even when cues are
   recovered: ZERO_WIDTH 15, SPACING 25 (splitting is a strong intent signal),
   CHAR_SUBSTITUTION 15 (only when a substitution actually altered a cue
   match — ordinary numbers/dates never fire it).
+
+- **Task-platform migration (v1.2)** requires an earning/payment cue, a
+  liking/review/rating/task cue, and Telegram/WhatsApp migration in a bounded
+  context. Messaging-app use or task discussion alone is not enough.
+- **Internship upfront fees (v1.2)** extend the existing job-fee rule to
+  internship/intern wording and deposits or registration/onboarding fees.
+  These are warning indicators, not proof of fraud; verify the organization
+  independently before paying.
+- **OTP-return requests (v1.2)** recognize generic verification/login/security
+  codes when the message explicitly asks the recipient to disclose them,
+  including accidental-number pretexts. A bare OTP mention is informational
+  (8 points, low severity); a direct disclosure request is independently
+  detected at medium-or-higher. This avoids escalating genuine one-time-code
+  notices merely because they contain the word OTP.
+- **Courier delivery fees** require a delivery/parcel status problem together
+  with a payment, OTP or link instruction; ordinary tracking notices do not
+  trigger the rule.
+- **Private-image coercion** includes explicit intimate-image threats and
+  sextortion/blackmail wording. The rule detects coercive text only; it does
+  not assess or reproduce any private material.
+- **Cross-signal interaction (v1.1)** adds a tiered bonus when at least two
+  independent dimensions are present: sender/authority claim, credential or
+  payment request, urgency/pressure, and a scored suspicious embedded URL.
+  Two dimensions add 8 points, three add 14, and all four add 20. The URL is
+  analyzed as a string and is never fetched. This is a hand-set heuristic,
+  not a statistically calibrated interaction model.
 
 ### 1.4 Normalization before matching (feature 12)
 
@@ -239,7 +272,7 @@ values are ever produced; `services/reputation.py` returns
 
 ## 3. Versioning and change control
 
-- `risk_assessments.scoring_version` stores the version used ("1.0").
+- `risk_assessments.scoring_version` stores the version used ("1.2" for the current scorer).
 - Any weight, threshold, pattern-family or formula change requires:
   1. a DECISIONS.md entry,
   2. an update to this document,
@@ -250,6 +283,34 @@ values are ever produced; `services/reputation.py` returns
 - "1.0" is the pre-release baseline: no released engine output exists, so
   the D-023/D-025 refinements did not retro-change any published score.
   Seeded demo assessments are static fixture rows, not engine output.
+
+### 3.1 Synthetic evaluation metrics (not scoring rules)
+
+The hand-crafted fixture evaluator reports two distinct concepts:
+
+- **Any-indicator recall:** proportion of suspicious fixtures that produce at
+  least one deterministic finding, regardless of whether the accumulated score
+  reaches Medium. The regression guard remains >= 0.99.
+- **Medium-or-higher recall:** proportion of suspicious fixtures whose
+  deterministic risk score is >= 25. This measures escalation, not whether
+  the detector found any indicator.
+- **Any-indicator FPR:** proportion of legitimate fixtures that produce any
+  finding. It is reported as a diagnostic because low-severity caution signals
+  can be legitimate in isolation.
+- **Medium-or-higher FPR:** proportion of legitimate fixtures scoring >= 25.
+  The existing <= 0.10 regression guard applies here.
+
+Ambiguous fixtures are excluded from both binary matrices and reported
+separately. Per-category expected-indicator coverage is tested independently.
+The evaluation output lists suspicious fixtures below the Medium threshold
+with their score and observed categories. These small synthetic counts are
+regression evidence only; they are not real-world accuracy estimates.
+
+This reporting distinction does not change runtime scores, rule weights,
+thresholds, or the persisted scoring version. In particular, weak URL signals
+such as shorteners, IP-literal hosts, suspicious TLDs and deep subdomains are
+not raised to Medium solely to make the medium-or-higher recall metric look
+better.
 
 ## 4. What scoring is NOT
 
@@ -293,3 +354,17 @@ future weight calibration must be a documented, tested decision.
 Category expectations are informational; mismatches are printed as warnings
 (the engine's rule set does not map 1:1 onto corpus categories, e.g. a
 lookalike domain may also trigger structure rules).
+
+
+## Scoring version 1.3 — conservative message-family coverage
+
+Version 1.3 adds bounded, medium-weight indicators for:
+- bank or wallet account closure paired with PAN/KYC language;
+- bank security-update messages that ask the recipient to log in to restore access;
+- parcel address-verification links paired with a delivery problem;
+- tax/government refund messages paired with identity verification through a link;
+- telecom account-upgrade messages paired with a suspension or deactivation threat.
+
+These rules are indicators, not proof of sender identity. A single match remains below the medium-risk escalation threshold where the score permits; multiple independent signals may increase the risk level. Legitimate provider notices remain possible, so the UI must continue to recommend checking the official app or a known contact channel. Submitted URLs are never fetched or visited, and Groq does not override deterministic findings.
+
+The development corpus is source-reported and not independently adjudicated. Its observed rates are diagnostic only and must not be presented as real-world precision or recall.

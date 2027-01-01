@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { Icon } from "@/components/layout/icons";
+import { PublicLanding } from "@/components/layout/PublicLanding";
 import { useRoleLabel } from "@/components/ui/Badges";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -323,11 +324,19 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   // sign-out (logout button, privacy deletion) handles its own navigation;
   // the intent flag is a sticky peek, cleared only by a fresh session.
   useEffect(() => {
-    if (!loading && !user && !sessionError && !isIntentionalSignOut()) {
+    if (!loading && !user && !sessionError && pathname !== "/" && !isIntentionalSignOut()) {
       const next = encodeURIComponent(pathname || "/");
       window.location.replace(`/login?next=${next}`);
     }
   }, [loading, user, pathname, sessionError]);
+
+  // The root route is public. Render it immediately while session restoration
+  // runs in the background; an authenticated session replaces it with the
+  // dashboard as soon as the provider resolves. This avoids trapping first-time
+  // visitors on a session spinner before they can reach the public demo.
+  if (pathname === "/" && !user) {
+    return <PublicLanding />;
+  }
 
   if (loading) {
     return (

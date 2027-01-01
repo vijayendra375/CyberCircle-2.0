@@ -24,9 +24,9 @@ from app.core.security import (
 )
 
 
-def test_password_hash_is_bcrypt_and_verifies():
+def test_password_hash_uses_scrypt_and_verifies_full_password():
     hashed = hash_password("Correct-Horse-7")
-    assert hashed.startswith("$2b$12$")
+    assert hashed.startswith("scrypt$")
     assert "Correct-Horse-7" not in hashed
     assert verify_password("Correct-Horse-7", hashed) is True
     assert verify_password("Correct-Horse-8", hashed) is False
@@ -38,6 +38,47 @@ def test_password_hash_is_salted():
     assert first != second
     assert verify_password("Correct-Horse-7", first)
     assert verify_password("Correct-Horse-7", second)
+
+
+
+def test_scrypt_verifier_rejects_untrusted_cost_parameters_before_hashing():
+    from app.core import security
+
+    valid = hash_password("Correct-Horse-7")
+    parts = valid.split("$")
+    malformed = []
+    for index, value in ((1, "2"), (2, "999"), (3, "2")):
+        changed = parts.copy()
+        changed[index] = value
+        malformed.append("$".join(changed))
+    for index, value in ((4, "AA"), (5, "AA")):
+        changed = parts.copy()
+        changed[index] = value
+        malformed.append("$".join(changed))
+    changed = parts.copy()
+    changed[4] = "!" * 22
+    malformed.append("$".join(changed))
+    malformed.append(valid + "$extra")
+
+    with mock.patch.object(security.hashlib, "scrypt", wraps=security.hashlib.scrypt) as scrypt:
+        for password_hash in malformed:
+            assert verify_password("Correct-Horse-7", password_hash) is False
+        scrypt.assert_not_called()
+
+
+def test_scrypt_verifier_accepts_only_current_canonical_hash_shape():
+    password = "Correct-Horse-7"
+    encoded = hash_password(password)
+    assert verify_password(password, encoded) is True
+    assert verify_password(password, encoded + "$") is False
+
+
+def test_legacy_bcrypt_hashes_remain_verifiable_for_opportunistic_upgrade():
+    import bcrypt
+
+    legacy = bcrypt.hashpw(b"correct horse battery staple", bcrypt.gensalt(rounds=12)).decode()
+    assert verify_password("correct horse battery staple", legacy) is True
+    assert verify_password("wrong passphrase entirely", legacy) is False
 
 
 def test_verify_password_handles_malformed_hashes_without_raising():
@@ -58,34 +99,27 @@ def test_dummy_password_hash_is_a_valid_cost_12_bcrypt_hash():
     assert verify_password("any-password", _DUMMY_PASSWORD_HASH) is False
 
 
-def test_password_policy_rejects_passwords_over_bcrypt_byte_limit():
-    """bcrypt 5.x raises ValueError past 72 bytes; password policy must reject
-    them with a validation error rather than allowing a registration 500."""
-    too_long_ascii = "Ab1" + "x" * 70  # 73 bytes
-    assert any("72" in problem for problem in password_problems(too_long_ascii))
-    # Unicode characters count by UTF-8 bytes, not code points.
-    too_long_utf8 = "Ab1" + "\u00e9" * 40  # 3 + 80 bytes
-    assert any("72" in problem for problem in password_problems(too_long_utf8))
-    # Exactly 72 ASCII bytes is allowed.
-    assert password_problems("Ab1" + "x" * 69) == []
+def test_password_policy_accepts_long_passwords_without_bcrypt_truncation():
+    long_ascii = "correct horse battery staple " + "x" * 90
+    long_unicode = "correct horse battery staple " + "é" * 40
+    assert password_problems(long_ascii) == []
+    assert password_problems(long_unicode) == []
+    assert verify_password(long_ascii, hash_password(long_ascii))
+    assert verify_password(long_unicode, hash_password(long_unicode))
 
 
-def test_password_policy_accepts_strong_password():
-    assert password_problems("DemoStudent!2026") == []
+def test_password_policy_accepts_long_passphrase_without_composition_rules():
+    assert password_problems("correct horse battery staple") == []
+    assert password_problems("abcdefghijklmnop") == []
 
 
 def test_password_policy_reports_each_problem():
     short = password_problems("Ab1")
     assert any(str(MIN_PASSWORD_LENGTH) in problem for problem in short)
 
-    no_digit = password_problems("onlyletterspassword")
-    assert any("number" in problem for problem in no_digit)
-
-    no_letter = password_problems("1234567890123")
-    assert any("letter" in problem for problem in no_letter)
-
     common = password_problems("password123")
-    assert any("common" in problem for problem in common)
+    assert any("common" in problem.lower() for problem in common)
+    assert password_problems("correct horse battery staple") == []
 
 
 def test_session_tokens_have_high_entropy_and_are_unique():
@@ -132,7 +166,7 @@ def test_normalize_email_folds_fullwidth_compatibility_characters():
 # Two dimensions are evaluated together:
 #   1. Per (account_hash, client_key): 3 failures lock that client out of
 #      that account only (other clients can still attempt).
-#   2. Per client_key globally: 10 failures across all accounts block that
+#   2. Per client_key globally: 500 failures across all accounts block that
 #      client from all login attempts.
 #
 # Account-wide lockout based solely on unauthenticated failures is
@@ -141,7 +175,7 @@ def test_normalize_email_folds_fullwidth_compatibility_characters():
 #
 # Shared-IP limitation: clients behind a school NAT or corporate proxy share
 # one client_key. Their failures accumulate together against the client-global
-# threshold, so 10 collective failures block all users behind that IP for the
+# threshold, so 500 collective failures block all users behind that IP for the
 # lockout window. This is an inherent trade-off of IP-based controls in NAT
 # environments; per-account lockout (dimension 1) still protects individual
 # accounts from being locked out by a single malicious client.
@@ -203,13 +237,13 @@ def test_login_tracker_client_global_block_after_many_accounts():
     reset_login_tracker_for_tests()
     client = _CLIENT_KEY_A
 
-    # 9 failures against 9 different accounts: still allowed (threshold is 10).
-    for i in range(9):
+    # 499 failures across distinct accounts remain below the shared-NAT cap.
+    for i in range(499):
         record_login_failure(_hash(f"account{i}@example.org"), client)
-    assert check_login_lockout(_hash("account9@example.org"), client) is None
+    assert check_login_lockout(_hash("account499@example.org"), client) is None
 
-    # 10th failure: client is globally blocked.
-    record_login_failure(_hash("account10@example.org"), client)
+    # The 500th failure reaches the abuse ceiling.
+    record_login_failure(_hash("account500@example.org"), client)
     remaining = check_login_lockout(_hash("any@example.org"), client)
     assert remaining is not None
     assert 0 < remaining <= 60
@@ -274,24 +308,21 @@ def test_login_tracker_different_clients_independent():
 
 def test_login_tracker_shared_ip_clients_accumulate_failures():
     """Clients behind the same NAT share a client_key: their failures
-    accumulate against the client-global threshold. This is an inherent
-    trade-off of IP-based controls; per-account lockout (dimension 1) still
-    protects individual accounts from being locked out by one client."""
+    accumulate against the client-global threshold. The high ceiling is intended to tolerate shared school networks while retaining
+    an aggregate abuse backstop; per-account lockout (dimension 1) still
+    limits repeated failures against one account from that client."""
     reset_login_tracker_for_tests()
     shared_ip = "school-nat.example.org"
-    acct_a = _hash("student-a@example.org")
-    acct_b = _hash("student-b@example.org")
+    # 200 distinct users each fail once from the shared IP; this must not
+    # block the entire school network.
+    for index in range(200):
+        record_login_failure(_hash(f"student-{index}@example.org"), shared_ip)
+    assert check_login_lockout(_hash("new-student@example.org"), shared_ip) is None
 
-    # 5 failures from student-a + 5 failures from student-b (same IP) =
-    # 10 total against the client-global threshold.
-    for _ in range(5):
-        record_login_failure(acct_a, shared_ip)
-    for _ in range(5):
-        record_login_failure(acct_b, shared_ip)
-
-    # Client is now globally blocked: all users behind the NAT are affected.
-    assert check_login_lockout(acct_a, shared_ip) is not None
-    assert check_login_lockout(acct_b, shared_ip) is not None
+    # The global abuse ceiling still activates after 500 distinct failures.
+    for index in range(200, 500):
+        record_login_failure(_hash(f"student-{index}@example.org"), shared_ip)
+    assert check_login_lockout(_hash("new-student@example.org"), shared_ip) is not None
 
 
 def test_login_tracker_shared_ip_does_not_lock_other_accounts():
@@ -310,20 +341,25 @@ def test_login_tracker_shared_ip_does_not_lock_other_accounts():
     assert check_login_lockout(acct, _CLIENT_KEY_B) is None
 
 
-def test_login_tracker_proxy_trust_boundary():
-    """client_key_from_request honors X-Forwarded-For only when
-    trust_proxy is True; otherwise uses the direct peer address."""
-    headers_no_proxy = {}
-    headers_with_proxy = {"x-forwarded-for": "203.0.113.99, 10.0.0.1"}
+def test_login_tracker_ignores_forwarded_header_without_trusted_proxy_cidr():
+    headers = {"x-forwarded-for": "203.0.113.99"}
+    assert client_key_from_request(headers, "198.51.100.42") == "198.51.100.42"
 
-    # Without trusted proxy: direct peer is used, forwarded header ignored.
-    assert client_key_from_request(headers_no_proxy, "198.51.100.42", False) == "198.51.100.42"
-    assert client_key_from_request(headers_with_proxy, "198.51.100.42", False) == "198.51.100.42"
 
-    # With trusted proxy: first X-Forwarded-For entry is used.
-    assert client_key_from_request(headers_no_proxy, "198.51.100.42", True) == "198.51.100.42"
-    assert client_key_from_request(headers_with_proxy, "198.51.100.42", True) == "203.0.113.99"
+def test_login_tracker_uses_forwarded_chain_only_from_trusted_peer():
+    headers = {"x-forwarded-for": "203.0.113.99, 198.51.100.7"}
+    trusted = "10.0.0.0/8,198.51.100.0/24"
+    assert client_key_from_request(headers, "10.0.0.9", trusted) == "203.0.113.99"
 
+
+def test_login_tracker_stops_at_first_untrusted_forwarded_hop():
+    headers = {"x-forwarded-for": "192.0.2.123, 203.0.113.44"}
+    assert client_key_from_request(headers, "10.0.0.9", "10.0.0.0/8") == "203.0.113.44"
+
+
+def test_login_tracker_rejects_malformed_forwarded_chain():
+    headers = {"x-forwarded-for": "spoofed, 203.0.113.44"}
+    assert client_key_from_request(headers, "10.0.0.9", "10.0.0.0/8") == "10.0.0.9"
 
 # --------------------------------------------------------------------------- #
 # Lockout expiry and concurrency
@@ -400,3 +436,20 @@ def test_login_tracker_concurrent_failures_different_clients_same_account():
     assert check_login_lockout(acct, _CLIENT_KEY_A) is not None
     assert check_login_lockout(acct, _CLIENT_KEY_B) is not None
     assert check_login_lockout(acct, _CLIENT_KEY_C) is not None
+
+
+def test_legacy_bcrypt_accepts_historical_72_byte_prefix_for_upgrade():
+    """Old bcrypt accounts must remain usable after moving new hashes to scrypt."""
+    import bcrypt
+
+    legacy_password = "A" * 72 + "legacy suffix"
+    legacy_hash = bcrypt.hashpw(
+        legacy_password.encode("utf-8")[:72],
+        bcrypt.gensalt(rounds=12),
+    ).decode()
+    assert verify_password(legacy_password, legacy_hash) is True
+    assert verify_password("A" * 72 + "different suffix", legacy_hash) is True
+    # New hashes use scrypt and distinguish the complete passphrase.
+    upgraded = hash_password(legacy_password)
+    assert verify_password(legacy_password, upgraded) is True
+    assert verify_password("A" * 72 + "different suffix", upgraded) is False

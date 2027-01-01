@@ -1,9 +1,14 @@
 """Integration tests: rate-limiting middleware behaviour on lockout paths."""
 
-from app.main import create_app
+from datetime import timedelta
+
 from fastapi.testclient import TestClient
 
-from conftest import API, STUDENT_EMAIL, STUDENT_PASSWORD
+from app.core.security import hash_token, new_csrf_token, new_session_token
+from app.core.time import utcnow
+from app.main import create_app
+from app.models.user import User, UserSession
+from conftest import API, MODERATOR_EMAIL, MODERATOR_PASSWORD, STUDENT_EMAIL, STUDENT_PASSWORD
 
 
 def _limited_app(settings, **overrides):
@@ -50,6 +55,20 @@ def test_auth_rate_limit_returns_429_with_retry_after(settings):
                 },
             )
             assert preflight.status_code == 200
+    finally:
+        application.state.db.dispose()
+
+
+def test_two_hundred_auth_requests_from_one_shared_ip_are_not_blocked(settings):
+    """A 200-student signup/login burst on one school NAT stays under the cap."""
+    application = _limited_app(settings)
+    try:
+        with TestClient(application) as http:
+            for _ in range(200):
+                response = http.post(f"{API}/auth/register", json={})
+                # Invalid payloads still exercise the auth limiter, without
+                # creating accounts or sending email.
+                assert response.status_code == 422, response.text
     finally:
         application.state.db.dispose()
 
@@ -302,5 +321,154 @@ def test_safety_assistant_endpoint_requires_csrf(settings):
                 cookies=cookies,
             )
             assert allowed.status_code == 200
+    finally:
+        application.state.db.dispose()
+
+
+def test_authenticated_scan_limits_are_per_user_behind_shared_nat(settings):
+    """One student's scans must not consume another student's shared-IP quota."""
+    application = _limited_app(settings, rate_limit_scan_per_minute=1)
+    try:
+        with TestClient(application) as first, TestClient(application) as second:
+            first_login = first.post(
+                f"{API}/auth/login",
+                json={"email": STUDENT_EMAIL, "password": STUDENT_PASSWORD},
+            )
+            second_login = second.post(
+                f"{API}/auth/login",
+                json={"email": MODERATOR_EMAIL, "password": MODERATOR_PASSWORD},
+            )
+            assert first_login.status_code == 200
+            assert second_login.status_code == 200
+
+            first_headers = {"X-CSRF-Token": first_login.json()["csrf_token"]}
+            second_headers = {"X-CSRF-Token": second_login.json()["csrf_token"]}
+
+            # The first request reaches routing (405 because this test path is
+            # intentionally not a scan endpoint); its user's bucket is consumed.
+            assert first.post(f"{API}/scans/1", headers=first_headers).status_code == 405
+            assert first.post(f"{API}/scans/1", headers=first_headers).status_code == 429
+
+            # A different authenticated user behind the same test-client IP
+            # receives an independent scan allowance.
+            assert second.post(f"{API}/scans/1", headers=second_headers).status_code == 405
+    finally:
+        application.state.db.dispose()
+
+
+def test_two_hundred_public_demo_scans_share_one_ip(settings):
+    """Public demo keeps an IP abuse ceiling without blocking a 200-user NAT burst."""
+    application = _limited_app(settings, rate_limit_scan_per_minute=30)
+    try:
+        with TestClient(application) as http:
+            for _ in range(200):
+                response = http.post(
+                    f"{API}/scans/demo/message",
+                    json={"text": "A school safety reminder about suspicious messages."},
+                )
+                assert response.status_code == 200, response.text
+    finally:
+        application.state.db.dispose()
+
+
+def test_two_hundred_authenticated_users_share_one_ip_without_scan_throttle(settings):
+    """Disposable-database burst simulation for a 200-user shared Wi-Fi NAT."""
+    application = _limited_app(settings, rate_limit_scan_per_minute=30)
+    tokens: list[tuple[str, str]] = []
+    try:
+        with application.state.db.session() as db:
+            now = utcnow()
+            for index in range(200):
+                user = User(
+                    email=f"shared-wifi-{index}@example.test",
+                    display_name=f"Shared Wi-Fi {index}",
+                    password_hash="synthetic-test-hash-not-used-for-auth",
+                    is_verified=True,
+                )
+                db.add(user)
+                db.flush()
+                token = new_session_token()
+                csrf = new_csrf_token()
+                db.add(
+                    UserSession(
+                        user_id=user.id,
+                        token_hash=hash_token(token),
+                        csrf_token=csrf,
+                        expires_at=now + timedelta(days=1),
+                    )
+                )
+                tokens.append((token, csrf))
+
+        with TestClient(application) as http:
+            for token, csrf in tokens:
+                response = http.post(
+                    f"{API}/scans/1",
+                    cookies={settings.session_cookie_name: token},
+                    headers={"X-CSRF-Token": csrf},
+                )
+                # 405 means the request passed both security middleware layers
+                # and reached routing; 429 would mean the shared NAT was blocked.
+                assert response.status_code == 405, response.text
+    finally:
+        application.state.db.dispose()
+
+
+
+def test_authenticated_feature_limits_are_per_user_behind_shared_nat(settings):
+    """A user's community/privacy quota must not consume another user's quota."""
+    application = _limited_app(settings, rate_limit_privacy_per_minute=1)
+    sessions: list[tuple[str, str]] = []
+    try:
+        with application.state.db.session() as db:
+            now = utcnow()
+            for index in range(2):
+                user = User(
+                    email=f"shared-privacy-{index}@example.test",
+                    display_name=f"Shared Privacy {index}",
+                    password_hash="synthetic-test-hash-not-used-for-auth",
+                    is_verified=True,
+                )
+                db.add(user)
+                db.flush()
+                token = new_session_token()
+                csrf = new_csrf_token()
+                db.add(
+                    UserSession(
+                        user_id=user.id,
+                        token_hash=hash_token(token),
+                        csrf_token=csrf,
+                        expires_at=now + timedelta(days=1),
+                    )
+                )
+                sessions.append((token, csrf))
+
+        with TestClient(application) as http:
+            first_token, first_csrf = sessions[0]
+            second_token, second_csrf = sessions[1]
+            first = http.post(
+                f"{API}/safety-assistant/ask",
+                json={"question": "Is this link safe?", "topic": "suspicious_links"},
+                cookies={settings.session_cookie_name: first_token},
+                headers={"X-CSRF-Token": first_csrf},
+            )
+            assert first.status_code == 200, first.text
+
+            # The first account is throttled after its own allowance is used.
+            first_again = http.post(
+                f"{API}/safety-assistant/ask",
+                json={"question": "Is this suspicious?", "topic": "suspicious_links"},
+                cookies={settings.session_cookie_name: first_token},
+                headers={"X-CSRF-Token": first_csrf},
+            )
+            assert first_again.status_code == 429
+
+            # A second account on the same client IP has an independent bucket.
+            second = http.post(
+                f"{API}/safety-assistant/ask",
+                json={"question": "Is this link safe?", "topic": "suspicious_links"},
+                cookies={settings.session_cookie_name: second_token},
+                headers={"X-CSRF-Token": second_csrf},
+            )
+            assert second.status_code == 200, second.text
     finally:
         application.state.db.dispose()

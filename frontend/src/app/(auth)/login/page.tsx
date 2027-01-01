@@ -106,6 +106,12 @@ function LoginForm() {
         </Button>
       </form>
 
+      <p className="mt-4 text-center text-sm">
+        <Link href="/forgot-password" className="font-semibold text-brand-700 hover:underline">
+          Forgot your password?
+        </Link>
+      </p>
+
       <p className="mt-4 text-center text-sm text-slate-600">
         {t("auth.noAccount")}{" "}
         <Link href="/register" className="font-semibold text-brand-700 hover:underline">

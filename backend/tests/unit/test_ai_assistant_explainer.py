@@ -15,6 +15,7 @@ client that replaces that call.
 import json
 
 import httpx
+
 from app.services.ai.assistant import (
     MAX_ASSISTANT_ANSWER_CHARS,
     AssistantExplainer,
@@ -280,3 +281,25 @@ def test_failure_never_contains_provider_payload_details():
     assert isinstance(outcome, AiExplanationFailed)
     assert "internal provider detail" not in outcome.message
     assert "login code" not in outcome.message
+
+
+def test_reasoning_content_is_never_used_as_a_user_facing_answer():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": None,
+                            "reasoning_content": good_answer_payload(),
+                        }
+                    }
+                ]
+            },
+        )
+
+    explainer, _calls = make_explainer(handler, max_retries=0)
+    outcome = explainer.answer_question(REDACTED_CONTEXT)
+    assert isinstance(outcome, AiExplanationFailed)
+    assert outcome.message == "malformed_json_output"
