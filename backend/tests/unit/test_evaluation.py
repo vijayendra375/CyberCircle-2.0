@@ -12,6 +12,10 @@ from app.evaluation import (
     RECALL_GUARD,
     build_report,
     format_report,
+    DETECTION_THRESHOLD,
+    EvaluationReport,
+    SampleOutcome,
+    wilson_interval,
 )
 
 
@@ -73,3 +77,25 @@ def test_report_text_is_honest_and_complete():
     assert "Per-category recall" in text
     assert "Guards:" in text
     assert "ALL GUARDS PASS" in text
+
+def test_binary_confusion_uses_medium_or_higher_threshold():
+    report = EvaluationReport()
+    report.add(SampleOutcome("below", "message", "suspicious", set(), set(), 24, "low", 0.5))
+    report.add(SampleOutcome("at", "message", "suspicious", set(), set(), 25, "medium", 0.5))
+    report.add(SampleOutcome("benign", "message", "legitimate", set(), set(), 24, "low", 0.5))
+    report.add(SampleOutcome("false-alarm", "message", "legitimate", set(), set(), 25, "medium", 0.5))
+    assert DETECTION_THRESHOLD == 25
+    assert (report.true_positive, report.false_negative) == (1, 1)
+    assert (report.false_positive, report.true_negative) == (1, 1)
+
+
+def test_wilson_interval_is_bounded_and_handles_empty_samples():
+    low, high = wilson_interval(8, 10)
+    assert 0 <= low < 0.8 < high <= 1
+    assert wilson_interval(0, 0) == (0.0, 1.0)
+
+
+def test_wilson_interval_rejects_invalid_counts():
+    import pytest
+    with pytest.raises(ValueError):
+        wilson_interval(3, 2)
