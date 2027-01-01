@@ -193,7 +193,7 @@ export default function ScanUrlPage() {
             </div>
           </Card>
 
-          <PipelineStages aiStatus={result.assessment?.ai_status} aiExplanation={result.assessment?.ai_explanation_text} consentGiven={aiConsent} />
+          <PipelineStages aiStatus={result.assessment?.ai_status} aiExplanation={result.assessment?.ai_explanation_text} consentGiven={false} />
 
           {/* URL scan payload */}
           {result.url_scan && (
