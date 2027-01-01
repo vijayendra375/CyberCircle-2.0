@@ -41,7 +41,7 @@ Finding **severity** (info/low/medium/high) describes one indicator; the
 never merged in the UI. ("critical" is a risk *level* only — findings never
 carry it; D-023.)
 
-### 1.3 Rule weights (v1.0)
+### 1.3 Rule weights (current v1.2; historical baselines noted below)
 
 | Rule | Category | Severity | Weight |
 | --- | --- | --- | --- |
@@ -59,6 +59,9 @@ carry it; D-023.)
 | MSG.PAYMENT.REFUND_OVERPAYMENT | payment_pressure | high | 25 |
 | MSG.PAYMENT.GIFT_CARD_CRYPTO | payment_pressure | high | 35 |
 | MSG.PAYMENT.COURIER_DELIVERY_FEE | payment_pressure | high | 30 |
+| MSG.PAYMENT.JOB_UPFRONT_FEE | payment_pressure | high | 30 |
+| MSG.PAYMENT.TASK_PLATFORM_MIGRATION | payment_pressure | high | 30 |
+| MSG.URGENCY.DIGITAL_ARREST_PRESSURE | urgency | high | 35 |
 | MSG.OTHER.PRIVATE_IMAGE_BLACKMAIL | other | high | 35 |
 | MSG.COMPOSITE.MULTI_SIGNAL | other | medium/high | 8 (2 signals), 14 (3), 20 (4) |
 | MSG.CONTEXT.UNEXPECTED_OFFER | context | medium | 15 |
@@ -83,6 +86,17 @@ Design notes:
   CHAR_SUBSTITUTION 15 (only when a substitution actually altered a cue
   match — ordinary numbers/dates never fire it).
 
+- **Task-platform migration (v1.2)** requires an earning/payment cue, a
+  liking/review/rating/task cue, and Telegram/WhatsApp migration in a bounded
+  context. Messaging-app use or task discussion alone is not enough.
+- **Internship upfront fees (v1.2)** extend the existing job-fee rule to
+  internship/intern wording and deposits or registration/onboarding fees.
+  These are warning indicators, not proof of fraud; verify the organization
+  independently before paying.
+- **OTP-return requests (v1.2)** recognize generic verification/login/security
+  codes and wording that says a code was sent accidentally and asks the
+  recipient to forward or disclose it. Neutral OTP notices remain context-only;
+  explicit safety warnings are contradicted and zero-weight.
 - **Courier delivery fees** require a delivery/parcel status problem together
   with a payment, OTP or link instruction; ordinary tracking notices do not
   trigger the rule.
@@ -255,7 +269,7 @@ values are ever produced; `services/reputation.py` returns
 
 ## 3. Versioning and change control
 
-- `risk_assessments.scoring_version` stores the version used ("1.1" for the current scorer).
+- `risk_assessments.scoring_version` stores the version used ("1.2" for the current scorer).
 - Any weight, threshold, pattern-family or formula change requires:
   1. a DECISIONS.md entry,
   2. an update to this document,
