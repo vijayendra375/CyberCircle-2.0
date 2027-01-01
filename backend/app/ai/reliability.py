@@ -26,6 +26,7 @@ The clock is injectable so tests are instant and deterministic.
 from __future__ import annotations
 
 import time
+from threading import Lock
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
@@ -51,30 +52,40 @@ class CircuitBreaker:
         self._clock = clock
         self._consecutive_failures = 0
         self._opened_at: float | None = None
+        self._trial_in_progress = False
+        self._lock = Lock()
 
     @property
     def is_open(self) -> bool:
-        if self._opened_at is None:
-            return False
-        if self._clock() - self._opened_at >= self._cooldown_s:
-            # Half-open: allow one trial call; a further failure reopens.
-            self._opened_at = None
-            self._consecutive_failures = self._threshold - 1
-            return False
-        return True
+        with self._lock:
+            if self._opened_at is None:
+                # While a half-open trial is in flight, keep concurrent
+                # requests out until that one trial succeeds or fails.
+                return self._trial_in_progress
+            if self._clock() - self._opened_at >= self._cooldown_s:
+                self._opened_at = None
+                self._consecutive_failures = self._threshold - 1
+                self._trial_in_progress = True
+                return False
+            return True
 
     def record_success(self) -> None:
-        self._consecutive_failures = 0
-        self._opened_at = None
+        with self._lock:
+            self._consecutive_failures = 0
+            self._opened_at = None
+            self._trial_in_progress = False
 
     def record_failure(self) -> None:
-        self._consecutive_failures += 1
-        if self._consecutive_failures >= self._threshold:
-            self._opened_at = self._clock()
+        with self._lock:
+            self._trial_in_progress = False
+            self._consecutive_failures += 1
+            if self._consecutive_failures >= self._threshold:
+                self._opened_at = self._clock()
 
     @property
     def consecutive_failures(self) -> int:
-        return self._consecutive_failures
+        with self._lock:
+            return self._consecutive_failures
 
 
 class RequestCaps:
