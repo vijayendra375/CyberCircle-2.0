@@ -145,7 +145,7 @@ _CREDENTIAL_VERIFY = (
 # Payment pressure (feature 10): distinguishes suspicious demands from
 # ordinary payment mentions by requiring pressure context.
 _PAYMENT_IMMEDIATE = (
-    r"\b(?:payment|pay|transfer|send\s+money|wire|remit|upi|paypal|venmo|cashapp|western\s+union)\b.{0,48}\b(?:now|immediately|urgent|today|prize|refund|claim|release|fee|winner|congratulations|last\s+chance)\b",
+    r"\b(?:pay|transfer|send\s+money|wire|remit)\b.{0,48}\b(?:now|immediately|urgent|today|prize|refund|claim|release|fee|winner|congratulations|last\s+chance)\b",
 )
 
 _PAYMENT_FEE = (
