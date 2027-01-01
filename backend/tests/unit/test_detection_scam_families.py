@@ -6,7 +6,6 @@ vocabulary to guard against broad keyword-only matching.
 """
 
 import pytest
-
 from app.services.detection import analyze_message
 
 
