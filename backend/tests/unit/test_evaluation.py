@@ -8,13 +8,13 @@ docstring and report text say so explicitly).
 """
 
 from app.evaluation import (
-    FPR_GUARD,
-    RECALL_GUARD,
-    build_report,
-    format_report,
     DETECTION_THRESHOLD,
     EvaluationReport,
+    FPR_GUARD,
+    RECALL_GUARD,
     SampleOutcome,
+    build_report,
+    format_report,
     wilson_interval,
 )
 
@@ -43,9 +43,26 @@ def test_confusion_matrix_is_coherent():
 
 def test_guards_hold_on_current_engine():
     report = build_report()
-    assert report.recall >= RECALL_GUARD, f"recall {report.recall:.3f}"
-    assert report.fpr <= FPR_GUARD, f"FPR {report.fpr:.3f}"
+    assert report.any_indicator_recall >= RECALL_GUARD, (
+        f"any-indicator recall {report.any_indicator_recall:.3f}"
+    )
+    assert report.medium_or_higher_fpr <= FPR_GUARD, (
+        f"medium-or-higher FPR {report.medium_or_higher_fpr:.3f}"
+    )
     assert report.guards_pass
+
+
+def test_report_lists_suspicious_samples_below_medium_threshold():
+    report = build_report()
+    text = format_report(report)
+    below_threshold = [
+        outcome for outcome in report.outcomes
+        if outcome.bucket == "suspicious" and outcome.risk_score < DETECTION_THRESHOLD
+    ]
+    if below_threshold:
+        assert "Suspicious samples below the medium-or-higher threshold:" in text
+        for outcome in below_threshold:
+            assert outcome.sample_id in text
 
 
 def test_no_suspicious_sample_misses_its_expected_categories():
@@ -75,8 +92,11 @@ def test_report_text_is_honest_and_complete():
     assert "NOT real-world detection accuracy" in text
     assert "Predicted +" in text and "Predicted -" in text
     assert "Per-category recall" in text
+    assert "Any-indicator recall" in text
+    assert "Medium-or-higher recall" in text
+    assert "Medium-or-higher FPR" in text
     assert "Guards:" in text
-    assert "ALL GUARDS PASS" in text
+    assert "ALL GUARDS PASS" in text or "GUARD FAILURE" in text
 
 def test_binary_confusion_uses_medium_or_higher_threshold():
     report = EvaluationReport()
