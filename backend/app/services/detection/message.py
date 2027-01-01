@@ -132,13 +132,14 @@ _CREDENTIAL_VERIFY = (
     r"\bshare\s+your\s+(?:password|otp|pin|cvv|code)\b",
     r"\breply\s+with\s+your\s+(?:password|otp|pin|cvv|code)\b",
     r"\bconfirm\s+your\s+(?:password|otp|pin|cvv|account\s+details)\b",
+    r"\btell\s+(?:me|us)\s+(?:your|the)\s+(?:password|otp|pin|cvv|code|details)\b",
     r"\b(?:share|send|forward|read|tell|reply\s+with)\s+(?:me\s+)?(?:the|that|this)\s+(?:otp|code|verification\s+code|login\s+code)\b",
     r"\b(?:entered|used|typed)\b.{0,40}\b(?:your|the)\s+(?:phone\s+)?number\b.{0,50}\b(?:accidentally|by\s+mistake)\b.{0,60}\b(?:share|send|forward|read|tell|reply)\b.{0,40}\b(?:otp|code|verification\s+code|login\s+code)\b",
 
-    r"\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,80}\b(?:sent|went|delivered)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:send|forward|share|read|tell|reply)\b",
-    r"\b(?:sent|went|delivered)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
-    r"\b(?:the\s+)?code\b.{0,80}\b(?:sent|went|delivered)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:send|forward|share|read|tell|reply)\b",
-    r"\b(?:sent|went|delivered)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:the\s+)?code\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
+    r"\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,80}\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:send|forward|share|read|tell|reply)\b",
+    r"\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
+    r"\b(?:the\s+)?code\b.{0,80}\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:send|forward|share|read|tell|reply)\b",
+    r"\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:the\s+)?code\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
 )
 
 # Payment pressure (feature 10): distinguishes suspicious demands from
@@ -226,10 +227,10 @@ _TASK_PLATFORM_MIGRATION = (
     r"\b(?:telegram|whatsapp)\b.{0,100}\b(?:earn(?:ings)?|income|pay|paid|payment|money|rupees?|rs\.?|₹)\b.{0,100}\b(?:likes?|liked|liking|review(?:s|ed|ing)?|ratings?|rated|rate|tasks?)\b",
 )
 _DIGITAL_ARREST_PRESSURE = (
-    r"\bdigital\s+arrest\b.{0,100}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b",
-    r"\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b.{0,100}\bdigital\s+arrest\b",
-    r"\b(?:police|cbi|court|customs|law\s+enforcement)\b.{0,80}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b",
-    r"\b(?:transfer|send\s+money|pay|settle)\b.{0,80}\b(?:police|cbi|court|customs|law\s+enforcement)\b",
+    r"\bdigital\s+arrest\b.{0,100}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call|demand(?:s|ed|ing)?\s+(?:a\s+)?(?:payment|money))\b",
+    r"\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call|demand(?:s|ed|ing)?\s+(?:a\s+)?(?:payment|money))\b.{0,100}\bdigital\s+arrest\b",
+    r"\b(?:police|cbi|court|customs|law\s+enforcement)\b.{0,80}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call|demand(?:s|ed|ing)?\s+(?:a\s+)?(?:payment|money))\b",
+    r"\b(?:transfer|send\s+money|pay|settle|demand(?:s|ed|ing)?\s+(?:a\s+)?(?:payment|money))\b.{0,80}\b(?:police|cbi|court|customs|law\s+enforcement)\b",
 )
 _INVESTMENT_GUARANTEED_RETURNS = (
     r"\b(?:guaranteed|assured|risk[- ]?free|fixed)\s+(?:returns?|profits?|income)\b.{0,100}\b(?:invest|investment|deposit|crypto|trading|stocks?|wallet)\b",
@@ -260,6 +261,7 @@ _SIM_KYC_BLOCK_PRESSURE = (
 
 _PRIVATE_IMAGE_BLACKMAIL = (
     r"\b(?:share|publish|expose|leak|release)\b.{0,80}\b(?:your\s+)?(?:private|personal|intimate)\s+(?:images?|photos?|videos?)\b",
+    r"\bthreaten\w*\b.{0,50}\b(?:share|publish|expose|leak|release)\b.{0,60}\b(?:private|personal|intimate)\s+(?:images?|photos?|videos?)\b",
     r"\b(?:blackmail|extort|sextort)\w*\b.{0,100}\b(?:money|pay|transfer|private|intimate)\b",
     r"\b(?:send|pay|transfer)\b.{0,100}\b(?:or\s+)?(?:i\s+will|we\s+will|otherwise)\b.{0,80}\b(?:leak|share|publish|expose)\b.{0,60}\b(?:photos?|images?|videos?)\b",
     r"\b(?:intimate|private|personal)\s+(?:images?|photos?|videos?)\b.{0,100}\b(?:sextort\w*|blackmail|extort\w*|threaten\w*)\b",
@@ -928,6 +930,11 @@ def _is_safety_marker(original: str, match: re.Match[str], window_start: int) ->
         after_start = match_abs_start + len(matched_text)
         # "Fraud alert: ..." / "Security tip: ..." is a lure header, not advice.
         return _TOPIC_HEADER_RE.match(original[after_start:]) is None
+    # A conditional statement ("if I do not send money") describes the
+    # threat rather than giving safety advice to the reader.
+    prefix = original[max(0, match_abs_start - 24) : match_abs_start]
+    if re.search(r"\bif\s+(?:i|we|you|they|he|she)\s*$", prefix, re.IGNORECASE):
+        return False
     # Bare negation words are not sufficient. For example, "Do not contact
     # customer support" is a suspicious isolation instruction, not safety
     # education, and must not suppress a nearby password request. Only treat
