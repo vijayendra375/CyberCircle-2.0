@@ -1,69 +1,45 @@
-import type { AiStatus } from "@/lib/types";
-
 import { Card } from "@/components/ui/Card";
 
 interface PipelineStagesProps {
-  aiStatus?: AiStatus | null;
+  aiStatus?: string | null;
   aiExplanation?: string | null;
   consentGiven: boolean;
   isRunning?: boolean;
   pipelineKind?: "scan" | "comparison";
 }
 
-/** Honest UI representation of the server-side scan stages; never invents progress. */
+/** Honest representation of the deterministic scan pipeline. */
 export function PipelineStages({
-  aiStatus = "not_requested",
-  aiExplanation,
-  consentGiven,
   isRunning = false,
   pipelineKind = "scan",
 }: PipelineStagesProps) {
-  const aiState = pipelineKind === "comparison"
-    ? "Not used for comparison"
-    : isRunning
-    ? consentGiven
-      ? "Runs after deterministic analysis"
-      : "Not requested — consent not provided"
-    : aiStatus === "succeeded"
-      ? "Completed"
-      : aiStatus === "not_requested"
-        ? "Not requested"
-        : "Unavailable — deterministic result retained";
-
-  const finalState = isRunning
-    ? "Waiting for analysis"
-    : pipelineKind === "comparison"
-      ? "Deterministic comparison completed"
-      : aiStatus === "succeeded"
-        ? "Combined risk assessment completed"
-        : "Deterministic risk assessment completed";
-
+  const isComparison = pipelineKind === "comparison";
   const stages = [
     {
       number: "1",
       title: "Deterministic signal analysis",
-      detail: isRunning ? "Checking message or URL indicators" : "Completed; findings and evidence are authoritative",
+      detail: isRunning
+        ? "Checking message or URL indicators"
+        : "Completed; findings and evidence are authoritative",
       state: isRunning ? "In progress" : "Completed",
     },
     {
       number: "2",
-      title: pipelineKind === "comparison" ? "Groq second opinion" : "Optional Groq second opinion",
-      detail: pipelineKind === "comparison"
-        ? "Both sides are evaluated by the deterministic detector"
-        : aiStatus === "succeeded"
-        ? "AI explanation and risk review received"
-        : aiStatus === "not_requested"
-          ? "Submitted content was not sent to Groq"
-          : "The scan remains usable without AI",
-      state: aiState,
+      title: isComparison ? "Independent deterministic checks" : "External AI review",
+      detail: isComparison
+        ? "Both inputs are evaluated using the same deterministic rules"
+        : "Disabled for scans. Submitted content is not sent to external AI providers.",
+      state: isComparison ? "Completed" : "Not used",
     },
     {
       number: "3",
-      title: pipelineKind === "comparison" ? "Side-by-side comparison" : "Final risk assessment",
-      detail: pipelineKind === "comparison"
+      title: isComparison ? "Side-by-side comparison" : "Final risk assessment",
+      detail: isComparison
         ? "Shared and differing indicators are shown for both inputs"
-        : isRunning ? "Waiting for the backend response" : "Risk score and safety guidance are ready",
-      state: finalState,
+        : isRunning
+          ? "Waiting for the backend response"
+          : "Deterministic risk score and safety guidance are ready",
+      state: isRunning ? "Waiting" : "Completed",
     },
   ];
 
@@ -73,7 +49,7 @@ export function PipelineStages({
         <div>
           <h3 className="text-base font-semibold text-slate-900">Analysis pipeline</h3>
           <p className="mt-1 text-sm text-slate-600">
-            Each stage reports its real status. AI review is optional and never replaces deterministic findings.
+            Scan results are produced by deterministic rules. External AI does not change scan scores or receive submitted scan content.
           </p>
         </div>
         <ol className="space-y-3">
@@ -92,15 +68,6 @@ export function PipelineStages({
             </li>
           ))}
         </ol>
-        {aiExplanation ? (
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <p className="text-sm font-semibold text-slate-900">Groq review (secondary)</p>
-            <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{aiExplanation}</p>
-            <p className="mt-2 text-xs text-slate-500">
-              Model confidence is an estimate, not a measured accuracy rate.
-            </p>
-          </div>
-        ) : null}
       </div>
     </Card>
   );
