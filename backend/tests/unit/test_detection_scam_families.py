@@ -83,7 +83,7 @@ OTP_BENIGN = [
     "I received a login code I did not request, so I will ignore it.",
     "The bank will never ask you to read out or forward an OTP.",
     "Please do not send me the code; I did not request a login.",
-    "Your verification code is ready. Enter it only on the official website you opened.",
+    "Your verification code is ready; it expires in five minutes.",
     "If an OTP arrives unexpectedly, do not share it with anyone.",
     "I got an OTP notification; I will not forward it.",
 ]
