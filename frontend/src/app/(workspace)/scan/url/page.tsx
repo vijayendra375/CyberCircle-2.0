@@ -22,7 +22,6 @@ export default function ScanUrlPage() {
 
   const [url, setUrl] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [aiConsent, setAiConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ScanDetail | null>(null);
   const mountedRef = useRef(true);
@@ -58,7 +57,7 @@ export default function ScanUrlPage() {
     scanControllerRef.current = controller;
     setIsSubmitting(true);
     try {
-      const payload: UrlScanCreate = { url: url.trim(), ai_analysis_consent: aiConsent };
+      const payload: UrlScanCreate = { url: url.trim(), ai_analysis_consent: false };
       const response: ScanCreateResponse = await api.scans.createUrl(payload);
       if (controller.signal.aborted || !mountedRef.current) return;
       const detail = await api.scans.get(response.scan_id, controller.signal);
@@ -87,7 +86,6 @@ export default function ScanUrlPage() {
     scanControllerRef.current?.abort();
     scanControllerRef.current = null;
     setUrl("");
-    setAiConsent(false);
     setResult(null);
     setError(null);
     setIsSubmitting(false);
@@ -119,7 +117,7 @@ export default function ScanUrlPage() {
 
       {error && <Alert tone="error">{error}</Alert>}
 
-      {isSubmitting ? <PipelineStages consentGiven={aiConsent} isRunning /> : null}
+      {isSubmitting ? <PipelineStages consentGiven={false} isRunning /> : null}
 
       {!result ? (
         <Card>
@@ -151,20 +149,6 @@ export default function ScanUrlPage() {
               </p>
             </div>
 
-            <label className="flex items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                aria-label="Send URL text to Groq for optional review"
-                checked={aiConsent}
-                onChange={(event) => setAiConsent(event.target.checked)}
-                disabled={isSubmitting}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
-              />
-              <span>
-                <span className="block font-medium text-slate-900">Allow optional AI second opinion</span>
-                The URL text will be sent to Groq, an external AI provider, for an additional review. The scanner will not visit or open the URL. Leave this unchecked for deterministic-only analysis.
-              </span>
-            </label>
             <div className="flex items-center justify-end gap-3 pt-2">
               <Button
                 type="button"
