@@ -129,11 +129,3 @@ def _bounded_context(context: dict | None) -> dict:
             compact.append(item)
         bounded["findings"] = compact
     return bounded
-
-
-def fuse_risk_scores(deterministic_score: int, model_score: int) -> int:
-    """Conservative fusion: blend signals but never downgrade deterministic risk."""
-    baseline = max(0, min(100, deterministic_score))
-    model = max(0, min(100, model_score))
-    blended = round(0.65 * baseline + 0.35 * model)
-    return max(baseline, blended)
