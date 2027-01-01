@@ -651,3 +651,25 @@ positive and ten benign controls for each family.
 deterministic indicators, not proof of fraud. Synthetic tests are regression
 checks only; they do not establish real-world precision or recall. Submitted
 URLs remain string-only and are never fetched or resolved.
+
+
+## D-037 — Keep bare one-time-code notices below Medium risk
+
+**Status:** accepted — 2027-01-01
+
+**Context:** Exact-head CI exposed false positives where genuine one-time-code
+notices and explicit warnings were assigned Medium risk solely because they
+mentioned an OTP or verification code. At the same time, direct requests to
+share or forward a code must remain detectable.
+
+**Decision:** Treat a bare OTP/one-time-code/PIN mention as an informational
+low-severity indicator (8 points). Keep direct disclosure requests in the
+separate credential-request rule at Medium-or-higher weight, and explicitly
+cover requests to share a code after an accidental-number pretext. Broaden
+task-platform matching only to common inflections of earning, payment, liking
+and review language while still requiring a messaging-platform cue.
+
+**Consequences:** Scoring version remains 1.2, whose pre-release rules now
+include this false-positive correction. Synthetic regression cases verify
+both the suspicious request and benign notice paths. No real-world accuracy
+claim is implied.
