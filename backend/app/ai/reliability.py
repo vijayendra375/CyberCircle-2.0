@@ -125,6 +125,7 @@ class RequestCaps:
 # --- Process-lifetime singletons (tests reset them) ------------------------ #
 
 _breaker: CircuitBreaker | None = None
+_classifier_breaker: CircuitBreaker | None = None
 _caps: RequestCaps | None = None
 
 
@@ -133,6 +134,18 @@ def get_breaker(clock: Callable[[], float] = time.monotonic) -> CircuitBreaker:
     if _breaker is None:
         _breaker = CircuitBreaker(clock=clock)
     return _breaker
+
+
+def get_classifier_breaker(clock: Callable[[], float] = time.monotonic) -> CircuitBreaker:
+    """Return the independent breaker for optional scan classification.
+
+    Classifier failures must not pause the Safety Assistant or scan
+    explanations; those are separate user-facing AI workloads.
+    """
+    global _classifier_breaker
+    if _classifier_breaker is None:
+        _classifier_breaker = CircuitBreaker(clock=clock)
+    return _classifier_breaker
 
 
 def get_caps(
@@ -148,6 +161,7 @@ def get_caps(
 
 def reset_guards_for_tests() -> None:
     """Test hook: drop the singletons so each test starts fresh."""
-    global _breaker, _caps
+    global _breaker, _classifier_breaker, _caps
     _breaker = None
+    _classifier_breaker = None
     _caps = None
