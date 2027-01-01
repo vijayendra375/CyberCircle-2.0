@@ -389,9 +389,8 @@ describe("Safety Assistant page (feature 40)", () => {
     first.resolve(
       json({ answer: "stale", topic: null, status: "ok", message: "stale" }),
     );
-    await waitFor(() => expect(first.promise).resolves.toBeDefined());
-
-    const form = screen.getByRole("button", { name: "Sending..." }).closest("form");
+    await first.promise;
+    const form = screen.getByLabelText("Your question").closest("form");
     expect(form).not.toBeNull();
     fireEvent.submit(form!);
     expect(countAskCalls()).toBe(2);
