@@ -5,7 +5,6 @@ detection accuracy. Benign controls cover ordinary information and education.
 """
 
 import pytest
-
 from app.services.detection import analyze_message
 
 
