@@ -132,6 +132,9 @@ _CREDENTIAL_VERIFY = (
     r"\bshare\s+your\s+(?:password|otp|pin|cvv|code)\b",
     r"\breply\s+with\s+your\s+(?:password|otp|pin|cvv|code)\b",
     r"\bconfirm\s+your\s+(?:password|otp|pin|cvv|account\s+details)\b",
+    r"\b(?:share|send|forward|read|tell|reply\s+with)\s+(?:me\s+)?(?:the|that|this)\s+(?:otp|code|verification\s+code|login\s+code)\b",
+    r"\b(?:entered|used|typed)\b.{0,40}\b(?:your|the)\s+(?:phone\s+)?number\b.{0,50}\b(?:accidentally|by\s+mistake)\b.{0,60}\b(?:share|send|forward|read|tell|reply)\b.{0,40}\b(?:otp|code|verification\s+code|login\s+code)\b",
+
     r"\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,80}\b(?:sent|went|delivered)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:send|forward|share|read|tell|reply)\b",
     r"\b(?:sent|went|delivered)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
     r"\b(?:the\s+)?code\b.{0,80}\b(?:sent|went|delivered)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:send|forward|share|read|tell|reply)\b",
@@ -218,9 +221,9 @@ _JOB_UPFRONT_PAYMENT = (
     r"\b(?:recharge|pay\s+to\s+start|activation\s+fee|training\s+fee)\b.{0,100}\bintern(?:ship|s?)\b",
 )
 _TASK_PLATFORM_MIGRATION = (
-    r"\b(?:earnings?|income|paid|payment|money|rupees?|rs\.?|₹)\b.{0,100}\b(?:like|liking|review|reviews|rating|ratings|rate|tasks?)\b.{0,100}\b(?:telegram|whatsapp)\b",
-    r"\b(?:like|liking|review|reviews|rating|ratings|rate|tasks?)\b.{0,100}\b(?:earnings?|income|paid|payment|money|rupees?|rs\.?|₹)\b.{0,100}\b(?:telegram|whatsapp)\b",
-    r"\b(?:telegram|whatsapp)\b.{0,100}\b(?:earnings?|income|paid|payment|money|rupees?|rs\.?|₹)\b.{0,100}\b(?:like|liking|review|reviews|rating|ratings|rate|tasks?)\b",
+    r"\b(?:earn(?:ings)?|income|pay|paid|payment|money|rupees?|rs\.?|₹)\b.{0,100}\b(?:likes?|liked|liking|review(?:s|ed|ing)?|ratings?|rated|rate|tasks?)\b.{0,100}\b(?:telegram|whatsapp)\b",
+    r"\b(?:likes?|liked|liking|review(?:s|ed|ing)?|ratings?|rated|rate|tasks?)\b.{0,100}\b(?:earn(?:ings)?|income|pay|paid|payment|money|rupees?|rs\.?|₹)\b.{0,100}\b(?:telegram|whatsapp)\b",
+    r"\b(?:telegram|whatsapp)\b.{0,100}\b(?:earn(?:ings)?|income|pay|paid|payment|money|rupees?|rs\.?|₹)\b.{0,100}\b(?:likes?|liked|liking|review(?:s|ed|ing)?|ratings?|rated|rate|tasks?)\b",
 )
 _DIGITAL_ARREST_PRESSURE = (
     r"\bdigital\s+arrest\b.{0,100}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b",
@@ -348,10 +351,10 @@ MESSAGE_RULES: list[Rule] = [
     Rule(
         rule_id="MSG.CREDENTIAL.OTP_REQUEST",
         category="credential_request",
-        title="OTP/one-time code/PIN mentioned or requested",
-        description="Message contains OTP/one-time-code/PIN language typical of credential phishing.",
-        severity="high",
-        weight=30,
+        title="OTP/one-time code/PIN mentioned",
+        description="Message mentions an OTP or one-time code. Mention alone is informational; a request to disclose it is detected by the separate credential-request rule.",
+        severity="low",
+        weight=8,
         patterns=_CREDENTIAL_OTP,
         limitations="Never share OTPs. Security warnings about OTPs are downgraded by the safety-context guard.",
     ),
