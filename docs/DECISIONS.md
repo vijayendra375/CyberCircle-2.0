@@ -601,3 +601,28 @@ report-only is absent, inline scripts carry the request nonce, and a reload
 receives a different nonce. The full browser suite and production build must
 pass before this policy is considered verified. CSP reports/violations must
 still be reviewed after a real deployment.
+
+## D-035 - Separate indicator detection from risk escalation metrics
+
+**Status:** accepted - 2027-01-01
+
+**Context:** The synthetic URL fixture set contains single-signal cases such as
+known shorteners, IP-literal hosts, suspicious TLDs, hexadecimal IP hosts and
+deep subdomains. These correctly produce deterministic findings but their
+individual weights are below the product's Medium threshold of 25. Treating
+every such case as a detector miss conflated finding generation with risk
+escalation and encouraged unsafe weight inflation.
+
+**Decision:** Report **any-indicator recall** separately from
+**medium-or-higher recall**. Keep the 0.99 recall guard on any-indicator
+detection, and keep the 0.10 false-positive guard on medium-or-higher
+escalation. Also report any-indicator FPR as an ungated diagnostic, preserve
+per-category coverage assertions, and list every suspicious fixture below the
+Medium threshold with its score and observed categories. Do not increase
+single-signal URL weights solely to satisfy medium-or-higher recall.
+
+**Consequences:** The evaluator distinguishes whether the engine found an
+indicator from whether the evidence justified a Medium risk level. No runtime
+scoring weights, threshold, score formula, or persisted scoring version changes
+under this decision. Synthetic results remain regression indicators, not
+real-world accuracy claims.
