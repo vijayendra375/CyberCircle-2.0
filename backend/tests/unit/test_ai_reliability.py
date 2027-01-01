@@ -99,6 +99,7 @@ def test_singleton_breaker_is_shared_and_resettable():
     reset_guards_for_tests()
     assert get_breaker() is not first
 
+
 def test_classifier_breaker_is_isolated_from_assistant_breaker():
     assistant_breaker = get_breaker()
     classifier_breaker = get_classifier_breaker()
