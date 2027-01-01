@@ -13,7 +13,7 @@ the seeded database (lessons) are retained but no longer surfaced by search.
 
 | File | Kind | Buckets |
 | --- | --- | --- |
-| `messages_en.json` | message (English) | 14 legitimate / 14 suspicious / 7 ambiguous |
+| `messages_en.json` | message (English) | 22 legitimate / 23 suspicious / 7 ambiguous |
 | `urls.json` | url (strings, language-neutral) | 6 legitimate / 13 suspicious / 9 ambiguous |
 
 ## Sample schema
@@ -63,7 +63,7 @@ a limitation in `docs/BUILD_STATUS.md`.
 
 ## Known limitations
 
-1. **Small hand-crafted set** (35 message samples, 28 URLs). Not a
+1. **Small hand-crafted set** (52 message samples, 28 URLs). Not a
    statistical benchmark; expand before any accuracy claims.
 2. **Bare credential nouns fire by design.** Any mention of "password"/"OTP"
    fires the credential rules; the safety-context guard covers
