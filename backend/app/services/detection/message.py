@@ -131,6 +131,8 @@ _CREDENTIAL_VERIFY = (
     r"\bshare\s+your\s+(?:password|otp|pin|cvv|code)\b",
     r"\breply\s+with\s+your\s+(?:password|otp|pin|cvv|code)\b",
     r"\bconfirm\s+your\s+(?:password|otp|pin|cvv|account\s+details)\b",
+    r"\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,80}\b(?:sent|went|delivered)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:send|forward|share|read|tell|reply)\b",
+    r"\b(?:sent|went|delivered)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
 )
 
 # Payment pressure (feature 10): distinguishes suspicious demands from
@@ -205,6 +207,15 @@ _NEW_NUMBER_PAYMENT = (
 _JOB_UPFRONT_PAYMENT = (
     r"\b(?:job|work\s+from\s+home|part[- ]time|tasks?)\b.{0,80}\b(?:deposit|registration\s+fee|recharge|pay\s+to\s+start|unlock\s+tasks|activation\s+fee)\b",
     r"\b(?:deposit|registration\s+fee|recharge|pay\s+to\s+start|unlock\s+tasks|activation\s+fee)\b.{0,80}\b(?:job|work\s+from\s+home|part[- ]time|tasks?)\b",
+    r"\binternships?\b.{0,100}\b(?:refundable\s+)?(?:security\s+)?deposit\b",
+    r"\b(?:refundable\s+)?(?:security\s+)?deposit\b.{0,100}\binternships?\b",
+    r"\binternships?\b.{0,100}\b(?:registration|processing|verification|onboarding|seat[- ]blocking)\s+fee\b",
+    r"\b(?:registration|processing|verification|onboarding|seat[- ]blocking)\s+fee\b.{0,100}\binternships?\b",
+)
+_TASK_PLATFORM_MIGRATION = (
+    r"\b(?:earnings?|income|paid|payment|money|rupees?|rs\.?|₹)\b.{0,100}\b(?:like|liking|review|reviews|rating|ratings|rate|tasks?)\b.{0,100}\b(?:telegram|whatsapp)\b",
+    r"\b(?:like|liking|review|reviews|rating|ratings|rate|tasks?)\b.{0,100}\b(?:earnings?|income|paid|payment|money|rupees?|rs\.?|₹)\b.{0,100}\b(?:telegram|whatsapp)\b",
+    r"\b(?:telegram|whatsapp)\b.{0,100}\b(?:earnings?|income|paid|payment|money|rupees?|rs\.?|₹)\b.{0,100}\b(?:like|liking|review|reviews|rating|ratings|rate|tasks?)\b",
 )
 _DIGITAL_ARREST_PRESSURE = (
     r"\bdigital\s+arrest\b.{0,100}\b(?:transfer|send\s+money|pay|settle|stay\s+on\s+(?:the\s+)?call)\b",
@@ -501,6 +512,16 @@ MESSAGE_RULES: list[Rule] = [
         weight=30,
         patterns=_JOB_UPFRONT_PAYMENT,
         limitations="Some legitimate training or employment arrangements have fees, but unexpected pay-to-work requests are a strong warning sign. Verify the employer independently.",
+    ),
+    Rule(
+        rule_id="MSG.PAYMENT.TASK_PLATFORM_MIGRATION",
+        category="payment_pressure",
+        title="Paid task offer moves to a messaging platform",
+        description="A paid liking, review or rating task offer is paired with a move to a private messaging platform.",
+        severity="high",
+        weight=30,
+        patterns=_TASK_PLATFORM_MIGRATION,
+        limitations="Legitimate groups also use messaging apps. This rule requires a combined earning, task and platform pattern; verify any job independently and never pay to unlock work.",
     ),
     Rule(
         rule_id="MSG.URGENCY.DIGITAL_ARREST_PRESSURE",
