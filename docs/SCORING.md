@@ -2,7 +2,7 @@
 
 The scoring of record for the Phase 2 detection engines. Scoring is
 **deterministic, documented and versioned** (`scoring_version` is stored on
-every assessment; current version **"1.2"** — pre-release, never published as
+every assessment; current version **"1.3"** — pre-release, never published as
 a calibrated model). AI never computes or alters scores (AGENTS.md §6,
 D-006/D-007).
 
@@ -41,7 +41,7 @@ Finding **severity** (info/low/medium/high) describes one indicator; the
 never merged in the UI. ("critical" is a risk *level* only — findings never
 carry it; D-023.)
 
-### 1.3 Rule weights (current v1.2; historical baselines noted below)
+### 1.3 Rule weights (current v1.3; historical baselines noted below)
 
 | Rule | Category | Severity | Weight |
 | --- | --- | --- | --- |

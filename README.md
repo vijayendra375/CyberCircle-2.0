@@ -1,4 +1,4 @@
-> **Release status (27 Dec 2026):** Release code commit `e0a40f21364d09715069d28841440b70765013ed`; latest code CI run [#304 passed](https://github.com/vijayendra375/CyberCircle-2.0/actions/runs/52140018391). The current branch also contains documentation synchronization commits; the newest branch-head CI run is tracked separately. **Production release remains on HOLD:** production schema migration, real backup/restore, live SMTP/auth journey, exact-head Vercel deployment, independent detector benchmark, and independent penetration testing are not verified. PR [#8](https://github.com/vijayendra375/CyberCircle-2.0/pull/8) remains draft and unmerged. CI success is not production readiness.
+> **Release status (1 January 2027):** PR #10 is merged at `96408f74a4b733beb860e27c92fdda99abe67f28`. Exact-head CI passed: 1,016 backend tests passed (1 skipped), PostgreSQL migration test passed, Ruff passed, 166 frontend tests passed, 12 Playwright smoke tests passed, and Gitleaks passed. The frontend and backend production deployments were built from this commit; frontend routes returned HTTP 200 and backend deep health returned HTTP 200 with database status `ok`. This is verified deployment/CI evidence, not a security certification or proof of real-world detection accuracy. Remaining gates include an independent held-out detection benchmark, independent penetration testing, a production backup/restore drill, complete live user-journey verification, and dependency-warning remediation.
 
 # CyberCircle 2.0
 
@@ -8,11 +8,28 @@ CyberCircle 2.0 is an educational digital-safety application that helps students
 
 <sub><a href="https://cybercircle-frontend.vercel.app">Open the live application</a> · <a href="https://cybercircle-backend.vercel.app">Backend service</a> · <a href="https://github.com/vijayendra375/CyberCircle-2.0">Source repository</a></sub>
 
-## Project status — 27 December 2026
+## Project status — 1 January 2027
 
-**Release status: NOT VERIFIED.** The current hardening branch is `gate1/release-hardening-2026-12-26`; its latest verified CI run is recorded separately. The most recently inspected Vercel production frontend and backend deployments reference different commits. The hardening branch has not been merged to `main`, and no production deployment or database migration is authorized by this status. A READY deployment artifact is not proof that the live aliases, database schema, email delivery, authentication, scans and AI integration work end to end.
+**Release status: deployed, with assurance work still open.** The current `main` commit is `96408f74a4b733beb860e27c92fdda99abe67f28`. PR #10 merged after all four exact-head CI jobs passed. Vercel built the frontend and backend from this same commit. The frontend root, demo and scan routes returned HTTP 200 in deployment smoke checks; backend `/api/v1/health/deep` returned HTTP 200 with `database: ok` and the matching commit SHA.
 
-The latest code CI run [#304](https://github.com/vijayendra375/CyberCircle-2.0/actions/runs/52140018391) passed on code commit `e0a40f2`: **845 backend tests passed, 1 skipped**, PostgreSQL migration and disposable backup/restore checks passed, all frontend checks/build passed, and **12/12 Playwright browser tests passed**. Gitleaks and Python/frontend dependency audits also passed. The current branch head includes a review-brief documentation update; its branch-head CI is being rerun. This is CI evidence, not an independent security certification or production verification. See [build status](docs/BUILD_STATUS.md), [release verification](docs/RELEASE_VERIFICATION_2026-12-24.md), [deployment guide](docs/DEPLOYMENT.md), and [independent review brief](docs/CLAUDE_RATING_BRIEF.md).
+### Verified evidence
+- Backend: **1,016 passed, 1 skipped**; PostgreSQL migration integration test passed; Ruff passed; Python dependency audit reported no known vulnerabilities.
+- Frontend: **166 tests passed**; ESLint, TypeScript and production build passed.
+- Browser smoke: **12/12 Playwright tests passed**.
+- Secret scanning: Gitleaks passed.
+- Production database Alembic revision: `f5a6b7c8d9e0`.
+- Current production frontend and backend deployment source commit: `96408f74a4b733beb860e27c92fdda99abe67f28`.
+
+### Remaining assurance work
+- No independently labelled, adjudicated holdout dataset exists. Real-world precision, recall, false-positive rate and 90%+ accuracy are therefore **not established**.
+- No independent penetration test or external security certification has been completed.
+- CI backup/restore tests use disposable PostgreSQL. A separately documented production backup-and-isolated-restore drill remains unverified.
+- The current audit did not complete the full live signup → verification → login → scan → logout journey against the new deployment. The user previously reported Gmail SMTP and verification/reset working; this is user-reported evidence, not a fresh independent end-to-end run.
+- Frontend npm audit reports **two moderate transitive minimatch-related advisories**. CI is configured with `--audit-level=high`, so the job passes while these moderate findings remain. The install also reports ESLint 10 peer-range warnings from plugins that declare support only through ESLint 9. These dependency warnings need a lockfile-safe remediation and a fresh CI run.
+- No reputation provider is configured. URL detection parses strings only and never fetches, resolves, visits or probes submitted URLs.
+
+### Release interpretation
+The exact-head code CI and deployment health checks are green. This does **not** justify a 90+ detection or security score. Scores must be based on independent evaluation and explicit denominators. Do not claim independent security certification or complete production assurance until the remaining gates above are closed.
 
 ## What it does
 

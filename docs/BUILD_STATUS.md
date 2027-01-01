@@ -1,26 +1,31 @@
-# BUILD STATUS — current release checkpoint (2026-12-27)
+# BUILD STATUS — current release checkpoint (2027-01-01)
 
-**Authoritative snapshot:** `gate1/release-hardening-2026-12-26` at `350812f566efa5ca43c274846f8011012249179b`.
-**PR #8:** open, draft, unmerged.
-**Latest CI:** [Run #209](https://github.com/vijayendra375/CyberCircle-2.0/actions/runs/52085082156) — passed on the exact snapshot. Backend tests/lint, frontend checks/build, and Playwright browser smoke jobs all passed.
-**Production decision:** HOLD. CI success does not mean production readiness.
+**Main commit:** `96408f74a4b733beb860e27c92fdda99abe67f28` — PR #10 merged.
+**Exact-head CI:** [Run #53172000357](https://github.com/vijayendra375/CyberCircle-2.0/actions/runs/53172000357) — all four jobs passed.
+**Production deployment:** frontend and backend built from the same commit. Frontend routes returned HTTP 200; backend deep health returned HTTP 200 with database `ok`.
+**Production database:** Alembic revision `f5a6b7c8d9e0`.
+**Release posture:** deployed and operationally health-checked; independent detection/security assurance is still incomplete.
 
-## Current release gates
-- Production Supabase is ACTIVE_HEALTHY, but production schema remains at Alembic revision `b2c3d4e5f6a7`; release migrations `c3d4e5f6a7b8` and `e4f5a6b7c8d9` are not applied.
-- Real production backup and isolated restore are not verified. The CI PostgreSQL round-trip is only a disposable CI test.
-- Real SMTP delivery and complete live signup/verification/login/scan/password-reset/logout on the exact release candidate are not verified.
-- No Vercel deployment for this exact head has been verified; prior READY previews refer to earlier snapshots, and current project metadata reports `live: false`.
-- Independently labelled/adjudicated held-out detector data is absent; no real-world precision/recall claim is justified.
-- Independent penetration testing has not been performed.
-- Nine repository branches remain; final target is exactly `main` and `phase-1-integration`, after preserving unique commits.
+## Verified CI and deployment evidence
+- Backend: 1,016 passed, 1 skipped; PostgreSQL migration test passed; Ruff passed; pip-audit reported no known vulnerabilities.
+- Frontend: 166 tests passed; ESLint, TypeScript and production build passed.
+- Playwright: 12/12 browser smoke tests passed.
+- Gitleaks: passed.
+- Frontend production root, demo, message-scan and URL-scan paths returned HTTP 200 in deployment fetch checks.
+- Backend production `/api/v1/health/deep`: HTTP 200, database `ok`, commit SHA matches `main`.
 
-## What the latest CI proves
-The exact current PR head passed the three configured CI jobs: backend tests and lint; frontend lint/typecheck/unit tests/production build; and Playwright browser smoke tests. It does not prove production DB recoverability, production migration safety, live email delivery, live provider configuration, production deployment, or independent security review.
+## Open assurance and remediation items
+1. **Detection quality:** no independent adjudicated holdout dataset; real-world precision/recall/FPR/FNR and 90%+ accuracy are unproven.
+2. **Security assurance:** no independent penetration test or external certification.
+3. **Recovery:** disposable CI backup/restore passed; production backup and isolated restore drill is not yet evidenced.
+4. **Live journey:** fresh independent signup → email verification → login → scan → logout test against this exact deployment is outstanding. The user has reported Gmail SMTP and verification/reset working, but that is not a new independent end-to-end test.
+5. **Dependencies:** frontend npm audit reports two moderate transitive minimatch advisories. CI's high-severity threshold passes, but the moderate advisories remain. ESLint 10 also produces peer-range warnings from installed plugins that declare support through ESLint 9.
+6. **Operations:** no independently verified alert-delivery exercise or load/capacity test for the stated 100–150-user target.
 
-## Release decision
-**NOT PRODUCTION READY YET.** Do not merge, migrate or deploy until the backup/recovery and schema gates are satisfied, live validation is completed, and the maintainer explicitly approves production changes.
+Do not inflate category scores. A 90+ result requires category-specific rubrics and independent evidence; passing CI is not a substitute for detector accuracy or penetration testing.
 
 ---
+
 
 # BUILD STATUS — CyberCircle 2.0
 
