@@ -4,7 +4,6 @@ import base64
 from datetime import UTC, datetime, timedelta
 
 import pytest
-
 from app.core.errors import ValidationFailed
 from app.services.activity import decode_cursor, encode_cursor
 
@@ -44,4 +43,15 @@ def test_cursor_ordering_is_chronological_then_by_id():
     [
         "",
         "not base64 at all!!",
-        base64.urlsa¶»§q«^
+        base64.urlsafe_b64encode(b"no-separator").decode("ascii"),
+        base64.urlsafe_b64encode(b"2026-12-01T10:00:00+00:00|abc").decode("ascii"),
+        base64.urlsafe_b64encode(b"not-a-date|5").decode("ascii"),
+        base64.urlsafe_b64encode(b"|5").decode("ascii"),
+        base64.urlsafe_b64encode(b"\xff\xfe\xfd").decode("ascii"),
+    ],
+)
+def test_malformed_cursor_raises_validation_failed(bad_cursor):
+    with pytest.raises(ValidationFailed) as excinfo:
+        decode_cursor(bad_cursor)
+    assert excinfo.value.status_code == 422
+    assert excinfo.value.details == [{"field": "cursor", "issue": "The cursor is malformed."}]

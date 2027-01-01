@@ -1,7 +1,6 @@
 """Unit tests for search query normalization and LIKE-wildcard escaping."""
 
 import pytest
-
 from app.core.errors import ValidationFailed
 from app.services.search import escape_like, search
 

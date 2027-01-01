@@ -3,7 +3,6 @@
 import sys
 
 import pytest
-
 from app.core.config import get_settings
 from app.db.seed import main
 
@@ -39,4 +38,6 @@ def test_seed_allowed_in_development(monkeypatch, tmp_path):
         Base.metadata.create_all(database.engine)
         database.dispose()
 
-      ¶»§q«^
+        main()  # must not raise
+    finally:
+        get_settings.cache_clear()
