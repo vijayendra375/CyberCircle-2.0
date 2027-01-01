@@ -75,3 +75,59 @@ Before claiming a material detection improvement:
 5. Record the exact commit, scoring version, dataset version, date, test counts, and any unverified integrations.
 
 Passing unit tests proves the implemented assertions passed. It does not prove real-world scam detection coverage, email delivery, or production end-to-end reliability.
+
+
+## 7. Current evidence status and holdout admission
+
+**No independent, adjudicated holdout dataset is currently available.** The
+existing hand-crafted message/URL fixtures are regression tests only. The
+development message corpus contains public user reports that are not
+independently verified and developer-authored synthetic controls. Neither
+dataset is a gold-standard holdout and neither may be described as real-world
+accuracy evidence.
+
+Every future holdout record must include a stable unique ID, kind
+(`message` or `url`), redacted input, label
+(`suspicious`, `legitimate`, or `ambiguous`), category, rationale,
+source name/reference/record, explicit licence or permission evidence,
+collection date, and a duplicate-group identifier. It must also record
+`split: holdout`, `independently_labelled: true`,
+`adjudicated: true`, and at least two independent annotators. Disagreements
+must be resolved by a documented consensus or third-reviewer process.
+AI-only labels do not count as independent adjudication.
+
+Reject records with unclear licensing, missing provenance, exposed personal
+information, credentials, or unresolved labels. Redact phone numbers, email
+addresses, account identifiers, names and live tokens. Deduplicate exact and
+near-duplicate messages, URL templates, domains and campaign variants before
+splitting. Keep related campaigns in one split and split by source/campaign/time
+rather than random rows to reduce leakage.
+
+Freeze the holdout before evaluating a release candidate. Record a dataset
+version and SHA-256 digest. Do not tune rules against holdout failures and
+then report that same holdout as independent evidence; doing so invalidates it
+for subsequent claims.
+
+## 8. Metric definitions
+
+The binary alert threshold is **risk_score >= 25** (medium-or-higher). Report
+message and URL results separately, with raw denominators:
+
+- TP, FP, TN, FN; precision, recall, specificity and FPR.
+- 95% Wilson score intervals for each reported proportion.
+- Per-category recall and false-positive breakdowns.
+- Ambiguous-input escalation rate, including high/critical outcomes.
+- Crashes, malformed-input handling and unavailable/abstained outcomes.
+
+Do not pool messages and URLs into one headline score. Do not claim calibrated
+confidence or population-level accuracy from a convenience sample. State
+selection bias, class prevalence, source limitations and small-sample
+uncertainty. A zero observed error rate is not proof of zero real-world risk.
+
+## 9. CI policy
+
+CI continues to run the synthetic fixture regression suite and development
+corpus diagnostics. These protect known behaviours but are not independent
+accuracy evidence. A future holdout evaluation must run only after a licensed,
+reviewed, frozen dataset has been admitted. Until then, report its status as
+**NOT AVAILABLE**, never silently as PASS.
