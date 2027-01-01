@@ -28,7 +28,7 @@ KINDS = {"message", "url"}
 
 def _normalised_digest(kind: str, value: str) -> str:
     normalised = unicodedata.normalize("NFKC", value).casefold().strip()
-    return hashlib.sha256(f"{kind}\\0{normalised}".encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{kind}\\0{normalised}".encode()).hexdigest()
 
 
 def load_adjudicated_holdout(path: Path) -> tuple[list[dict[str, Any]], str]:
