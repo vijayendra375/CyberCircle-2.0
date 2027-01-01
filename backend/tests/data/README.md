@@ -14,7 +14,7 @@ the seeded database (lessons) are retained but no longer surfaced by search.
 | File | Kind | Buckets |
 | --- | --- | --- |
 | `messages_en.json` | message (English) | 14 legitimate / 14 suspicious / 7 ambiguous |
-| `urls.json` | url (strings, language-neutral) | 6 legitimate / 10 suspicious / 4 ambiguous |
+| `urls.json` | url (strings, language-neutral) | 6 legitimate / 13 suspicious / 9 ambiguous |
 
 ## Sample schema
 
@@ -53,7 +53,7 @@ the seeded database (lessons) are retained but no longer surfaced by search.
 
 `tests/unit/test_detection_message.py` and `test_detection_url.py` compute
 per-set recall and scored false-positive rate and assert regression guards
-(recall ≥ 0.99, scored FPR ≤ 0.10). The evaluation command
+(any-indicator recall ≥ 0.99, medium-or-higher recall ≥ 0.99, scored FPR ≤ 0.10). The evaluation command
 (`python -m app.evaluation`, M3) additionally prints a confusion matrix.
 Because the set is small and hand-crafted to exercise each rule, these
 numbers are **regression indicators, not real-world estimates**. They detect
@@ -63,7 +63,7 @@ a limitation in `docs/BUILD_STATUS.md`.
 
 ## Known limitations
 
-1. **Small hand-crafted set** (35 message samples, 20 URLs). Not a
+1. **Small hand-crafted set** (35 message samples, 28 URLs). Not a
    statistical benchmark; expand before any accuracy claims.
 2. **Bare credential nouns fire by design.** Any mention of "password"/"OTP"
    fires the credential rules; the safety-context guard covers
