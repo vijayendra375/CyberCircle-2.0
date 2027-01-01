@@ -108,8 +108,12 @@ export default function AssistantPage() {
       // ApiError messages are already sanitized by the client layer.
       setState({ kind: "error", text: errorMessage(error) });
     } finally {
-      submittingRef.current = false;
-      if (controllerRef.current === controller) controllerRef.current = null;
+      // An aborted older request must not clear the in-flight flag for a
+      // newer request started after the conversation was cleared.
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        submittingRef.current = false;
+      }
     }
   }
 
