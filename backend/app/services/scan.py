@@ -211,7 +211,7 @@ def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str,
     from app.ai.reliability import get_breaker
     from app.core.config import get_settings
     from app.core.ratelimit import persistent_hit
-    from app.services.ai.classifier import GroqClassifier, fuse_risk_scores
+    from app.services.ai.classifier import GroqClassifier
 
     settings = get_settings()
     classifier = GroqClassifier(
@@ -282,28 +282,19 @@ def _apply_groq_second_opinion(result: DetectionResult, kind: str, content: str,
         return result
     breaker.record_success()
 
-    deterministic_score = assessment.risk_score
-    fused_score = fuse_risk_scores(deterministic_score, model_result.risk_score)
-    assessment.risk_score = fused_score
-    assessment.risk_level = (
-        "critical" if fused_score >= 75 else
-        "high" if fused_score >= 50 else
-        "medium" if fused_score >= 25 else "low"
-    )
+    # Groq is explanatory only. Preserve every deterministic scoring field.
     assessment.confidence_factors = {
         **(assessment.confidence_factors or {}),
         "groq_model_estimated_confidence": model_result.confidence,
         "groq_second_opinion_used": 1.0,
     }
     indicator_text = "; ".join(model_result.indicators) or "No additional indicators returned."
-    assessment.ai_explanation_text = f"{model_result.explanation}\n\nAI-identified indicators: {indicator_text}"
+    assessment.ai_explanation_text = (
+        "AI-generated second opinion (not verified findings): "
+        f"{model_result.explanation}\n\n"
+        f"AI-suggested indicators (unverified): {indicator_text}"
+    )
     assessment.ai_status = "succeeded"
-    assessment.explanation_source = "ai"
-    assessment.scoring_version = f"{assessment.scoring_version}+groq1"
-    assessment.score_breakdown = {
-        **(assessment.score_breakdown or {}),
-        "GROQ.SECOND_OPINION": max(0, fused_score - deterministic_score),
-    }
     return result
 
 
