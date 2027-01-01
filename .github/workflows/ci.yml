@@ -116,7 +116,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
       - name: Audit frontend dependencies
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=moderate
       - name: ESLint
         run: npm run lint
       - name: TypeScript
