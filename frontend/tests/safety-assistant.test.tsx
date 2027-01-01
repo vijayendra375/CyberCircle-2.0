@@ -398,7 +398,7 @@ describe("Safety Assistant page (feature 40)", () => {
     second.resolve(
       json({ answer: "current", topic: null, status: "ok", message: "current" }),
     );
-    expect(await screen.findByText("current")).toBeInTheDocument();
+    expect(await screen.findAllByText("current")).toHaveLength(2);
   });
 
   it("discards a late response after unmount (stale-request handling)", async () => {
