@@ -641,3 +641,16 @@ remain blocked. Do not certify or score Gate 1 as passed.
 - Live SMTP delivery, signup/verification/login/scan/logout against the isolated preview, shared rate-limit state, backup restore drill, and held-out detection benchmark remain NOT VERIFIED.
 
 **Current verdict: release code CI-green; deployed preview and production readiness NOT VERIFIED.** Do not merge or claim production-ready until the isolated preview is configured and the live journey is tested.
+
+## Detection and Groq privacy regression work — 2027-01-01
+
+- Added the missing picture/pictures vocabulary to the private-image coercion
+  patterns. The existing synthetic regression example covers the original
+  failure; benign privacy-discussion controls remain in the test suite.
+- The Groq classifier now applies the existing deterministic PII/URL redactor
+  before bounding and serialising submitted content. Explicit AI consent
+  remains required; consent does not bypass redaction. Deterministic detection
+  continues to receive the original input.
+- Added mocked-provider regression coverage for name, email, phone, URL path
+  and query redaction. CI verification is pending; no accuracy claim is made
+  from synthetic fixtures.
