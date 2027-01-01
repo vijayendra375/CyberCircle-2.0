@@ -364,6 +364,44 @@ describe("Safety Assistant page (feature 40)", () => {
     expect(screen.queryByText("AI-assisted guidance")).not.toBeInTheDocument();
   });
 
+  it("keeps the newer request locked when an older aborted request finishes late", async () => {
+    const first = deferred<Response>();
+    const second = deferred<Response>();
+    let askNumber = 0;
+    mockAsk(() => {
+      askNumber += 1;
+      return askNumber === 1 ? first.promise : second.promise;
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    await typeQuestion(user, "First question.");
+    await user.click(screen.getByRole("button", { name: "Send question" }));
+    await waitFor(() => expect(countAskCalls()).toBe(1));
+
+    await user.click(screen.getByRole("button", { name: "Clear and start over" }));
+    await typeQuestion(user, "Second question.");
+    await user.click(screen.getByRole("button", { name: "Send question" }));
+    await waitFor(() => expect(countAskCalls()).toBe(2));
+
+    // The first request resolves after it was aborted and after the second
+    // request started. Its cleanup must not unlock the second request.
+    first.resolve(
+      json({ answer: "stale", topic: null, status: "ok", message: "stale" }),
+    );
+    await waitFor(() => expect(first.promise).resolves.toBeDefined());
+
+    const form = screen.getByRole("button", { name: "Sending..." }).closest("form");
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+    expect(countAskCalls()).toBe(2);
+
+    second.resolve(
+      json({ answer: "current", topic: null, status: "ok", message: "current" }),
+    );
+    expect(await screen.findByText("current")).toBeInTheDocument();
+  });
+
   it("discards a late response after unmount (stale-request handling)", async () => {
     const askResponse = deferred<Response>();
     mockAsk(() => askResponse.promise);
