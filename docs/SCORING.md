@@ -267,6 +267,34 @@ values are ever produced; `services/reputation.py` returns
   the D-023/D-025 refinements did not retro-change any published score.
   Seeded demo assessments are static fixture rows, not engine output.
 
+### 3.1 Synthetic evaluation metrics (not scoring rules)
+
+The hand-crafted fixture evaluator reports two distinct concepts:
+
+- **Any-indicator recall:** proportion of suspicious fixtures that produce at
+  least one deterministic finding, regardless of whether the accumulated score
+  reaches Medium. The regression guard remains >= 0.99.
+- **Medium-or-higher recall:** proportion of suspicious fixtures whose
+  deterministic risk score is >= 25. This measures escalation, not whether
+  the detector found any indicator.
+- **Any-indicator FPR:** proportion of legitimate fixtures that produce any
+  finding. It is reported as a diagnostic because low-severity caution signals
+  can be legitimate in isolation.
+- **Medium-or-higher FPR:** proportion of legitimate fixtures scoring >= 25.
+  The existing <= 0.10 regression guard applies here.
+
+Ambiguous fixtures are excluded from both binary matrices and reported
+separately. Per-category expected-indicator coverage is tested independently.
+The evaluation output lists suspicious fixtures below the Medium threshold
+with their score and observed categories. These small synthetic counts are
+regression evidence only; they are not real-world accuracy estimates.
+
+This reporting distinction does not change runtime scores, rule weights,
+thresholds, or the persisted scoring version. In particular, weak URL signals
+such as shorteners, IP-literal hosts, suspicious TLDs and deep subdomains are
+not raised to Medium solely to make the medium-or-higher recall metric look
+better.
+
 ## 4. What scoring is NOT
 
 - Not a probability of malice. Confidence is check-completeness (§1.6/§2.5).
