@@ -18,8 +18,8 @@ provider call is made (no key is configured in this repository).
 """
 
 from app.services.ai.groq import AiExplanationFailed, AiExplanationOk
-
 from conftest import API
+
 
 class FakeExplainer:
     """Records the context it receives; returns a canned outcome."""

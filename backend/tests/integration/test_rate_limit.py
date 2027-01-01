@@ -8,8 +8,8 @@ from app.core.security import hash_token, new_csrf_token, new_session_token
 from app.core.time import utcnow
 from app.main import create_app
 from app.models.user import User, UserSession
-
 from conftest import API, MODERATOR_EMAIL, MODERATOR_PASSWORD, STUDENT_EMAIL, STUDENT_PASSWORD
+
 
 def _limited_app(settings, **overrides):
     limited = settings.model_copy(update={"rate_limit_enabled": True, **overrides})

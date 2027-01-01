@@ -347,8 +347,9 @@ def test_safety_assistant_request_schema_rejects_extra_fields():
 
 
 def test_safety_assistant_request_schema_rejects_long_question():
-    from app.services.safety_assistant.schemas import SafetyAssistantRequest
     from pydantic import ValidationError
+
+    from app.services.safety_assistant.schemas import SafetyAssistantRequest
 
     try:
         SafetyAssistantRequest(question="x" * 1001)

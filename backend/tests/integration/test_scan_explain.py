@@ -10,14 +10,13 @@ NOT verified here.
 
 import json
 
-from sqlalchemy import select
 import httpx
 import pytest
+from sqlalchemy import select
 
 from app.models.scan import Finding
 from app.models.user import AuditLog, PrivacySettings
 from app.services.ai.groq import GroqExplainer
-
 from conftest import API
 
 SUSPICIOUS = "Send me your OTP and password immediately to verify your account."

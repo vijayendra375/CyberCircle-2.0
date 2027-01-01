@@ -5,6 +5,7 @@ import pytest
 from app.core.errors import ValidationFailed
 from app.services.search import escape_like, search
 
+
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [

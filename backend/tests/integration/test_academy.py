@@ -7,13 +7,13 @@ Security-critical invariants under test:
 - auth (401), CSRF (403), validation (422), unknown ids (404 envelope).
 """
 
-from sqlalchemy import select
 import pytest
+from sqlalchemy import select
 
 from app.models.enums import Language
 from app.models.learning import Lesson, QuizAttempt, QuizQuestion
-
 from conftest import API
+
 
 def _walk_keys(obj):
     """Yield every key in a JSON-like structure (for leak walking)."""

@@ -11,7 +11,6 @@ from sqlalchemy import func, select
 
 from app.models.community import CommunityAlert, CommunityReport, ReportCluster
 from app.models.user import AuditLog
-
 from conftest import API, STUDENT_PASSWORD
 
 SCAM_TEXT = (

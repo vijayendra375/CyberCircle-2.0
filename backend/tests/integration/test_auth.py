@@ -14,7 +14,6 @@ from app.main import create_app
 from app.models.enums import Role
 from app.models.user import AuditLog, PrivacySettings, User, UserSession
 from app.services.audit import record_audit
-
 from conftest import API, STUDENT_EMAIL, STUDENT_PASSWORD, ApiClient
 
 NEW_USER = {

@@ -11,7 +11,6 @@ from app.models.enums import ReportStatus
 from app.models.learning import Lesson, LessonProgress, QuizAttempt
 from app.models.scan import Evidence, Finding, MessageScan, RiskAssessment, Scan, UrlScan
 from app.models.user import AuditLog, PrivacySettings, User, UserSession
-
 from conftest import (
     API,
     PARENT_EMAIL,

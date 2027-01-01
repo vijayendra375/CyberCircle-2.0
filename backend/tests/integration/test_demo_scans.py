@@ -3,8 +3,8 @@
 from sqlalchemy import func, select
 
 from app.models.scan import Scan
-
 from conftest import API
+
 
 def test_public_message_demo_scan_needs_no_login_and_does_not_persist(client, app):
     with app.state.db.session() as db:

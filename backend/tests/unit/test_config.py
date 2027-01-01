@@ -4,8 +4,8 @@ Development and test environments must keep working with defaults; only
 production is gated. The error message must never contain the key itself.
 """
 
-from pydantic import ValidationError
 import pytest
+from pydantic import ValidationError
 
 from app.core.config import Settings
 

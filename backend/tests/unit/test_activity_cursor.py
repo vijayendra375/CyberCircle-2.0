@@ -1,12 +1,13 @@
 """Unit tests for the activity keyset-pagination cursor."""
 
-from datetime import UTC, datetime, timedelta
 import base64
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from app.core.errors import ValidationFailed
 from app.services.activity import decode_cursor, encode_cursor
+
 
 def test_cursor_roundtrip_preserves_timestamp_and_id():
     created_at = datetime(2026, 12, 19, 8, 30, 15, 123456, tzinfo=UTC)

@@ -7,6 +7,7 @@ import pytest
 from app.core.config import get_settings
 from app.db.seed import main
 
+
 def test_seed_refuses_production(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["seed"])  # no pytest args reach argparse
     monkeypatch.setenv("ENVIRONMENT", "production")

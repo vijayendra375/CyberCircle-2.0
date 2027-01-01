@@ -9,9 +9,9 @@ Loads the synthetic fixture set from tests/data/urls.json and verifies:
 - the module rule: URLs are strings only — the engine performs no I/O.
 """
 
-from pathlib import Path
 import json
 import re
+from pathlib import Path
 
 import pytest
 

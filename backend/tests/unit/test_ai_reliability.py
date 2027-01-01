@@ -15,6 +15,7 @@ from app.ai.reliability import (
     reset_guards_for_tests,
 )
 
+
 class FakeMonotonic:
     def __init__(self) -> None:
         self.now = 1000.0

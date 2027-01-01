@@ -5,6 +5,7 @@ import httpx
 
 from app.services.ai.classifier import GroqClassifier
 
+
 def _transport(body: dict, status: int = 200) -> httpx.MockTransport:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path.endswith("/chat/completions")

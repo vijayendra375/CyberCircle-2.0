@@ -17,7 +17,6 @@ from app.models.enums import Language
 from app.models.learning import Lesson, QuizAttempt, QuizQuestion
 from app.models.scan import Scan
 from app.models.user import User
-
 from conftest import API, ApiClient
 
 DEVANAGARI = re.compile(r"[\u0900-\u097F]")

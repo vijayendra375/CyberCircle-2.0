@@ -18,8 +18,8 @@ fixture set they are regression indicators, not real-world estimates
 (see tests/data/README.md).
 """
 
-from pathlib import Path
 import json
+from pathlib import Path
 
 import pytest
 

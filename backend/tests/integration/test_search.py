@@ -8,7 +8,6 @@ from app.core.time import utcnow
 from app.models.community import CommunityAlert, CommunityReport
 from app.models.enums import ReportStatus, Severity
 from app.models.user import User
-
 from conftest import API
 
 LESSON_KEYS = {"slug", "title", "module", "language", "difficulty"}

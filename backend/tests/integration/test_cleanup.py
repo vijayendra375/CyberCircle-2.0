@@ -17,8 +17,8 @@ from app.models.enums import (
 )
 from app.models.scan import Evidence, Finding, MessageScan, RiskAssessment, Scan
 from app.models.user import PrivacySettings, User
-
 from conftest import PARENT_EMAIL, STUDENT_EMAIL
+
 
 def _user_id(db, email: str) -> int:
     return db.scalar(select(User.id).where(User.email == email))

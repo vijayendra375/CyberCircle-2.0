@@ -3,10 +3,10 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
+import app.api.v1.auth as auth_api
 from app.core.security import hash_token
 from app.models.user import AuditLog, User, UserSession
 from app.services.email import EmailSendResult
-import app.api.v1.auth as auth_api
 
 API = "/api/v1"
 
