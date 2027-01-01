@@ -102,3 +102,36 @@ def test_classifier_bounds_long_content_and_pipeline_context() -> None:
     assert len(user_message["pipeline_extraction"]["findings"]) == 5
     assert all(len(f["description"]) <= 100 for f in user_message["pipeline_extraction"]["findings"])
     assert captured["max_tokens"] == 160
+
+def test_classifier_redacts_personal_information_before_provider_request() -> None:
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(request.content))
+        return httpx.Response(200, json=_body(json.dumps({
+            "risk_score": 35, "confidence": 0.6,
+            "explanation": "The content contains a suspicious request.",
+            "indicators": ["suspicious request"],
+        })))
+
+    classifier = GroqClassifier(
+        "test-key", "https://api.groq.com/openai/v1", "test-model",
+        transport=httpx.MockTransport(handler),
+    )
+    submitted = (
+        "My name is Rahul Sharma. Email me at rahul@example.test or call "
+        "+1 555 010 1234. Check https://example.test/account?token=secret123"
+    )
+    result = classifier.analyze("message", submitted)
+    assert result is not None
+    user_message = json.loads(captured["messages"][1]["content"])
+    sent = user_message["submitted_content"]
+    for private_fragment in (
+        "Rahul Sharma", "rahul@example.test", "555 010 1234",
+        "token=secret123", "/account",
+    ):
+        assert private_fragment not in sent
+    assert "[REDACTED:NAME]" in sent
+    assert "[REDACTED:EMAIL]" in sent
+    assert "[REDACTED:PHONE]" in sent
+    assert "[LINK: https://example.test]" in sent
