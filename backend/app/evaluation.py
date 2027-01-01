@@ -31,6 +31,7 @@ from app.services.detection import analyze_message, analyze_url
 DATA_DIR = Path(__file__).resolve().parents[1] / "tests" / "data"
 
 RECALL_GUARD = 0.99
+MEDIUM_RECALL_GUARD = 0.99
 FPR_GUARD = 0.10
 DETECTION_THRESHOLD = 25  # medium-or-higher; matches the documented product threshold
 
@@ -168,7 +169,11 @@ class EvaluationReport:
     def guards_pass(self) -> bool:
         # Detection and escalation are separate: every suspicious fixture must
         # produce an indicator, while medium-or-higher escalation stays bounded.
-        return self.any_indicator_recall >= RECALL_GUARD and self.fpr <= FPR_GUARD
+        return (
+            self.any_indicator_recall >= RECALL_GUARD
+            and self.medium_or_higher_recall >= MEDIUM_RECALL_GUARD
+            and self.fpr <= FPR_GUARD
+        )
 
 
 def _load_samples(filename: str) -> list[dict[str, Any]]:
@@ -265,7 +270,7 @@ def format_report(report: EvaluationReport) -> str:
     lines.append(f"Expected -        {report.false_positive:<12} {report.true_negative:<12}")
     lines.append("")
     lines.append(f"Any-indicator recall:       {report.any_indicator_recall:.3f}  (guard >= {RECALL_GUARD})")
-    lines.append(f"Medium-or-higher recall:    {report.medium_or_higher_recall:.3f}")
+    lines.append(f"Medium-or-higher recall:    {report.medium_or_higher_recall:.3f}  (guard >= {MEDIUM_RECALL_GUARD})")
     lines.append(f"Any-indicator FPR:          {report.any_indicator_fpr:.3f}  (diagnostic)")
     lines.append(f"Medium-or-higher FPR:       {report.medium_or_higher_fpr:.3f}  (guard <= {FPR_GUARD})")
     lines.append(f"Medium-or-higher precision: {report.precision:.3f}")
@@ -318,6 +323,7 @@ def format_report(report: EvaluationReport) -> str:
     lines.append(
         f"Guards: any-indicator recall "
         f"{'PASS' if report.any_indicator_recall >= RECALL_GUARD else 'FAIL'}, "
+        f"medium-or-higher recall {'PASS' if report.medium_or_higher_recall >= MEDIUM_RECALL_GUARD else 'FAIL'}, "
         f"medium-or-higher FPR {'PASS' if report.fpr <= FPR_GUARD else 'FAIL'}"
         f" -> {'ALL GUARDS PASS' if report.guards_pass else 'GUARD FAILURE'}"
     )
