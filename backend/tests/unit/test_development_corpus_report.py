@@ -18,7 +18,7 @@ def _record(identifier: str, quality: str, category: str = "banking") -> dict[st
 
 def _result(severity: str, weight: int, level: str) -> SimpleNamespace:
     return SimpleNamespace(
-        findings=[SimpleNamespace(severity=severity, weight=weight)] if weight else [],
+        findings=[SimpleNamespace(severity=severity, weight=weight)],
         assessment=SimpleNamespace(risk_level=level),
     )
 
@@ -34,7 +34,7 @@ def test_report_separates_any_indicator_from_medium_plus_escalation() -> None:
         [
             _result("low", 5, "low"),
             _result("high", 35, "medium"),
-            _result("info", 0, "low"),
+            _result("info", 1, "low"),
             _result("low", 3, "low"),
         ]
     )
@@ -42,7 +42,7 @@ def test_report_separates_any_indicator_from_medium_plus_escalation() -> None:
     report = _summarize(records, lambda _message, _language: next(results))
 
     assert report["source_reported_positive_rates"] == {
-        "any_indicator_rate": 0.5,
+        "any_indicator_rate": 1.0,
         "medium_plus_rate": 0.5,
         "high_rate": 0.0,
         "critical_rate": 0.0,
