@@ -1180,7 +1180,7 @@ def _has_credential_request_context(text: str, span: tuple[int, int]) -> bool:
     # Keep request evidence inside the same sentence/clause as the credential.
     # A nearby unrelated action (for example, "OTP expires today. Verify your
     # delivery address.") must not turn a neutral OTP notice into harvesting.
-    boundary = re.compile(r"[.!?;\\n]")
+    boundary = re.compile(r"[.!?;\n]")
     sentence_start = 0
     for marker in boundary.finditer(text, 0, start):
         sentence_start = marker.end()
