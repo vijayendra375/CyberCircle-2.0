@@ -1177,7 +1177,16 @@ def _has_credential_request_context(text: str, span: tuple[int, int]) -> bool:
     separately by the existing contradiction guard.
     """
     start, end = span
-    window = text[max(0, start - 70):min(len(text), end + 70)]
+    # Keep request evidence inside the same sentence/clause as the credential.
+    # A nearby unrelated action (for example, "OTP expires today. Verify your
+    # delivery address.") must not turn a neutral OTP notice into harvesting.
+    boundary = re.compile(r"[.!?;\\n]")
+    sentence_start = 0
+    for marker in boundary.finditer(text, 0, start):
+        sentence_start = marker.end()
+    sentence_end_match = boundary.search(text, end)
+    sentence_end = sentence_end_match.start() if sentence_end_match else len(text)
+    window = text[max(sentence_start, start - 70):min(sentence_end, end + 70)]
     return bool(
         _CREDENTIAL_REQUEST_ACTION_RE.search(window)
         or _CREDENTIAL_REQUEST_QUESTION_RE.search(window)
