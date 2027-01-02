@@ -56,6 +56,10 @@ This is a threat taxonomy and safety reference, not a labelled benchmark.
 
 ## 5. Metrics required before any public accuracy claim
 
+The strict runner is `backend/app/holdout_evaluation.py`, invoked by `backend/scripts/independent_holdout_report.py`. It now requires both message and URL modalities, both suspicious and legitimate labels per modality, unique IDs and normalized inputs, explicit holdout split metadata, strict boolean adjudication declarations, at least two declared human adjudicators, and bounded input sizes. It reports modality-specific confusion matrices, precision, recall, specificity, false-positive rate, Wilson intervals, and category-level detection recall. The runner deliberately does not claim to prove reviewer independence, licence validity, source provenance, temporal separation, or domain-family separation; those require an external audit trail and data-governance review. Unit tests cover malformed and incomplete holdout metadata.
+
+**Current independent benchmark status: NOT RUN.** No qualifying independent, licensed, human-adjudicated holdout file is currently checked into the repository. The new validator and report are infrastructure, not a benchmark result. Do not assign an empirical accuracy score until an eligible dataset has been obtained and reviewed.
+
 Report separately for message and URL scans, and for each supported scam family:
 
 - Precision, recall, F1, false-positive rate, and false-negative rate.
@@ -79,4 +83,7 @@ Threshold changes must be selected on the calibration partition and evaluated on
 
 ## 7. Release gate
 
-A score of 90/100 or 100/100 is not supportable from the current synthetic fixtures. A release-quality claim requires a documented, licensed, independently adjudicated holdout, per-family metrics, acceptable false-positive rates, confidence intervals, and reproducible CI evidence. Until then, report only regression-suite results and known limitations.
+A benchmark should include at least 60 suspicious and 60 legitimate examples per modality as an initial exploratory minimum, with substantially larger samples preferred. Report sample sizes and confidence intervals beside every metric. Require per-family counts and recall, and do not average away a weak family. Keep a signed-off dataset manifest containing the source, exact version, acquisition date, licence evidence, deduplication procedure, domain/time split policy, reviewer identities or auditable reviewer IDs, adjudication disagreements, and final dataset SHA-256. Keep the final holdout access-controlled and do not use its results to tune the detector. Any threshold or rule changes must be evaluated on a separate development/calibration set first.
+
+
+A score of 85/100 or higher for empirical detection performance is not supportable from the current synthetic fixtures or the unexecuted holdout runner. A release-quality claim requires a documented, licensed, independently adjudicated holdout, per-family metrics, acceptable false-positive rates, confidence intervals, and reproducible CI evidence. A language model used only to explain deterministic findings does not improve measured detection recall or precision; it must be separately evaluated if it participates in classification. Until then, report only regression-suite results and known limitations.
