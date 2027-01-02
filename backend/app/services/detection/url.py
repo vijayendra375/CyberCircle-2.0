@@ -190,7 +190,7 @@ def _normalize_url(url: str) -> tuple[str, str, str, bool, str]:
     if scheme in ("http", "https"):
         if not parsed.netloc or not parsed.hostname:
             raise ValueError("HTTP(S) URL must contain a valid host")
-        if "\\\\" in parsed.netloc or any(ch.isspace() for ch in parsed.netloc):
+        if "\\" in parsed.netloc or any(ch.isspace() for ch in parsed.netloc):
             raise ValueError("URL contains an ambiguous authority")
         try:
             _ = parsed.port
