@@ -143,7 +143,7 @@ _CREDENTIAL_VERIFY = (
     # Narrow exception for a clear "wrong recipient" code-forwarding lure: the
     # explanation and imperative may be separate sentences, but the code,
     # recipient mismatch, and requested disclosure must all be explicit.
-    r"\\blogin\\s+code\\b.{0,50}\\b(?:went|was\\s+sent|came)\\s+to\\s+you\\b.{0,40}\\binstead\\s+of\\s+me\\b.{0,50}\\b(?:forward|send|share|read|tell)\\b",
+    r"\blogin\s+code\b.{0,50}\b(?:went|was\s+sent|came)\s+to\s+you\b.{0,40}\binstead\s+of\s+me\b.{0,50}\b(?:forward|send|share|read|tell)\b",
 )
 
 # Payment pressure (feature 10): distinguishes suspicious demands from
