@@ -158,6 +158,27 @@ def test_explicit_otp_harvesting_request_remains_high_risk():
         assert result.assessment.risk_score >= 25
 
 
+def test_unrelated_action_in_next_sentence_does_not_create_credential_request():
+    for text in (
+        "Your OTP expires today. Please verify your delivery address in the app.",
+        "The login code was delivered. Update your contact preferences when convenient.",
+    ):
+        result = analyze_message(text, "en")
+        credential = [f for f in result.findings if f.category == "credential_request"]
+        assert credential, "credential mention should remain visible"
+        assert all(f.weight == 0 and f.severity == "info" for f in credential)
+
+
+def test_same_sentence_credential_request_is_still_scored():
+    result = analyze_message(
+        "Your OTP was sent by mistake; please forward the code to me.",
+        "en",
+    )
+    credential = [f for f in result.findings if f.category == "credential_request"]
+    assert any(f.weight > 0 for f in credential)
+
+
+
 # Feature 12 — obfuscation robustness
 # --------------------------------------------------------------------------- #
 
