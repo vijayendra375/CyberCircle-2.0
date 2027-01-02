@@ -140,6 +140,10 @@ _CREDENTIAL_VERIFY = (
     r"\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
     r"\b(?:the\s+)?code\b.{0,80}\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:send|forward|share|read|tell|reply)\b",
     r"\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:the\s+)?code\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
+    # Narrow exception for a clear "wrong recipient" code-forwarding lure: the
+    # explanation and imperative may be separate sentences, but the code,
+    # recipient mismatch, and requested disclosure must all be explicit.
+    r"\\blogin\\s+code\\b.{0,50}\\b(?:went|was\\s+sent|came)\\s+to\\s+you\\b.{0,40}\\binstead\\s+of\\s+me\\b.{0,50}\\b(?:forward|send|share|read|tell)\\b",
 )
 
 # Payment pressure (feature 10): distinguishes suspicious demands from
