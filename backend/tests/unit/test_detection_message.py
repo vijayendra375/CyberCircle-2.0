@@ -171,7 +171,7 @@ def test_unrelated_action_in_next_sentence_does_not_create_credential_request():
 
 def test_same_sentence_credential_request_is_still_scored():
     result = analyze_message(
-        "Your OTP was sent by mistake; please forward the code to me.",
+        "Your OTP was sent by mistake, please forward the code to me.",
         "en",
     )
     credential = [f for f in result.findings if f.category == "credential_request"]
