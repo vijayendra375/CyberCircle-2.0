@@ -176,8 +176,26 @@ def _normalize_url(url: str) -> tuple[str, str, str, bool, str]:
 
     Returns: (normalized_url, domain, domain_punycode, is_punycode, scheme)
     """
-    parsed = urllib.parse.urlparse(url.strip())
+    candidate = url.strip()
+    if any(ord(character) < 0x20 or ord(character) == 0x7F for character in candidate):
+        raise ValueError("URL contains control characters")
+
+    parsed = urllib.parse.urlparse(candidate)
     scheme = parsed.scheme.lower()
+
+    # Browsers and URL parsers can interpret backslashes differently in
+    # special-scheme authorities. Reject this ambiguous form rather than
+    # deriving a potentially misleading host. Validate the authority and port
+    # before extracting any security signals.
+    if scheme in ("http", "https"):
+        if not parsed.netloc or not parsed.hostname:
+            raise ValueError("HTTP(S) URL must contain a valid host")
+        if "\\\\" in parsed.netloc or any(ch.isspace() for ch in parsed.netloc):
+            raise ValueError("URL contains an ambiguous authority")
+        try:
+            _ = parsed.port
+        except ValueError as exc:
+            raise ValueError("URL contains an invalid port") from exc
 
     netloc = parsed.netloc
     # Remove userinfo (everything before the last "@")
