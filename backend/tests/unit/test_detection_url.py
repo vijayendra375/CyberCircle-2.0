@@ -338,8 +338,8 @@ def test_invalid_url_raises(bad_input):
         "https:///missing-host",
         "https://example.com:bad/",
         "https://example.com:99999/",
-        "https://trusted.example\\\\@attacker.example/login",
-        "https://example.com\\n.evil.example/",
+        "https://trusted.example\\@attacker.example/login",
+        "https://example.com\n.evil.example/",
     ],
 )
 def test_ambiguous_or_malformed_authority_is_rejected(ambiguous_url):
