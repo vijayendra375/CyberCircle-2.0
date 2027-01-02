@@ -140,6 +140,10 @@ _CREDENTIAL_VERIFY = (
     r"\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:otp|one[\s.\-_]?time\s+(?:passcode|password|code))\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
     r"\b(?:the\s+)?code\b.{0,80}\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:send|forward|share|read|tell|reply)\b",
     r"\b(?:sent|went|delivered|came|arrived)\b.{0,50}\b(?:by\s+mistake|accidentally|wrong\s+number)\b.{0,60}\b(?:the\s+)?code\b.{0,40}\b(?:send|forward|share|read|tell|reply)\b",
+    # Narrow exception for a clear "wrong recipient" code-forwarding lure: the
+    # explanation and imperative may be separate sentences, but the code,
+    # recipient mismatch, and requested disclosure must all be explicit.
+    r"\blogin\s+code\b.{0,50}\b(?:went|was\s+sent|came)\s+to\s+you\b.{0,40}\binstead\s+of\s+me\b.{0,50}\b(?:forward|send|share|read|tell)\b",
 )
 
 # Payment pressure (feature 10): distinguishes suspicious demands from
@@ -1177,7 +1181,16 @@ def _has_credential_request_context(text: str, span: tuple[int, int]) -> bool:
     separately by the existing contradiction guard.
     """
     start, end = span
-    window = text[max(0, start - 70):min(len(text), end + 70)]
+    # Keep request evidence inside the same sentence/clause as the credential.
+    # A nearby unrelated action (for example, "OTP expires today. Verify your
+    # delivery address.") must not turn a neutral OTP notice into harvesting.
+    boundary = re.compile(r"[.!?;\n]")
+    sentence_start = 0
+    for marker in boundary.finditer(text, 0, start):
+        sentence_start = marker.end()
+    sentence_end_match = boundary.search(text, end)
+    sentence_end = sentence_end_match.start() if sentence_end_match else len(text)
+    window = text[max(sentence_start, start - 70):min(sentence_end, end + 70)]
     return bool(
         _CREDENTIAL_REQUEST_ACTION_RE.search(window)
         or _CREDENTIAL_REQUEST_QUESTION_RE.search(window)

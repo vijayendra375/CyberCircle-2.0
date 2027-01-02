@@ -332,6 +332,21 @@ def test_invalid_url_raises(bad_input):
     with pytest.raises(ValueError):
         analyze_url(bad_input)
 
+@pytest.mark.parametrize(
+    "ambiguous_url",
+    [
+        "https:///missing-host",
+        "https://example.com:bad/",
+        "https://example.com:99999/",
+        "https://trusted.example\\@attacker.example/login",
+        "https://example.com\n.evil.example/",
+    ],
+)
+def test_ambiguous_or_malformed_authority_is_rejected(ambiguous_url):
+    with pytest.raises(ValueError):
+        analyze_url(ambiguous_url)
+
+
 
 def test_url_boundary_length():
     url = "https://example.com/" + "a" * (2048 - len("https://example.com/"))
